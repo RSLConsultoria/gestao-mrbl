@@ -1054,7 +1054,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const rows = CP.filter((c) => inWeek(c, view.week)).sort((a,b) => a.data.localeCompare(b.data) || a.forn.localeCompare(b.forn));
     const aberto = rows.filter((c) => !c.pago), pagas = rows.filter((c) => c.pago), npr = aberto.filter(isPror).length;
     h += '<section class="panel" aria-labelledby="wh"><div class="ph"><div class="mnav"><button type="button" class="nav" data-wnav="-1" aria-label="Semana anterior">‹</button><h2 id="wh" style="min-width:210px;text-align:center">Semana ' + weekLabel(view.week) + '</h2><button type="button" class="nav" data-wnav="1" aria-label="Próxima semana">›</button>' +
-      (view.week !== iso(monday(TODAY)) ? '<button type="button" class="btn sm" data-wnav="0">Voltar para esta semana</button>' : '') + '</div>' +
+      (view.week !== iso(monday(TODAY)) ? '<button type="button" class="btn sm" data-wnav="0">Voltar para esta semana</button>' : '') +
+      '<button type="button" class="btn sm" id="btnPdfSem" title="Baixar esta semana em PDF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Baixar PDF</button></div>' +
       '<div class="stats"><div class="stat"><span class="lbl">A pagar</span><b class="num">' + money(sum(aberto)) + '</b></div><div class="stat"><span class="lbl">Pago</span><b class="num">' + money(sum(pagas)) + '</b></div><div class="stat"><span class="lbl">Contas</span><b class="num">' + rows.length + (npr ? ' · ' + npr + ' prorrogada' + (npr > 1 ? 's' : '') : '') + '</b></div></div></div>';
     h += '<div class="scroll"><table><thead><tr><th style="width:124px">Data</th><th style="min-width:220px">Fornecedor / descrição</th><th style="width:270px">Categoria / subcategoria</th><th class="r" style="width:116px">Valor</th><th style="width:140px">Situação</th><th class="r" style="width:190px"></th></tr></thead><tbody>';
     if (!rows.length) h += '<tr><td colspan="6" class="empty">Nenhuma conta nesta semana. Use + Nova conta para lançar.</td></tr>';
@@ -2069,6 +2070,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const cfd = e.target.closest('[data-cf="del"]');
     if (cfd) { const id = cfd.closest('[data-fid]').dataset.fid; const f = S.fornecedores.find((x) => x.id === id); act(f.nome + ' removido da lista.', () => { S.fornecedores = S.fornecedores.filter((x) => x.id !== id); }); return; }
     if (e.target.closest('#btnPdf')) { gerarPdf(); return; }
+    if (e.target.closest('#btnPdfSem')) { gerarPdfSemana(); return; }
     if (e.target.closest('#btnXls')) { if (view.tela === 'drel') exportarLancXlsx(); else exportarDreXlsx(); return; }
     if (e.target.id === 'btnNew' && view.tela === 'parc') { view.sdFrom = null; view.modal = 'parcnew'; view.pf = blankPF(); render(); const f = document.getElementById('pcNome'); if (f) f.focus(); return; }
     if (e.target.id === 'btnNew') { view.modal = view.tela === 'of' ? 'of' : 'conta'; render(); const f = document.getElementById(view.modal === 'of' ? 'oForn' : 'nForn'); if (f) f.focus(); return; }
@@ -2512,6 +2514,63 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       logar('Exportou o Fluxo de Caixa 2026 em Excel', 'dre');
       toast('Excel do Fluxo de Caixa 2026 pronto.', false);
     } catch (err) { console.error(err); toast('Não consegui gerar o Excel. Confira a conexão e tente de novo.'); }
+    finally { btn.disabled = false; btn.innerHTML = lbl; }
+  }
+  // ---------- PDF da semana de Contas a pagar (o que a tabela da semana mostra, agrupado por dia) ----------
+  async function gerarPdfSemana(){
+    const btn = document.getElementById('btnPdfSem'); if (!btn) return; const lbl = btn.innerHTML;
+    btn.disabled = true; btn.textContent = 'Gerando PDF…';
+    try {
+      await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+      await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      const w = view.week, fim = iso(addDays(parse(w), 6));
+      const base = typeof naPagar === 'function' ? S.contas.filter(naPagar) : S.contas;
+      const rows = base.filter((c) => inWeek(c, w)).sort((a, b) => a.data.localeCompare(b.data) || a.forn.localeCompare(b.forn));
+      const aberto = rows.filter((c) => !c.pago), pagas = rows.filter((c) => c.pago), npr = aberto.filter(isPror).length;
+      const n2 = (v) => num(v);
+      const sit = (c) => c.pago ? 'Pago ' + dm(c.pagoEm || c.data) + (c.pagoEm && c.pagoEm < origOf(c) ? ' (antecipado)' : '')
+        : isLate(c) ? 'Vencida' : isAnt(c) ? 'Antecipada de ' + dm(c.orig) : isPror(c) ? 'Prorrogada de ' + dm(c.orig) + (nPror(c) > 1 ? ' · ' + nPror(c) + 'x' : '') : 'A pagar';
+      // linhas da tabela: cabeçalho de cada dia + contas
+      const L = []; let dAnt = null;
+      rows.forEach((c) => {
+        if (c.data !== dAnt) {
+          dAnt = c.data; const dia = rows.filter((x) => x.data === c.data);
+          L.push('<tr class="dh"><td colspan="5">' + DIAS[parse(c.data).getDay()] + ', ' + dm(c.data) + '<span style="float:right">a pagar ' + n2(sum(dia.filter((x) => !x.pago))) + ' · pago ' + n2(sum(dia.filter((x) => x.pago))) + '</span></td></tr>');
+        }
+        L.push('<tr><td>' + dm(c.data) + '</td><td>' + esc(c.forn) + (c.estim && !c.pago ? ' <em>estimado</em>' : '') + '</td><td>' + esc((c.cat || 'sem categoria') + (c.sub ? ' · ' + c.sub : '')) + '</td><td>' + (c.pago ? '✔ ' : isLate(c) ? '<em class="lt">' : '') + esc(sit(c)) + (isLate(c) && !c.pago ? '</em>' : '') + '</td><td class="r">' + n2(c.valor) + '</td></tr>');
+      });
+      const head = '<colgroup><col style="width:44px"><col style="width:244px"><col style="width:236px"><col style="width:110px"><col style="width:80px"></colgroup><thead><tr><th>Data</th><th>Fornecedor / descrição</th><th>Categoria · subcategoria</th><th>Situação</th><th class="r">Valor (R$)</th></tr></thead>';
+      const tot = '<tfoot><tr><td colspan="3">Total da semana · a pagar ' + n2(sum(aberto)) + ' · pago ' + n2(sum(pagas)) + '</td><td colspan="2" class="r">' + n2(sum(rows)) + '</td></tr></tfoot>';
+      const titulo = 'Contas a pagar · semana de ' + weekLabel(w);
+      const p1 = '<h1>' + titulo + '</h1><p class="sub">MRBL · ' + dm(w) + ' a ' + dmy(fim) + ' · emitido em ' + dmy(HOJE) + ' às ' + agora().slice(11, 16) + ' por ' + esc(S.user) + '</p>' +
+        '<div class="kp"><div class="d"><span>Total da semana</span><b>' + money(sum(rows)) + '</b><small>' + rows.length + ' conta' + (rows.length === 1 ? '' : 's') + '</small></div>' +
+        '<div><span>A pagar</span><b>' + money(sum(aberto)) + '</b><small>' + aberto.length + ' conta' + (aberto.length === 1 ? '' : 's') + (npr ? ' · ' + npr + ' prorrogada' + (npr > 1 ? 's' : '') : '') + '</small></div>' +
+        '<div><span>Pago</span><b>' + money(sum(pagas)) + '</b><small>' + pagas.length + ' conta' + (pagas.length === 1 ? '' : 's') + '</small></div>' +
+        '<div><span>Vencidas na semana</span><b>' + money(sum(aberto.filter(isLate))) + '</b><small>' + aberto.filter(isLate).length + ' conta' + (aberto.filter(isLate).length === 1 ? '' : 's') + '</small></div></div>';
+      const pages = [], P1 = 34, PN = 42;
+      if (!L.length) pages.push(p1 + '<p class="note">Nenhuma conta nesta semana.</p>');
+      for (let i = 0; i < L.length;) {
+        const n = pages.length ? PN : P1, fatia = L.slice(i, i + n); i += n;
+        pages.push((pages.length ? '<h1 class="h1s">' + titulo + ' · continuação</h1>' : p1 + '<h2>Contas da semana</h2>') + '<table class="ls" style="table-layout:fixed">' + head + '<tbody>' + fatia.join('') + '</tbody>' + (i >= L.length ? tot : '') + '</table>');
+      }
+      const host = document.getElementById('pdfHost');
+      host.innerHTML = pages.map((h, i) => '<div class="pg"><div class="pgh"><b>Contas a pagar</b><span>MRBL · semana de ' + esc(weekLabel(w)) + '</span></div>' + h + '<div class="pgf">' + (i + 1) + '/' + pages.length + '</div></div>').join('');
+      const pdf = new window.jspdf.jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+      const els = [...host.querySelectorAll('.pg')];
+      for (let i = 0; i < els.length; i++) {
+        btn.textContent = 'Gerando PDF… ' + (i + 1) + '/' + els.length;
+        const cv = await window.html2canvas(els[i], { scale: 1.7, backgroundColor: '#ffffff', logging: false });
+        if (i) pdf.addPage();
+        pdf.addImage(cv.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      }
+      host.innerHTML = '';
+      const file = 'MRBL_Contas_a_pagar_' + w + '_a_' + fim + '.pdf';
+      const r = await baixar(file, pdf.output('blob'));
+      if (r === 'declined') { toast('Download cancelado.', false); return; }
+      if (r === 'busy') { toast('Já tem um download esperando confirmação.', false); return; }
+      if (typeof logar === 'function') logar('Baixou o PDF de Contas a pagar da semana de ' + weekLabel(w), 'pagar');
+      toast('PDF da semana pronto: ' + file + '.', false);
+    } catch (err) { console.error(err); toast('Não consegui gerar o PDF: ' + (err && err.message || err), false); }
     finally { btn.disabled = false; btn.innerHTML = lbl; }
   }
   async function gerarPdf(){

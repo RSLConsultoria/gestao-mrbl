@@ -511,3 +511,6 @@ tr.wkhead td .s{float:right;font-family:var(--mono);font-weight:500;color:var(--
 .wkbar .wkq{display:flex;align-items:center;gap:8px;flex:0 1 300px;min-width:200px;min-height:32px;padding:0 10px;border:1px solid var(--ctrl);background:#fff;color:var(--muted);margin-left:4px}
 .wkbar .wkq:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px var(--blue-soft)}
 .wkbar .wkq input{flex:1;min-width:0;border:0;outline:none;background:none;font:inherit;font-size:13.5px;color:var(--ink);padding:0;min-height:30px}
+
+#btnPdfSem{margin-left:auto}
+.pg table.ls tfoot td{font-weight:800;background:#EEF1F9}
