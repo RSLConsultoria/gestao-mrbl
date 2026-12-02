@@ -966,6 +966,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     document.body.classList.toggle('rhx', RH_TELAS.includes(view.tela) || /^rh:/.test(view.modal || ''));
     { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela); }
     document.getElementById('btnPdf').hidden = view.tela !== 'rel';
+    { const bs = document.getElementById('btnPdfSem'); if (bs) bs.hidden = view.tela !== 'pagar'; }
     document.getElementById('btnXls').hidden = view.tela !== 'dre' && view.tela !== 'drel';
     if (view.tela === 'parc') return renderParc();
     if (view.tela === 'of') return renderOf();
@@ -1054,8 +1055,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const rows = CP.filter((c) => inWeek(c, view.week)).sort((a,b) => a.data.localeCompare(b.data) || a.forn.localeCompare(b.forn));
     const aberto = rows.filter((c) => !c.pago), pagas = rows.filter((c) => c.pago), npr = aberto.filter(isPror).length;
     h += '<section class="panel" aria-labelledby="wh"><div class="ph"><div class="mnav"><button type="button" class="nav" data-wnav="-1" aria-label="Semana anterior">‹</button><h2 id="wh" style="min-width:210px;text-align:center">Semana ' + weekLabel(view.week) + '</h2><button type="button" class="nav" data-wnav="1" aria-label="Próxima semana">›</button>' +
-      (view.week !== iso(monday(TODAY)) ? '<button type="button" class="btn sm" data-wnav="0">Voltar para esta semana</button>' : '') +
-      '<button type="button" class="btn sm" id="btnPdfSem" title="Baixar esta semana em PDF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Baixar PDF</button></div>' +
+      (view.week !== iso(monday(TODAY)) ? '<button type="button" class="btn sm" data-wnav="0">Voltar para esta semana</button>' : '') + '</div>' +
       '<div class="stats"><div class="stat"><span class="lbl">A pagar</span><b class="num">' + money(sum(aberto)) + '</b></div><div class="stat"><span class="lbl">Pago</span><b class="num">' + money(sum(pagas)) + '</b></div><div class="stat"><span class="lbl">Contas</span><b class="num">' + rows.length + (npr ? ' · ' + npr + ' prorrogada' + (npr > 1 ? 's' : '') : '') + '</b></div></div></div>';
     h += '<div class="scroll"><table><thead><tr><th style="width:124px">Data</th><th style="min-width:220px">Fornecedor / descrição</th><th style="width:270px">Categoria / subcategoria</th><th class="r" style="width:116px">Valor</th><th style="width:140px">Situação</th><th class="r" style="width:190px"></th></tr></thead><tbody>';
     if (!rows.length) h += '<tr><td colspan="6" class="empty">Nenhuma conta nesta semana. Use + Nova conta para lançar.</td></tr>';
