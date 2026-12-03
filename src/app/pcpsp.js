@@ -1136,10 +1136,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (view.tela === 'facp') render();
     }).catch((err) => { ploLendo = false; if (forcar || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar) render(); });
   }
-  function facpPloBtn(){
-    const u = S.pcpPloSync;
-    return '<button type="button" class="btn sm fa-plo" data-facp="plo"' + (ploLendo ? ' disabled' : '') + ' title="' + (u && u.em ? 'Última leitura do funil Produção: ' + esc(dmy(u.em.slice(0, 10)) + ' ' + u.em.slice(11, 16)) : 'O funil Produção ainda não foi lido') + '">' + (ploLendo ? 'Lendo o Ploomes…' : 'Atualizar do Ploomes') + '</button>';
-  }
+  // sem botão: o funil Produção é lido sozinho de hora em hora (ao abrir e enquanto o sistema estiver aberto)
+  function facpPloBtn(){ return ''; }
+  const PLO_HORA = 60 * 60000;
+  function ploVelho(){ const u = ctx.getS().pcpPloSync; if (!u || !u.em) return true; const t = new Date(u.em + ':00-03:00').getTime(); return !isFinite(t) || Date.now() - t >= PLO_HORA; }
+  setInterval(() => { try { const s = ctx.getS(); if (s && s.pcp && ploVelho()) ploAtualizar(false); } catch (e) {} }, 5 * 60000);
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facp="plo"]'); if (!b) return; e.stopPropagation(); e.preventDefault(); ploAtualizar(true); }, true);
 
 
@@ -1148,7 +1149,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // (card do campo IdCardProposta), preenchidas com os produtos da proposta e repaginadas.
   // =====================================================================
   const FOTO_LAB = { 'deal_1D216763-D28F-4AF0-B53A-0572ED3B7651': 'Frente', 'deal_11634D98-8A42-44A5-BE95-727314BFCE4F': 'Costas' };
-  const FICHA_TIT = { 'MATERIA PRIMA': 'MATÉRIA PRIMA', 'PROD - CORTE': 'PRODUÇÃO CORTE', 'FICHA DE PRODUCAO': 'PRODUÇÃO' };
+  const FICHA_TIT = { 'MATERIA PRIMA': 'MATÉRIA PRIMA', 'PROD - CORTE': 'PRODUÇÃO CORTE', 'FICHA DE PRODUCAO': 'PRODUÇÃO', 'ACABAMENTO': 'ACABAMENTO' };
   const fichaCache = {};
   function fichaCarregar(id){
     const p = S.facp.find((x) => x.id === id); if (!p) return;
@@ -1297,9 +1298,104 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     root.querySelectorAll('td,th').forEach((c) => { const t = c.textContent.replace(/\u00a0/g, ' ').trim(); if (t && t.length <= 12 && !c.classList.contains('lb') && !c.classList.contains('wr')) c.classList.add('nw'); });
     return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', fotos };
   }
+  // =====================================================================
+  // Página de Acabamento (cinza): a mesma ficha do fluxo "Fichas de Acabamento - Semanal" do n8n, por OS.
+  // Itens de acabamento da proposta (aviamento de acabamento, botão/caseado de ACABAMENTO, embalagem), grade do corte
+  // real e moldes do card da OS. Tabela sem produto não aparece e coluna vazia some.
+  // =====================================================================
+  const ACK = { ref: 'deal_BDA9B977-176D-48FD-9F4D-6E8869D8286D', desc: 'deal_B53149A5-FDAB-49C4-85E6-46CC6FB3F0B7', lacre: 'deal_4189FC23-0FDD-4A12-A086-05C5298BEE6A',
+    revisao: 'deal_F96D034D-6AB6-4B07-B4B6-C4560BAD5066', mostruario: 'deal_763F320A-7294-4E4E-A7C8-ABD2A0142A07', canal: 'deal_61C23BF2-F4AD-47C0-B7B1-1521BE64E2DE',
+    tipoGrade: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8', total: 'deal_9990FF2B-430A-4A4A-9C82-02E953AE9BAD', moldes: 'deal_35D5CCD2-73C2-4FD0-B930-CB8E5BF67EED',
+    os: 'deal_C06992BA-FF1E-47A8-9330-5242026E691E' };
+  const AC_TAM = ['deal_6426BE38-F637-473D-A8D3-1300BBBB3D95', 'deal_271B884E-8F37-4B75-8155-4DE0B5F1BAFD', 'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92',
+    'deal_55252740-3019-48E7-9C9A-1F13D464E176', 'deal_89CD83A9-03BE-44FA-9F44-B61D49B8750A', 'deal_96474CFD-7B1F-4035-9253-70127756DF0A', 'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'];
+  const acLimpa = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const acNum = (n, c) => { if (n == null || n === '' || isNaN(Number(n))) return n == null ? '' : String(n); const k = c == null ? (Number.isInteger(Number(n)) ? 0 : 2) : c;
+    return Number(n).toLocaleString('pt-BR', { minimumFractionDigits: k, maximumFractionDigits: k }); };
+  function acTexto(fv, fmt){
+    if (!fv) return '';
+    if (fv.ObjectValueName != null && fv.ObjectValueName !== '') return acLimpa(fv.ObjectValueName);
+    if (fv.StringValue != null && fv.StringValue !== '') { const t = acLimpa(fv.StringValue); return fmt != null && /^-?\d+([.,]\d+)?$/.test(t) ? acNum(Number(t.replace(',', '.')), fmt) : t; }
+    if (fv.BigStringValue != null && acLimpa(fv.BigStringValue) !== '') return acLimpa(String(fv.BigStringValue).replace(/<[^>]+>/g, ' '));
+    if (fv.DecimalValue != null) return acNum(fv.DecimalValue, fmt);
+    if (fv.IntegerValue != null && fv.ObjectValueId == null) return acNum(fv.IntegerValue, fmt == null ? 0 : fmt);
+    if (fv.BoolValue != null) return fv.BoolValue ? 'SIM' : 'NÃO';
+    return '';
+  }
+  function acCampo(props, key, fmt){ const k = key.indexOf('_') === -1 ? 'quote_product_' + key : key, vistos = new Set();
+    return (props || []).filter((x) => x.FieldKey === k).map((x) => acTexto(x, fmt)).filter((v) => v && !vistos.has(v) && vistos.add(v)).join(' / '); }
+  const acProp = (deal, k) => ((deal && deal.OtherProperties) || []).find((x) => x.FieldKey === k) || {};
+  const acNumDe = (fv) => { if (!fv) return null; if (fv.DecimalValue != null) return Number(fv.DecimalValue); if (fv.IntegerValue != null) return Number(fv.IntegerValue);
+    if (fv.StringValue != null && /^\s*-?\d+([.,]\d+)?\s*$/.test(fv.StringValue)) return Number(String(fv.StringValue).replace(',', '.')); return null; };
+  function acRotulos(tipo){ const t = fSem(tipo); if (/ALFA|PP/.test(t)) return ['PP', 'P', 'M', 'G', 'GG', 'XG', null]; if (/1 A 7/.test(t)) return ['1', '2', '3', '4', '5', '6', '7'];
+    if (/34/.test(t)) return ['34', '36', '38', '40', '42', '44', '46']; return ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']; }
+  const acNome = (x) => acLimpa(x.ProductName), acF = (key, fmt) => (x) => acCampo(x.OtherProperties, key, fmt), acEh = (key) => (x) => /ACAB/.test(fSem(acF(key)(x)));
+  const AC_MODELO = [
+    { code: 8, titulo: 'AVIAMENTO ACABAMENTO', c: [['PRODUTO', acNome], ['MATERIAL', acF('C71FE3D1-6813-4C71-8B3A-D4465C47B677')], ['REFERÊNCIA', acF('A7D1266A-4F18-4C0F-B1A7-E65053AC54CF')],
+      ['COR', acF('E62D151E-560C-484D-84E3-0686108BE467')], ['QTD', acF('492EE1DB-5930-4799-9E7F-64A08387E47C', 0)], ['TAM', acF('C05D7CBD-9E7B-4E48-864A-DD4E149C95B6')],
+      ['GRADUAÇÃO', acF('415A0706-B4BA-4E58-9237-1EFD1CD0D4E4')], ['OBS', acF('C262F5EE-0B1E-4DF9-B084-E4B09106137B')]] },
+    { code: 6, titulo: 'BOTÃO E FIVELA', filtro: acEh('5579FD97-1AEC-42ED-97E5-01E7CA27EA5A'), c: [['PRODUTO', acNome], ['REFERÊNCIA', acF('5CB51052-D823-440B-AE76-657903B02137')],
+      ['TAMANHO (MM)', acF('FD519A51-8BB4-4027-8F6F-6D2C966152FE')], ['QTD CONSUMO', acF('49C2EF87-1F8F-4EA8-9A0C-61C40B49DD88', 0)], ['LOCAL', acF('2FA318D0-DB6E-466F-B7DA-7C5C72CE5F3F')],
+      ['CASEADO', (x) => (/RESERVA/.test(fSem(acF('2FA318D0-DB6E-466F-B7DA-7C5C72CE5F3F')(x))) ? '' : acF('AA8A7940-4BF2-49DB-AD01-1157B61B5AF7')(x))], ['COENIZADO', acF('E9DC9904-93D3-4206-BB7A-05BAAED302C0')]] },
+    { code: 7, titulo: 'CASEADO E TRAVETE', filtro: acEh('D49DDF89-6499-49BA-A8CE-2C6AD142CDA4'), c: [['PRODUTO', acNome], ['QTD', acF('F37EBF59-6B07-4FEB-B2CB-FDD3C9EECFAA', 0)],
+      ['LINHA/FIO', acF('AB47A0D8-7F0F-4573-956C-6A5DFD00ECBC')], ['OBS', acF('6F02A39B-7A10-4A33-B254-F85F91A9094A')]] },
+    { code: 9, titulo: 'EMBALAGEM', c: [['DESC MATERIAL', acNome], ['TAMANHO', acF('38571588-D482-4C4D-93F7-D9D521DA9064')], ['COM LOGO?', acF('3E242458-009C-407B-8D7A-B0D8D5EA6056')],
+      ['OBS', acF('C639B876-7A82-4782-8943-E42AE6E71AB9')]] }
+  ];
+  const AC_HD = ' style="background-color:#e9e9e9"';
+  const acCel = (v, nm) => '<td class="' + (v === '' ? 'vz' : '') + (nm ? ' nm' : '') + (v && String(v).length <= 12 ? ' nw' : '') + '">' + (v === '' ? '' : esc(v)) + '</td>';
+  function acSecao(m, quote){
+    const prods = ((quote && quote.Sections) || []).filter((x) => +x.Code === m.code).flatMap((x) => (x.Products || []).slice()
+      .sort((a, b) => ((a.Ordination == null ? 1e9 : a.Ordination) - (b.Ordination == null ? 1e9 : b.Ordination)) || (a.Id - b.Id))).filter((x) => (m.filtro ? m.filtro(x) : true));
+    if (!prods.length) return '';
+    let L = prods.map((x) => m.c.map((c) => c[1](x)));
+    L = L.map((l) => l.map((v, i) => (i > 0 && /^[.*\-–—\s]*$/.test(v) ? '' : v)));     // ".", "*", "-" sozinhos = não se aplica
+    const manter = m.c.map((c, i) => i === 0 || L.some((l) => l[i] !== '')), cols = m.c.filter((c, i) => manter[i]);
+    L = L.map((l) => l.filter((v, i) => manter[i]));
+    return '<table class="sec"><tbody><tr><th class="lb" rowspan="' + (L.length + 1) + '">' + esc(m.titulo) + '</th>' + cols.map((c) => '<th' + AC_HD + '>' + esc(c[0]) + '</th>').join('') + '</tr>' +
+      L.map((l) => '<tr>' + l.map((v, i) => acCel(v, i === 0)).join('') + '</tr>').join('') + '</tbody></table>';
+  }
+  function acGrade(deal){
+    const tipo = acTexto(acProp(deal, ACK.tipoGrade)), rot = acRotulos(tipo), tam = AC_TAM.map((k) => acNumDe(acProp(deal, k)));
+    const tc = acNumDe(acProp(deal, ACK.total)), total = tc != null ? tc : tam.reduce((a, x) => a + (x || 0), 0);
+    const usar = rot.map((r, i) => r != null && (i < 6 || tam[i]));
+    const canal = acCampo(deal.OtherProperties, ACK.canal);
+    return '<table class="sec"><tbody><tr><th class="lb" rowspan="2">GRADE<br><small>CORTE REAL' + (tipo ? ' · ' + esc(tipo) : '') + '</small></th><th' + AC_HD + '>OS</th><th' + AC_HD + '>CANAL</th>' +
+      rot.map((r, i) => (usar[i] ? '<th class="nw"' + AC_HD + '>' + esc(r) + '</th>' : '')).join('') + '<th' + AC_HD + '>TOTAL</th></tr>' +
+      '<tr><td class="nm nw">' + esc(acTexto(acProp(deal, ACK.os)) || '') + '</td>' + acCel(canal) + tam.map((q, i) => (usar[i] ? '<td class="nw">' + (q ? acNum(q, 0) : '<span class="cz">0</span>') + '</td>' : '')).join('') +
+      '<td class="nw"><b>' + acNum(total, 0) + '</b></td></tr></tbody></table>';
+  }
+  function acMoldes(html){
+    if (!html || !String(html).trim()) return '';
+    const cel = (x) => acLimpa(String(x).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&'));
+    const rows = [...String(html).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<(t[dh])([^>]*)>([\s\S]*?)<\/\1>/gi)].map((c) => {
+      const cs = /colspan\s*=\s*["']?(\d+)/i.exec(c[2] || ''); return { t: cel(c[3]), cs: cs ? +cs[1] : 1 }; }))
+      .filter((r) => r.length && r.some((c) => c.t !== '') && !(r.filter((c) => c.t !== '').length === 1 && /QUANTIDADE DE MOLDES/i.test(r.map((c) => c.t).join(' '))));
+    if (!rows.length) return '';
+    return '<table class="sec"><tbody>' + rows.map((r, i) => '<tr>' + (i === 0 ? '<th class="lb" rowspan="' + rows.length + '">MOLDES</th>' : '') +
+      r.map((c) => (i === 0 ? '<th' + AC_HD : '<td class="nw"') + (c.cs > 1 ? ' colspan="' + c.cs + '"' : '') + '>' + esc(c.t) + (i === 0 ? '</th>' : '</td>')).join('') + '</tr>').join('') + '</tbody></table>';
+  }
+  function fichaAcab(D){
+    const deal = D.os || { OtherProperties: [] }, dc = (k) => acCampo(deal.OtherProperties, k);
+    const tabelas = AC_MODELO.map((m) => acSecao(m, D.quote)).filter(Boolean);
+    const refCli = acCampo((D.quote || {}).OtherProperties, 'quote_9863B089-6187-460A-8B60-288E9A5EBF7A');
+    const dt = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+    const most = dc(ACK.mostruario) === 'Mostruário';
+    const cab = '<table><tbody><tr><td><strong>FICHA DE ACABAMENTO</strong></td><td><strong>REF MRBL:</strong> ' + esc(dc(ACK.ref)) + (most ? ' <strong>· MOSTRUÁRIO</strong>' : '') + '</td>' +
+      '<td><strong>CLIENTE:</strong> ' + esc(acLimpa(deal.ContactName || (D.deal || {}).ContactName)) + '</td><td><strong>OS:</strong> ' + esc(dc(ACK.os)) + '</td></tr></tbody></table>';
+    const desc = '<table><tbody><tr><td><strong>DESC:</strong> ' + esc(dc(ACK.desc)) + '</td><td><strong>REF CLIENTE:</strong> ' + esc(refCli || '—') + '</td>' +
+      '<td><strong>LACRE:</strong> ' + esc(dc(ACK.lacre) || '—') + '</td><td><strong>REVISÃO:</strong> ' + esc(dt(acProp(deal, ACK.revisao).DateTimeValue) || '—') + '</td></tr></tbody></table>';
+    const aviso = !D.os ? '<p class="av">Não consegui ler o card da OS no Ploomes: a grade e os moldes não aparecem.</p>'
+      : !tabelas.length ? '<p class="av">A proposta não tem nenhum item de acabamento (aviamento, botão, caseado ou embalagem).</p>' : '';
+    const fotos = [['deal_1D216763-D28F-4AF0-B53A-0572ED3B7651', 'Frente'], ['deal_11634D98-8A42-44A5-BE95-727314BFCE4F', 'Costas']]
+      .filter((f) => D.imgs && D.imgs[f[0]]).map((f) => ({ k: f[0], src: D.imgs[f[0]], lab: f[1] }));
+    const mp = acProp(deal, ACK.moldes);
+    return { html: cab + desc + aviso + (D.os ? acGrade(deal) : '') + tabelas.join('') + acMoldes(mp.BigStringValue || mp.StringValue), cor: '#d4d4d4', fotos };
+  }
+
   function fichaDoc(D, p){
     const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
-    const pags = D.paginas.map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+    const pags = D.paginas.concat([{ nome: 'Acabamento', acab: true }]).map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
       // cabeçalho, faixa com o nome da página, descrição; depois o corpo (com a coluna das fotos, se houver)
       const box = new DOMParser().parseFromString('<div id="r">' + h + '</div>', 'text/html').getElementById('r');
       const filhos = [...box.children], tabs = filhos.filter((x) => x.tagName === 'TABLE'), cab = tabs[0] || null, desc = tabs[1] || null;
@@ -1318,12 +1414,12 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       // blocos lado a lado (Componentes | Linha e fio | Etiquetas): mesma altura; o que não cabe desce para a linha de baixo
       'table.wrap{display:block;margin:0 0 .55em}table.wrap>tbody{display:flex;flex-direction:column;gap:.55em}table.wrap>tbody>tr{display:flex;flex-wrap:wrap;gap:.55em;align-items:stretch}' +
       'td.wr,th.wr{display:flex;flex:1 1 auto;min-width:0;border:0;padding:0;background:none}td.wr>table{flex:1 1 auto;margin:0}.mat{min-width:0}' +
-      'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
+      '.in>table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
       '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.12em;padding:.3em;margin:0 0 .55em;font-size:1.2em}' +
       '.corpo{display:grid;grid-template-columns:minmax(0,1fr) 24%;gap:.55em;align-items:start}.mat>table:last-child{margin-bottom:0}' +
       '.fotos{display:flex;flex-direction:column;gap:.55em}.fotos figure{margin:0;border:1px solid #555;background:#fff;break-inside:avoid}' +
       '.fotos figcaption{background:var(--cor);border-bottom:1px solid #555;font-weight:700;text-align:center;text-transform:uppercase;font-size:.84em;letter-spacing:.12em;padding:.3em}' +
-      '.fotos img{display:block;width:100%;height:68mm;object-fit:contain;padding:2mm}.av{color:#b42318;font-weight:700}' +
+      '.fotos img{display:block;width:100%;height:68mm;object-fit:contain;padding:2mm}.av{color:#b42318;font-weight:700;border:1px solid #b42318;background:#fdf2f2;padding:.4em .6em;margin:0 0 .55em}td.nm{font-weight:700}.cz{color:#aaa}th.lb small{font-weight:600;font-size:.82em;letter-spacing:0}' +
       '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
     const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
@@ -1336,7 +1432,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const st = fichaCache[String(p.deal || '')] || fichaCache[p.id] || { lendo: true };
     const corpo = st.erro ? '<div class="cpalert red"><b>Não consegui montar a ficha</b><span>' + esc(st.erro) + '</span></div>'
       : st.lendo ? '<p class="cphint" style="padding:24px 0;text-align:center">Lendo a proposta no Ploomes…</p>'
-      : '<p class="cphint" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · páginas: ' + st.dados.paginas.map((x) => esc(FICHA_TIT[fSem(x.nome)] || x.nome)).join(', ') + '</p>' +
+      : '<p class="cphint" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · páginas: ' + st.dados.paginas.map((x) => esc(FICHA_TIT[fSem(x.nome)] || x.nome)).concat(['ACABAMENTO']).join(', ') + '</p>' +
         '<iframe id="faFichaIf" class="fa-fichaif" title="Ficha técnica" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
     if (st.html) setTimeout(() => { const f = document.getElementById('faFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
     return cpShell('PCP SP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span>' +

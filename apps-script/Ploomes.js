@@ -3,8 +3,8 @@
 // ela nunca vai para o código nem para a planilha).
 // Os cards lidos ficam na aba PcpPloomes (uma linha por card), que o app usa para criar e atualizar os pedidos das
 // assessorias (aba PcpPedidos). Do sistema voltam para o Ploomes só a assessoria alocada ("Será produzido por") e os
-// comentários (como registro de interação no card). A leitura acontece quando alguém abre o PCP SP e a última tem mais de 15 minutos,
-// ou pelo botão "Atualizar do Ploomes".
+// comentários (como registro de interação no card). A leitura acontece quando alguém abre o PCP SP e a última tem mais de 1 hora,
+// e de hora em hora enquanto o sistema está aberto.
 var PLOOMES_API = 'https://public-api2.ploomes.com/';
 var PLOOMES_FUNIL_PRODUCAO = 60015827;
 // Campos do card (os mesmos do fluxo "PCP MRBL - Sincronizar Produção" do n8n).
@@ -24,7 +24,7 @@ var PLOOMES_CAMPOS = {
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
 var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só os mexidos nos últimos 180 dias
-var PLOOMES_INTERVALO_MIN = 15;
+var PLOOMES_INTERVALO_MIN = 60;               // lido sozinho de hora em hora
 
 var Ploomes = {
   chave_: function () {
@@ -119,6 +119,16 @@ var Ploomes = {
 
 // ---------- ficha técnica: páginas da proposta do card do campo IdCardProposta ----------
 var PLOOMES_CAMPO_ID_PROPOSTA = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+// campos do card da OS usados na página de Acabamento (os mesmos do fluxo "Fichas de Acabamento - Semanal")
+var PLOOMES_CAMPOS_ACAB = [
+  'deal_BDA9B977-176D-48FD-9F4D-6E8869D8286D', 'deal_B53149A5-FDAB-49C4-85E6-46CC6FB3F0B7', 'deal_4189FC23-0FDD-4A12-A086-05C5298BEE6A',
+  'deal_F96D034D-6AB6-4B07-B4B6-C4560BAD5066', 'deal_763F320A-7294-4E4E-A7C8-ABD2A0142A07', 'deal_61C23BF2-F4AD-47C0-B7B1-1521BE64E2DE',
+  'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8', 'deal_9990FF2B-430A-4A4A-9C82-02E953AE9BAD', 'deal_35D5CCD2-73C2-4FD0-B930-CB8E5BF67EED',
+  'deal_C06992BA-FF1E-47A8-9330-5242026E691E',
+  'deal_6426BE38-F637-473D-A8D3-1300BBBB3D95', 'deal_271B884E-8F37-4B75-8155-4DE0B5F1BAFD', 'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92',
+  'deal_55252740-3019-48E7-9C9A-1F13D464E176', 'deal_89CD83A9-03BE-44FA-9F44-B61D49B8750A', 'deal_96474CFD-7B1F-4035-9253-70127756DF0A',
+  'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'
+];
 var PLOOMES_PAGINAS_FICHA = ['MATERIA PRIMA', 'PROD - CORTE', 'FICHA DE PRODUCAO'];
 var PloomesFicha = {
   sem_: function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); },
@@ -158,7 +168,7 @@ var PloomesFicha = {
     var card = PloomesFicha.um_('Deals?$filter=Id eq ' + m[0] + '&$select=Id,LastQuoteId', chave);
     if (!card) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não foi encontrado no Ploomes.');
     if (!card.LastQuoteId) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não tem proposta.');
-    var vals = 'FieldKey,StringValue,BigStringValue,IntegerValue,DecimalValue,DateTimeValue,BoolValue,ObjectValueName,UserValueName,AttachmentValueId';
+    var vals = 'FieldKey,StringValue,BigStringValue,IntegerValue,DecimalValue,DateTimeValue,BoolValue,ObjectValueId,ObjectValueName,UserValueName,AttachmentValueId';
     // em partes: a proposta inteira (todas as páginas + produtos) passa do tempo do Ploomes e volta 500
     var base = 'Quotes?$filter=Id eq ' + card.LastQuoteId + '&$select=Id,QuoteNumber,ReviewNumber,Date,DealId&$expand=';
     var pgSel = 'Pages($select=Id,Name,Ordination,BodySourceCode;$filter=';
@@ -199,7 +209,13 @@ var PloomesFicha = {
       faltam = Object.keys(chavesImg).filter(function (k) { return !imgs[k]; });
     });
     delete q.Pages;
-    return { proposta: { id: q.Id, numero: q.QuoteNumber, revisao: q.ReviewNumber, card: card.Id }, quote: q, deal: { Id: dq.Id, Title: dq.Title, ContactName: dq.ContactName, Stage: dq.Stage, OtherProperties: dq.OtherProperties || [] }, paginas: paginas, imgs: imgs };
+    // página de Acabamento: cabeçalho, grade do corte real e moldes vêm do card da OS (como no fluxo "Fichas de Acabamento" do n8n)
+    var os = null;
+    try {
+      var fo = PLOOMES_CAMPOS_ACAB.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
+      os = PloomesFicha.um_('Deals?$filter=Id eq ' + dealId + '&$select=Id,Title,ContactName&$expand=' + encodeURIComponent('OtherProperties($filter=' + fo + ';$select=' + vals + ')'), chave);
+    } catch (e) { os = null; }
+    return { os: os ? { Id: os.Id, Title: os.Title, ContactName: os.ContactName, OtherProperties: os.OtherProperties || [] } : null, proposta: { id: q.Id, numero: q.QuoteNumber, revisao: q.ReviewNumber, card: card.Id }, quote: q, deal: { Id: dq.Id, Title: dq.Title, ContactName: dq.ContactName, Stage: dq.Stage, OtherProperties: dq.OtherProperties || [] }, paginas: paginas, imgs: imgs };
   }
 };
 acao_('pcp.ficha', function (d, s) { return PloomesFicha.montar(d, s); });

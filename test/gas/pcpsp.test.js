@@ -78,7 +78,7 @@ describe('PCP SP: leitura do funil Produção do Ploomes', () => {
     expect(r.dados.plo.map((x) => x.os)).toEqual(['000111', '000222']);
     expect(r.dados.plo[1]).toMatchObject({ deal: '2', cli: 'CLIENTE FICTÍCIO', desc: 'SAIA TESTE', qtd: 120, valor: 3456.7, etapaOrd: 17, oficina: 'ASSESSORIA TESTE', acordada: '2026-12-15' });
     expect(g.Db.todos('PcpPloomes')).toHaveLength(2);
-    // logo em seguida não lê de novo (menos de 15 minutos), só devolve o que tem
+    // logo em seguida não lê de novo (menos de 1 hora), só devolve o que tem
     const n = g.fetches.feitos.length;
     const r2 = chamar(g, 'pcp.ploomes', {}, tok.Lucca);
     expect(r2.dados.lida).toBe(false);
