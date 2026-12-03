@@ -1387,10 +1387,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '<td><strong>LACRE:</strong> ' + esc(dc(ACK.lacre) || '—') + '</td><td><strong>REVISÃO:</strong> ' + esc(dt(acProp(deal, ACK.revisao).DateTimeValue) || '—') + '</td></tr></tbody></table>';
     const aviso = !D.os ? '<p class="av">Não consegui ler o card da OS no Ploomes: a grade e os moldes não aparecem.</p>'
       : !tabelas.length ? '<p class="av">A proposta não tem nenhum item de acabamento (aviamento, botão, caseado ou embalagem).</p>' : '';
-    const fotos = [['deal_1D216763-D28F-4AF0-B53A-0572ED3B7651', 'Frente'], ['deal_11634D98-8A42-44A5-BE95-727314BFCE4F', 'Costas']]
-      .filter((f) => D.imgs && D.imgs[f[0]]).map((f) => ({ k: f[0], src: D.imgs[f[0]], lab: f[1] }));
     const mp = acProp(deal, ACK.moldes);
-    return { html: cab + desc + aviso + (D.os ? acGrade(deal) : '') + tabelas.join('') + acMoldes(mp.BigStringValue || mp.StringValue), cor: '#d4d4d4', fotos };
+    return { html: cab + desc + aviso + (D.os ? acGrade(deal) : '') + tabelas.join('') + acMoldes(mp.BigStringValue || mp.StringValue), cor: '#d4d4d4', fotos: [] };   // sem fotos no Acabamento (pedido do Lucca, 03/12)
   }
 
   function fichaDoc(D, p){
