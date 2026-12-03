@@ -460,7 +460,7 @@ body.pcpx .fa-ofw .pfclr{right:28px}
 body.pcpx .fa-ofw input:placeholder-shown~.pfclr{display:none}
 body.pcpx .fa-alm .fa-alc1 .cpbox:first-child .cpinfo{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.1fr)!important;grid-auto-rows:auto}
 body.pcpx .fa-alm .fa-alc1 .cpbox:nth-child(2) .cpinfo{grid-template-columns:repeat(5,minmax(0,1fr))!important}
-body.pcpx .fa-alm .cpinfo span{white-space:nowrap}
+body.pcpx .fa-alm .cpinfo span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;hyphens:auto}
 body.pcpx #modalHost .fa-alm .cpinfo>div{padding:11px 12px}
 body.pcpx .fa-alm .cpinfo span{font-size:9.5px;line-height:1.3;letter-spacing:.05em}
 body.pcpx .fa-alm .cpinfo b{font-size:13.5px;line-height:1.35;margin-top:2px}
@@ -736,3 +736,9 @@ body.pcpx #msfHost .msff .grow{flex:0 0 0}
 /* rótulos e valores das caixinhas dos modais quebram linha em vez de cortar (03/12) */
 body.pcpx .cpinfo span,body.pcpx .fa-alm .cpinfo span{white-space:normal!important;overflow:visible;text-overflow:clip;overflow-wrap:break-word;hyphens:auto}
 body.pcpx .cpinfo b{white-space:normal;overflow-wrap:anywhere}
+/* alocação: caixinhas com largura pelo conteúdo, rótulos na mesma linha e valores alinhados (03/12) */
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpbox .cpinfo{grid-template-columns:repeat(5,minmax(0,auto))!important;grid-template-rows:auto auto;grid-auto-rows:auto}
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpbox .cpinfo>div{display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:5px;align-content:start;padding:10px 14px}
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo span{align-self:start;line-height:1.3}
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo b{align-self:start;margin-top:0;overflow-wrap:normal;word-break:normal}
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo b .lnk{display:inline;padding:0;margin:0;text-align:left;line-height:1.35;font:inherit;font-weight:700}
