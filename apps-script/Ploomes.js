@@ -108,4 +108,92 @@ var Ploomes = {
   }
 };
 
+// ---------- ficha técnica: páginas da proposta do card do campo IdCardProposta ----------
+var PLOOMES_CAMPO_ID_PROPOSTA = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+var PLOOMES_PAGINAS_FICHA = ['MATERIA PRIMA', 'PROD - CORTE', 'FICHA DE PRODUCAO'];
+var PloomesFicha = {
+  sem_: function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); },
+  um_: function (caminho, chave) { return Ploomes.get_(caminho, chave)[0] || null; },
+  // imagem de campo de anexo do negócio (foto da peça) -> data URI, para a ficha abrir sem login no Ploomes
+  imagem_: function (anexoId, chave) {
+    var a = PloomesFicha.um_('Attachments?$filter=Id eq ' + anexoId + '&$select=Id,Url,ContentType,ContentLength', chave);
+    if (!a || !a.Url || (a.ContentLength && a.ContentLength > 4e6)) return null;
+    var r = UrlFetchApp.fetch(a.Url, { muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) r = UrlFetchApp.fetch('https://attachments.ploomes.com/attachments/' + anexoId, { muteHttpExceptions: true, headers: { 'User-Key': chave } });
+    if (r.getResponseCode() >= 300) return null;
+    return 'data:' + (a.ContentType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(r.getContent());
+  },
+  montar: function (d, sess) {
+    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode gerar a ficha.');
+    var chave = Ploomes.chave_(), dealId = parseInt(d && d.deal, 10);
+    if (!dealId) throw Auth.erro('ficha_deal', 'Este pedido não tem card do Ploomes.');
+    var deal = PloomesFicha.um_('Deals?$filter=Id eq ' + dealId + '&$select=Id,Title&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPO_ID_PROPOSTA + "')"), chave);
+    if (!deal) throw Auth.erro('ficha_deal', 'O card ' + dealId + ' não foi encontrado no Ploomes.');
+    var bruto = String(Ploomes.valor_(deal, PLOOMES_CAMPO_ID_PROPOSTA) || ''), m = bruto.match(/\d{5,}/);
+    if (!m) throw Auth.erro('ficha_sem_proposta', bruto ? 'O campo "IdCardProposta" do card tem um valor inválido (' + bruto + ').' : 'O campo "IdCardProposta" do card está vazio: não sei de qual card puxar a proposta.');
+    var card = PloomesFicha.um_('Deals?$filter=Id eq ' + m[0] + '&$select=Id,LastQuoteId', chave);
+    if (!card) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não foi encontrado no Ploomes.');
+    if (!card.LastQuoteId) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não tem proposta.');
+    var vals = 'FieldKey,StringValue,BigStringValue,IntegerValue,DecimalValue,DateTimeValue,BoolValue,ObjectValueName,UserValueName,AttachmentValueId';
+    var q = PloomesFicha.um_('Quotes?$filter=Id eq ' + card.LastQuoteId + '&$select=Id,QuoteNumber,ReviewNumber,Date,DealId&$expand=' + encodeURIComponent(
+      'OtherProperties($select=' + vals + '),Sections($select=Id,Code;$expand=Products($select=Id,ProductName,Ordination,Quantity;$expand=OtherProperties($select=' + vals + '),Product($select=Id;$expand=Lists($select=ListId;$expand=List($select=Name))))),Pages($select=Id,Name,Ordination,BodySourceCode)'), chave);
+    if (!q) throw Auth.erro('ficha_sem_proposta', 'Não achei a proposta ' + card.LastQuoteId + ' no Ploomes.');
+    var paginas = (q.Pages || []).filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) >= 0; })
+      .sort(function (a, b) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(a.Name)) - PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(b.Name)); })
+      .map(function (pg) { return { nome: pg.Name, html: pg.BodySourceCode || '' }; });
+    if (!paginas.length) throw Auth.erro('ficha_sem_paginas', 'A proposta ' + (q.QuoteNumber || q.Id) + ' não tem as páginas Matéria prima, PROD - CORTE e Ficha de Produção.');
+    // negócio da proposta (os campos do cabeçalho e as listas do negócio vêm dele) e as fotos
+    var dq = PloomesFicha.um_('Deals?$filter=Id eq ' + q.DealId + '&$select=Id,Title,ContactName&$expand=' + encodeURIComponent('Stage($select=Name),OtherProperties($select=' + vals + ')'), chave) || {};
+    var chavesImg = {};
+    paginas.forEach(function (pg) { (pg.html.match(/field-key="(deal_[^"]+)"/g) || []).forEach(function (x) { chavesImg[x.slice(11, -1)] = 1; }); });
+    var imgs = {};
+    (dq.OtherProperties || []).forEach(function (p) {
+      if (!chavesImg[p.FieldKey] || !p.AttachmentValueId || imgs[p.FieldKey]) return;
+      try { var u = PloomesFicha.imagem_(p.AttachmentValueId, chave); if (u) imgs[p.FieldKey] = u; } catch (e) { /* sem a foto, a ficha sai do mesmo jeito */ }
+    });
+    delete q.Pages;
+    return { proposta: { id: q.Id, numero: q.QuoteNumber, revisao: q.ReviewNumber, card: card.Id }, quote: q, deal: { Id: dq.Id, Title: dq.Title, ContactName: dq.ContactName, Stage: dq.Stage, OtherProperties: dq.OtherProperties || [] }, paginas: paginas, imgs: imgs };
+  }
+};
+acao_('pcp.ficha', function (d, s) { return PloomesFicha.montar(d, s); });
+
+// ---------- alocação no sistema -> "Será produzido por" no card do Ploomes ----------
+var PloomesOficina = {
+  usuarios_: function (chave, forcar) {
+    var c = CacheService.getScriptCache(), k = 'ploomes:usuarios';
+    if (!forcar) { var x = c.get(k); if (x) return JSON.parse(x); }
+    var L = Ploomes.get_('Users?$select=Id,Name&$top=1000&$orderby=Id', chave).map(function (u) { return { id: u.Id, nome: u.Name }; });
+    c.put(k, JSON.stringify(L), 21600);
+    return L;
+  },
+  idDe_: function (nome, chave) {
+    var alvo = PloomesFicha.sem_(nome), ach = function (L) { return L.filter(function (u) { return PloomesFicha.sem_(u.nome) === alvo; })[0]; };
+    return ach(PloomesOficina.usuarios_(chave)) || ach(PloomesOficina.usuarios_(chave, true)) || null;
+  },
+  // itens: [{ deal, oficina }]. Grava e confere lendo o card de novo.
+  gravar: function (d, sess) {
+    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode alterar o Ploomes.');
+    var chave = Ploomes.chave_(), out = [];
+    (d.itens || []).slice(0, 50).forEach(function (it) {
+      var dealId = parseInt(it.deal, 10), nome = String(it.oficina || '').trim();
+      if (!dealId || !nome) return;
+      var u = PloomesOficina.idDe_(nome, chave);
+      if (!u) { out.push({ deal: String(dealId), ok: false, erro: '"' + nome + '" não existe como usuário no Ploomes' }); return; }
+      var r = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')', { method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave },
+        payload: JSON.stringify({ OtherProperties: [{ FieldKey: PLOOMES_CAMPOS.oficina, IntegerValue: u.id }] }) });
+      if (r.getResponseCode() >= 300) { out.push({ deal: String(dealId), ok: false, erro: 'Ploomes respondeu ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 160) }); return; }
+      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPOS.oficina + "')"), chave)[0];
+      var agora = String(Ploomes.valor_(v || {}, PLOOMES_CAMPOS.oficina) || '').trim().toUpperCase();
+      var ok = PloomesFicha.sem_(agora) === PloomesFicha.sem_(u.nome);
+      if (ok) { try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { row.oficina = agora; Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ } }
+      out.push({ deal: String(dealId), ok: ok, oficina: agora, erro: ok ? '' : 'o Ploomes ficou com "' + agora + '"' });
+      Utilities.sleep(300);
+    });
+    var feitos = out.filter(function (x) { return x.ok; });
+    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: "Será produzido por" atualizado em ' + feitos.length + ' card(s) (' + feitos.map(function (x) { return x.deal + ' → ' + x.oficina; }).join(', ') + ')');
+    return { itens: out };
+  }
+};
+acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s); });
+
 acao_('pcp.ploomes', function (d, s) { return Ploomes.atualizar(d, s); });

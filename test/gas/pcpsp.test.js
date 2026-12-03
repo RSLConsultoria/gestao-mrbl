@@ -93,3 +93,54 @@ describe('PCP SP: leitura do funil Produção do Ploomes', () => {
     expect(r.codigo).toBe('sem_permissao');
   });
 });
+
+describe('PCP SP: alocação grava a assessoria no Ploomes', () => {
+  it('acha o usuário do Ploomes pelo nome (sem acento), grava "Será produzido por" e confere lendo de novo', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    let gravado = null;
+    g.fetches.responder = (url, o) => {
+      const u = decodeURIComponent(url);
+      if (u.includes('Users?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 11, Name: 'ALOCAR' }, { Id: 22, Name: 'ASSESSORIA ÁGUA' }] }) };
+      if ((o.method || '').toLowerCase() === 'patch') { gravado = { url: u, corpo: JSON.parse(o.payload) }; return { code: 200, body: '{}' }; }
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, OtherProperties: [{ FieldKey: C.oficina, UserValueName: gravado ? 'ASSESSORIA ÁGUA' : 'ALOCAR' }] }] }) };
+      return { code: 404, body: '' };
+    };
+    const r = chamar(g, 'pcp.oficinaPloomes', { itens: [{ deal: '9001', oficina: 'ASSESSORIA AGUA' }, { deal: '9002', oficina: 'NAO EXISTE' }] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(gravado.url).toContain('Deals(9001)');
+    expect(gravado.corpo).toEqual({ OtherProperties: [{ FieldKey: C.oficina, IntegerValue: 22 }] });
+    expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, oficina: 'ASSESSORIA ÁGUA' });
+    expect(r.dados.itens[1]).toMatchObject({ deal: '9002', ok: false });
+    expect(r.dados.itens[1].erro).toContain('não existe como usuário');
+  });
+  it('quem não tem PCP SP não altera o Ploomes nem gera a ficha', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    chamar(g, 'sync.aplicar', { mud: { Config: { acesso } } }, tok.Lucca);
+    expect(chamar(g, 'pcp.oficinaPloomes', { itens: [{ deal: '1', oficina: 'X' }] }, tok.Viviane).codigo).toBe('sem_permissao');
+    expect(chamar(g, 'pcp.ficha', { deal: '1' }, tok.Viviane).codigo).toBe('sem_permissao');
+  });
+  it('ficha: sem IdCardProposta avisa; com proposta devolve as três páginas na ordem', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const ID = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+    let semCampo = true;
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url);
+      if (u.includes('Deals?$filter=Id eq 5000')) return { code: 200, body: JSON.stringify({ value: [{ Id: 5000, OtherProperties: semCampo ? [] : [{ FieldKey: ID, StringValue: '777777' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777')) return { code: 200, body: JSON.stringify({ value: [{ Id: 777777, LastQuoteId: 42 }] }) };
+      if (u.includes('Quotes?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 42, QuoteNumber: 9, ReviewNumber: 2, DealId: 777777, OtherProperties: [], Sections: [],
+        Pages: [{ Name: 'Ficha de Produção', BodySourceCode: '<p>c</p>' }, { Name: 'Compras', BodySourceCode: 'x' }, { Name: 'Matéria prima', BodySourceCode: '<p>a</p>' }, { Name: 'PROD - CORTE', BodySourceCode: '<p>b</p>' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777')) return { code: 200, body: '{"value":[]}' };
+      return { code: 200, body: '{"value":[]}' };
+    };
+    let r = chamar(g, 'pcp.ficha', { deal: '5000' }, tok.Lucca);
+    expect(r.codigo).toBe('ficha_sem_proposta');
+    semCampo = false;
+    r = chamar(g, 'pcp.ficha', { deal: '5000' }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.paginas.map((p) => p.nome)).toEqual(['Matéria prima', 'PROD - CORTE', 'Ficha de Produção']);
+    expect(r.dados.proposta).toMatchObject({ id: 42, numero: 9, revisao: 2, card: 777777 });
+  });
+});

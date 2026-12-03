@@ -627,12 +627,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpFichaLink(p){ const pl = facpPlo(p.os), u = (pl && (pl.ficha || pl.fichaUrl)) || p.fichaUrl || '';
     return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">Abrir ficha técnica ↗</a>' : 'Sem link no Ploomes'; }
   // ficha técnica: consulta a proposta vinculada ao card da OS no Ploomes e gera um PDF repaginado (no protótipo, monta com os dados que temos)
-  function facpFichaModal(){ const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; } const pl = facpPlo(p.os) || {};
-    const lin = (k, v) => '<div class="fa-fl"><span>' + k + '</span><b>' + (v == null || v === '' ? '—' : v) + '</b></div>';
-    const fi = '<div class="fa-ficha" id="faFicha"><header><b>MRBL · Ficha técnica</b><span>OS ' + esc(p.os) + '</span></header><h2>' + esc(p.desc) + '</h2>' +
-      '<div class="fa-flg">' + lin('Cliente', esc(p.cli)) + lin('Tipo de demanda', esc(p.canal)) + lin('Tipo de produto', esc(facpTipoN(facpTipo(p)))) + lin('Ref. Stoffa', esc(p.refStoffa)) + lin('Ref. cliente', esc(p.refCli)) + lin('Qtd cortada', int(p.qtd) + ' peças') + lin('Etapa do Ploomes', esc(pl.et)) + lin('Lead time', pl.lead ? dmy(pl.lead) : '') + '</div>' +
-      '<p class="fa-fichan">Gerada a partir da proposta vinculada ao card da OS ' + esc(p.os) + ' no Ploomes · ' + dmy(HOJE) + '</p></div>';
-    return cpShell('PCP SP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), fi, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span><button type="button" class="btn y" data-facp="fichapdf">Baixar PDF</button>', 'wide fa-fichm'); }
+  function facpFichaModal(){ return fichaModal(); }
   function facpAlModal(){
     const A = view.facpAl, p = A && S.facp.find((x) => x.id === A.id); if (!p) { view.modal = null; return ''; }
     const t = facpTipo(p), tn = facpTipoN(t), ofs = facpOfs();
@@ -908,9 +903,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       (view.facpFUDraft || (view.facpFUDraft = {})).obs = ta.value; ta.dispatchEvent(new Event('input', { bubbles: true }));
       const ls = ta.value.split('\n'); let pos = 0; for (const l of ls) { if (/^OS .*:\s*$/.test(l)) { pos += l.length; break; } pos += l.length + 1; } pos = Math.min(pos, ta.value.length);
       ta.focus(); ta.setSelectionRange(pos, pos); return; }
-    if (a === 'ficha') { facpAlLer(); view.facpFichaId = arg; view.modal = 'facpFicha'; render(); return; }
+    if (a === 'ficha') { facpAlLer(); view.facpFichaId = arg; view.modal = 'facpFicha'; fichaCarregar(arg); render(); return; }
     if (a === 'fichavolta') { view.modal = 'facpAloc'; render(); return; }
-    if (a === 'fichapdf') { document.body.classList.add('fa-printficha'); setTimeout(() => { try { window.print(); } finally { setTimeout(() => document.body.classList.remove('fa-printficha'), 300); } }, 50); return; }
+    if (a === 'fichapdf') { fichaImprimir(); return; }
     if (a === 'cardvolta') { view.modal = 'facpFU'; view.facpCardVolta = null; render(); return; }
     if (a === 'acalt' || a === 'acn') { view.facpAcId = arg; view.facpAcD = {}; view.facpAcVer = a === 'acn'; view.modal = 'facpAcAlt'; render(); return; }
     if (a === 'acvolta') { view.modal = 'facpFU'; render(); return; }
@@ -1075,6 +1070,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     Object.values(s.facFUObs).forEach((L) => L.sort((a, b) => String(a.em || '').localeCompare(String(b.em || ''))));
     if (!s.facCap || typeof s.facCap !== 'object') s.facCap = {};
     if (!s.facAval || typeof s.facAval !== 'object') s.facAval = {};
+    domAnt = fDom();
     // fichas técnicas e capacidade da antiga aba Carga vinham do PCP antigo (não estão em produção)
     if (!s.px) s.px = { cap: {}, fichas: [], prod: [] };
   }
@@ -1089,6 +1085,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       rows.push(x);
     })));
     s.pcpFU = rows;
+    ofPloomesEnvia();
   }
   // Cards do funil Produção -> pedidos. Card novo vira pedido (a alocar, se no Ploomes está ALOCAR); o que já existe no
   // sistema não muda de assessoria nem de data acordada pelo Ploomes. Card que chegou em Acabamento/Faturados com o
@@ -1143,6 +1140,206 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     return '<button type="button" class="btn sm fa-plo" data-facp="plo"' + (ploLendo ? ' disabled' : '') + ' title="' + (u && u.em ? 'Última leitura do funil Produção: ' + esc(dmy(u.em.slice(0, 10)) + ' ' + u.em.slice(11, 16)) : 'O funil Produção ainda não foi lido') + '">' + (ploLendo ? 'Lendo o Ploomes…' : 'Atualizar do Ploomes') + '</button>';
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facp="plo"]'); if (!b) return; e.stopPropagation(); e.preventDefault(); ploAtualizar(true); }, true);
+
+
+  // =====================================================================
+  // Ficha técnica: páginas Matéria prima, PROD - CORTE e Ficha de Produção da proposta do Ploomes
+  // (card do campo IdCardProposta), preenchidas com os produtos da proposta e repaginadas.
+  // =====================================================================
+  const FICHA_TIT = { 'MATERIA PRIMA': 'MATÉRIA PRIMA', 'PROD - CORTE': 'PRODUÇÃO CORTE', 'FICHA DE PRODUCAO': 'PRODUÇÃO' };
+  const fichaCache = {};
+  function fichaCarregar(id){
+    const p = S.facp.find((x) => x.id === id); if (!p) return;
+    const k = String(p.deal || ''); if (!k) { fichaCache[id] = { erro: 'Este pedido não tem card do Ploomes.' }; return; }
+    if (fichaCache[k] && !fichaCache[k].erro) return;
+    fichaCache[k] = { lendo: true };
+    ctx.api.chamar('pcp.ficha', { deal: k }).then((r) => { fichaCache[k] = { dados: r, html: fichaDoc(r, p) }; if (view.modal === 'facpFicha') render(); })
+      .catch((err) => { fichaCache[k] = { erro: (err && err.message) || String(err) }; if (view.modal === 'facpFicha') render(); });
+  }
+  const fSem = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  function fNum(n, f){ const c = /^n(\d)$/.test(f || '') ? +f.slice(1) : null; const x = +n; if (!isFinite(x)) return String(n);
+    return c == null ? x.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : x.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }); }
+  function fVal(pr, f){
+    if (!pr) return '';
+    if (pr.ObjectValueName != null && pr.ObjectValueName !== '') return String(pr.ObjectValueName);
+    if (pr.UserValueName != null && pr.UserValueName !== '') return String(pr.UserValueName);
+    if (pr.StringValue != null && pr.StringValue !== '') { const t = String(pr.StringValue).trim(); return f && /^n\d$/.test(f) && /^-?\d+([.,]\d+)?$/.test(t) ? fNum(t.replace(',', '.'), f) : t; }
+    if (pr.BigStringValue != null && String(pr.BigStringValue).trim() !== '') { const d = document.createElement('div'); d.innerHTML = String(pr.BigStringValue).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n'); return d.textContent.trim(); }
+    if (pr.DateTimeValue) { const m = String(pr.DateTimeValue).match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(pr.DateTimeValue); }
+    if (pr.DecimalValue != null) return fNum(pr.DecimalValue, f);
+    if (pr.IntegerValue != null) return fNum(pr.IntegerValue, f || 'n0');
+    if (pr.BoolValue != null) return pr.BoolValue ? 'Sim' : 'Não';
+    return '';
+  }
+  // valores de um campo no contexto (produto da proposta, negócio, proposta); campo múltiplo devolve vários
+  function fProps(key, c, D){ return /^quote_product_/.test(key) ? ((c.prod && c.prod.OtherProperties) || []) : /^deal_/.test(key) ? (D.deal.OtherProperties || []) : /^quote_/.test(key) ? (D.quote.OtherProperties || []) : null; }
+  function fNativo(key, c, D){
+    if (key === 'product_name') return [c.prod ? c.prod.ProductName || '' : ''];
+    if (key === 'product_lists') return c.prod && c.prod.Product ? (c.prod.Product.Lists || []).map((l) => (l.List || {}).Name || '').filter(Boolean) : [];
+    if (key === 'contact_name') return [D.deal.ContactName || ''];
+    if (key === 'deal_stage_name') return [(D.deal.Stage || {}).Name || ''];
+    if (key === 'deal_title') return [D.deal.Title || ''];
+    if (key === 'quote_review_number') return [D.quote.ReviewNumber == null ? '' : String(D.quote.ReviewNumber)];
+    if (key === 'quote_number') return [D.quote.QuoteNumber == null ? '' : String(D.quote.QuoteNumber)];
+    if (key === 'quote_date') return [fVal({ DateTimeValue: D.quote.Date })];
+    return null;
+  }
+  function fVals(key, f, c, D){
+    if (c.multi && c.multi.key === key) return [c.multi.val];
+    const n = fNativo(key, c, D); if (n) return n;
+    const props = fProps(key, c, D); if (!props) return [];
+    return props.filter((x) => x.FieldKey === key).map((x) => fVal(x, f)).filter((v) => v !== '');
+  }
+  // valor cru para comparar (número como número, opção pelo nome)
+  function fCru(x){
+    if (x.ObjectValueName != null && x.ObjectValueName !== '') return String(x.ObjectValueName);
+    if (x.UserValueName != null && x.UserValueName !== '') return String(x.UserValueName);
+    if (x.StringValue != null && x.StringValue !== '') return String(x.StringValue).trim();
+    if (x.BigStringValue != null && x.BigStringValue !== '') return String(x.BigStringValue);
+    if (x.DecimalValue != null) return String(x.DecimalValue);
+    if (x.IntegerValue != null) return String(x.IntegerValue);
+    if (x.BoolValue != null) return x.BoolValue ? 'Sim' : 'Não';
+    if (x.DateTimeValue) return String(x.DateTimeValue);
+    return '';
+  }
+  function fCrus(key, c, D){
+    if (c.multi && c.multi.key === key) return [c.multi.cru != null ? c.multi.cru : c.multi.val];
+    const n = fNativo(key, c, D); if (n) return n.filter((v) => v !== '');
+    const props = fProps(key, c, D); if (!props) return [];
+    return props.filter((x) => x.FieldKey === key).map(fCru).filter((v) => v !== '');
+  }
+  const fPlace = (t) => /^\s*\[[^\]]*\]\s*$/.test(t || '');
+  const fNumero = (t) => { const s = String(t == null ? '' : t).trim(); return /^-?\d+([.,]\d+)?$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN; };
+  // condição do modelo do Ploomes (o Ploomes deixa o elemento escondido e só mostra quando ela é verdadeira)
+  function fCond(el, c, D){
+    const key = el.getAttribute('condition-field-key'), op = el.getAttribute('condition-operation'), bruto = el.getAttribute('condition-value') || '', alvo = fSem(bruto), na = fNumero(bruto);
+    const vs = fCrus(key, c, D), nums = vs.map(fNumero), num = isFinite(na);
+    const n0 = nums.length ? nums[0] : 0, vazio = !vs.length;
+    if (op === 'eq') return num && (vazio || isFinite(n0)) ? (vazio ? 0 : n0) === na : vs.some((v) => fSem(v) === alvo);
+    if (op === 'ne') return num && (vazio || isFinite(n0)) ? (vazio ? 0 : n0) !== na : !vs.some((v) => fSem(v) === alvo);
+    if (op === 'gt') return (vazio ? 0 : n0) > na;
+    if (op === 'lt') return (vazio ? 0 : n0) < na;
+    if (op === 'ge') return (vazio ? 0 : n0) >= na;
+    if (op === 'le') return (vazio ? 0 : n0) <= na;
+    if (op === 'ct') return vs.some((v) => fSem(v).includes(alvo));
+    if (op === 'nc') return !vs.some((v) => fSem(v).includes(alvo));
+    return true;
+  }
+  const fOculto = (x) => /display\s*:\s*none/i.test(x.getAttribute('style') || '');
+  function fPagina(pg, D){
+    const doc = new DOMParser().parseFromString('<div id="r">' + pg.html + '</div>', 'text/html'), root = doc.getElementById('r');
+    // o Ploomes já repete as linhas de produto e os campos múltiplos (original-tag="false"); o modelo que sobra sai
+    root.querySelectorAll('[multiple-field-key]:not([original-tag="false"])').forEach((x) => x.remove());
+    root.querySelectorAll('.ocultar_campos').forEach((x) => x.remove());
+    // cada linha de produto -> produto da seção (pela ordem; confere pelo nome quando a linha mostra o nome)
+    const prodDe = new Map();
+    root.querySelectorAll('table[section-code]').forEach((t) => {
+      const code = +t.getAttribute('section-code');
+      const prods = (D.quote.Sections || []).filter((s) => +s.Code === code).flatMap((s) => s.Products || []).slice().sort((a, b) => (a.Ordination == null ? 1e9 : a.Ordination) - (b.Ordination == null ? 1e9 : b.Ordination));
+      const rows = [...t.querySelectorAll('tr[multiple-field-key="quote_section_products"]')].filter((r) => r.closest('table[section-code]') === t);
+      if (!rows.length || !prods.length) { if (!prods.length) t.remove(); return; }
+      const livres = prods.slice();
+      rows.forEach((r, i) => { const f = r.querySelector('field[key="product_name"]'), nm = f && !fPlace(f.textContent) ? fSem(f.textContent) : '';
+        let k = nm ? livres.findIndex((p) => fSem(p.ProductName) === nm) : -1; if (k < 0) k = livres.indexOf(prods[i]) >= 0 ? livres.indexOf(prods[i]) : 0;
+        const pr = livres.splice(k, 1)[0] || prods[i]; prodDe.set(r, pr); });
+    });
+    const ctxDe = (el) => {
+      const c = {}; const r = el.closest('tr[multiple-field-key="quote_section_products"]'); if (r && prodDe.has(r)) c.prod = prodDe.get(r);
+      const m = el.closest('[multiple-field-key]:not([multiple-field-key="quote_section_products"])');
+      if (m) { const k = m.getAttribute('multiple-field-key'), irmaos = [...m.parentNode.children].filter((x) => x.getAttribute('multiple-field-key') === k), i = irmaos.indexOf(m);
+        const props = (fProps(k, c, D) || []).filter((x) => x.FieldKey === k), pr = props[i]; c.multi = { key: k, val: pr ? fVal(pr) : '', cru: pr ? fCru(pr) : '' }; }
+      return c;
+    };
+    // condições, de fora para dentro
+    [...root.querySelectorAll('[condition-field-key]')].forEach((x) => { if (!x.isConnected) return;
+      const ok = fCond(x, ctxDe(x), D); if (!ok) { x.remove(); return; }
+      x.removeAttribute('condition-field-key'); x.style.removeProperty('display'); });
+    // campos que o Ploomes deixou sem valor ([Produto da proposta.X]): preenche com o contexto
+    root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = fVals(f.getAttribute('key'), f.getAttribute('format'), ctxDe(f), D).join(' / '); });
+    // escondidos pelo Ploomes (condição falsa, campos auxiliares)
+    root.querySelectorAll('[style]').forEach((x) => { if (/display\s*:\s*none/i.test(x.getAttribute('style') || '')) x.remove(); });
+    root.querySelectorAll('img').forEach((im) => { const k = im.getAttribute('field-key'), u = k && D.imgs && D.imgs[k]; if (u) { im.setAttribute('src', u); im.className = 'ft'; } else im.remove(); });
+    root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = ''; });
+    // limpa o visual do Ploomes: o estilo é o da ficha repaginada
+    root.querySelectorAll('*').forEach((x) => { ['style', 'width', 'height', 'border', 'cellpadding', 'cellspacing', 'align', 'bgcolor'].forEach((a) => x.removeAttribute(a)); });
+    root.querySelectorAll('table').forEach((t) => {
+      const rs = [...t.rows]; if (!rs.length) return;
+      const r0 = rs[0], c0 = r0.cells;
+      // título da seção (linha com uma célula só) vira a célula lateral, como na ficha do almoxarifado
+      if (rs.length > 1 && c0.length === 1 && /^TH$/i.test(c0[0].tagName) && (+c0[0].getAttribute('colspan') || 1) > 1) {
+        const th = doc.createElement('th'); th.className = 'lb'; th.textContent = c0[0].textContent.trim(); th.setAttribute('rowspan', String(rs.length - 1)); r0.remove(); rs[1].insertBefore(th, rs[1].firstChild); t.classList.add('sec');
+      }
+      [...t.querySelectorAll('td,th')].forEach((c) => { if (!c.textContent.replace(/ /g, ' ').trim() && !c.querySelector('img')) c.classList.add('vz'); });
+    });
+    root.querySelectorAll('p').forEach((x) => { if (!x.textContent.replace(/ /g, ' ').trim() && !x.querySelector('img')) x.remove(); });
+    const vazio = (x) => !x.textContent.replace(/\u00a0/g, ' ').trim() && !x.querySelector('img');
+    // a linha com o nome da página dentro do cabeçalho sai: o nome já vai na faixa vermelha
+    const so = (t) => fSem(t).replace(/[^A-Z]/g, ''), nomes = [so(pg.nome), so(FICHA_TIT[fSem(pg.nome)] || '')];
+    [...root.querySelectorAll('table')].slice(0, 3).forEach((t) => [...t.rows].forEach((r) => { const tx = so(r.textContent); if (tx && nomes.includes(tx)) r.remove(); }));
+    // tabelas só de moldura (células que só seguram outras tabelas): sem borda, e as células vazias ao lado saem
+    [...root.querySelectorAll('td,th')].forEach((c) => { if (c.querySelector('table')) c.classList.add('wr'); });
+    [...root.querySelectorAll('tr')].forEach((r) => { const cs = [...r.cells]; if (cs.some((c) => c.classList.contains('wr'))) cs.forEach((c) => { if (!c.classList.contains('wr') && vazio(c)) c.remove(); }); });
+    [...root.querySelectorAll('table')].forEach((t) => { const cs = [...t.querySelectorAll('td,th')].filter((c) => c.closest('table') === t);
+      if (cs.length && cs.every((c) => c.classList.contains('wr'))) t.classList.add('wrap');
+      if (vazio(t)) t.remove(); });
+    return root.innerHTML;
+  }
+  function fichaDoc(D, p){
+    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
+    const pags = D.paginas.map((pg) => { let h = ''; try { h = fPagina(pg, D); } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+      // faixa com o nome da página depois do cabeçalho (primeira tabela)
+      const i = h.indexOf('</table>'); const band = '<div class="band">' + esc(nome(pg)) + '</div>';
+      return '<section class="pg"><div class="in">' + (i > 0 ? h.slice(0, i + 8) + band + h.slice(i + 8) : band + h) + '</div></section>'; }).join('');
+    const css = '@page{size:A4 landscape;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
+      'body{font-family:Arial,Helvetica,sans-serif;color:#1d1d1d;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.pg{width:287mm;height:200mm;overflow:hidden;page-break-after:always;break-after:page;margin:0 auto}.pg:last-child{page-break-after:auto;break-after:auto}' +
+      '.in{font-size:calc(9.5px * var(--fs,1));transform-origin:top left}' +
+      'table{width:100%;border-collapse:collapse;margin:0 0 .35em;table-layout:auto}td,th{border:1px solid #c79a9a;padding:.18em .35em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.2}' +
+      'th{background:#f7e3e3;color:#7a1f1f;font-weight:700;text-transform:uppercase;font-size:.84em}th.lb{background:#f3d6d6;color:#8f1f1f;width:9%;min-width:7.5em;font-size:.95em;letter-spacing:.02em;overflow-wrap:normal;word-break:normal;hyphens:manual}td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none}td.wr+td.wr{padding-left:.4em}table.wrap{margin:0}td.wr>table:last-child,th.wr>table:last-child{margin-bottom:0}' +
+      'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#c9a9a9}strong{font-weight:700}p{margin:0}' +
+      '.band{background:#a52a2a;color:#fff;font-weight:700;text-align:center;letter-spacing:.08em;padding:.25em;margin:.15em 0 .45em;font-size:1.15em}' +
+      'img.ft{max-width:100%;max-height:62mm;object-fit:contain;display:block;margin:0 auto}.av{color:#b42318;font-weight:700}' +
+      '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
+    // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
+    const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight;function h(){return i.scrollHeight;}' +
+      'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
+      'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha OS ' + esc(p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
+  }
+  function fichaModal(){
+    const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; }
+    const st = fichaCache[String(p.deal || '')] || fichaCache[p.id] || { lendo: true };
+    const corpo = st.erro ? '<div class="cpalert red"><b>Não consegui montar a ficha</b><span>' + esc(st.erro) + '</span></div>'
+      : st.lendo ? '<p class="cphint" style="padding:24px 0;text-align:center">Lendo a proposta no Ploomes…</p>'
+      : '<p class="cphint" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · páginas: ' + st.dados.paginas.map((x) => esc(FICHA_TIT[fSem(x.nome)] || x.nome)).join(', ') + '</p>' +
+        '<iframe id="faFichaIf" class="fa-fichaif" title="Ficha técnica" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
+    if (st.html) setTimeout(() => { const f = document.getElementById('faFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
+    return cpShell('PCP SP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span>' +
+      (st.html ? '<button type="button" class="btn y" data-facp="fichapdf">Baixar PDF</button>' : st.erro ? '<button type="button" class="btn" data-facp="ficha:' + esc(p.id) + '">Tentar de novo</button>' : ''), 'xwide fa-fichm');
+  }
+  function fichaImprimir(){ const f = document.getElementById('faFichaIf'); if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } }
+
+  // =====================================================================
+  // Alocação no sistema -> "Será produzido por" no card do Ploomes (pedido do Lucca, 03/12)
+  // Vai a assessoria com mais peças da OS (Bragança = BRAGANÇA; tudo a alocar = ALOCAR). Só sai o que mudou no
+  // sistema: mudança feita direto no Ploomes não é sobrescrita.
+  // =====================================================================
+  let domAnt = null;
+  function fDom(){ const m = {}; (ctx.getS().facp || []).forEach((p) => { if (!p.deal) return; const k = String(p.deal), of = FACP_ALOCAR.test(p.oficina || '') ? '' : (p.bg ? 'BRAGANÇA' : String(p.oficina || '').trim().toUpperCase());
+      const o = m[k] || (m[k] = {}); if (of) o[of] = (o[of] || 0) + (+p.qtd || 0); });
+    const out = {}; Object.keys(m).forEach((k) => { const e = Object.entries(m[k]).sort((a, b) => b[1] - a[1]); out[k] = e.length ? e[0][0] : 'ALOCAR'; }); return out; }
+  function ofPloomesEnvia(){
+    const s = ctx.getS(); if (!s.pcp) return; const atual = fDom();
+    if (!domAnt) { domAnt = atual; return; }
+    const ret = new Set((s.pcpPlo || []).filter((d) => +d.etapaOrd >= PLO_RET).map((d) => String(d.deal)));
+    const itens = Object.keys(atual).filter((k) => domAnt[k] !== undefined && domAnt[k] !== atual[k] && !ret.has(k)).map((k) => ({ deal: k, oficina: atual[k] }));
+    domAnt = atual; if (!itens.length) return;
+    setTimeout(() => ctx.api.chamar('pcp.oficinaPloomes', { itens }).then((r) => {
+      const ruins = (r.itens || []).filter((x) => !x.ok);
+      (r.itens || []).filter((x) => x.ok).forEach((x) => { const d = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === x.deal); if (d) d.oficina = x.oficina; });
+      if (ruins.length) toast('Não consegui mudar no Ploomes: ' + ruins.map((x) => { const p = (ctx.getS().facp || []).find((y) => String(y.deal) === x.deal); return 'OS ' + (p ? p.os : x.deal) + ' (' + x.erro + ')'; }).join('; '), false);
+    }).catch((err) => toast('Não consegui mudar a assessoria no Ploomes: ' + ((err && err.message) || err), false)), 0);
+  }
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
     facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),
