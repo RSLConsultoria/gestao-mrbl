@@ -1,0 +1,1174 @@
+// PCP SP › Assessorias (Alocação, Acompanhamento dos alocados e Desempenho), portado do protótipo aprovado (03/12/2026).
+// Gerado a partir do bloco "PCP › PEDIDOS · FACÇÕES" do protótipo; o que mudou em relação a ele:
+//  - os pedidos vêm da aba PcpPedidos e são criados/atualizados a partir dos cards do funil Produção do Ploomes
+//    (Corte a Faturados), lidos pelo servidor (Ploomes.js) e entregues em S.pcpPlo;
+//  - follow-ups e observações das assessorias ficam na aba PcpFollowups; capacidade e notas nas Configs pcpCap e pcpAval;
+//  - sem dados de teste, sem faltas de aviamentos / Cobrar Compras (Almoxarifado e Compras não estão em produção),
+//    sem Off acabamento e sem o "Acompanhamento dos alocados BG".
+/* eslint-disable */
+export const PCPSP_TELAS = ['facp'];
+
+export function criarPcpSp(ctx){
+  const { view, render, act, toast, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS } = ctx;
+  // S do app (o Desfazer troca o objeto inteiro, então sempre lê o atual)
+  const S = new Proxy({}, { get: (_, k) => ctx.getS()[k], set: (_, k, v) => { ctx.getS()[k] = v; return true; }, has: (_, k) => k in ctx.getS(), deleteProperty: (_, k) => { delete ctx.getS()[k]; return true; } });
+  const nomesOficinas = () => [...new Set((S.fornecedores || []).filter((f) => f.cat === AC && (!f.sub || OFSUBS.includes(f.sub))).map((f) => String(f.nome || '').trim().toUpperCase()).filter((n) => n && !n.startsWith('ACESSORIAS')))].sort();
+
+  // ---------- utilitários do protótipo ----------
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const int = (v) => Math.round(v || 0).toLocaleString('pt-BR');
+  const LIXO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+  const cpNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const cpParseQ = (s) => { const t = String(s == null ? '' : s).trim(); if (!t) return NaN; const v = parseFloat(t.replace(/\./g, '').replace(',', '.')); return isNaN(v) ? NaN : r2(v); };
+  const cpLog = (o, txt) => { (o.log = o.log || []).push({ em: agora(), por: S.user, txt }); };
+  const selF = (id, lab, opts, val) => '<label class="cpsel"><span>' + lab + '</span><select id="' + id + '">' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (v === val ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>';
+  const XSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function cpObsEsq(h){ const A = '<div class="egrid cpg2"><div>', D = '</div><div class="cpdir">', i = h.indexOf(A), j = h.indexOf(D); if (i < 0 || j < i) return h;
+    const k = j + D.length, m = h.slice(k).match(/^(<label class="ff cpobs">[\s\S]*?<\/label>)/); if (!m) return h;
+    return h.slice(0, j) + m[1].replace('class="ff cpobs"', 'class="ff cpobs cpobsl"') + D + h.slice(k + m[0].length); }
+  function cpShell(sobre, tit, corpo, foot, cls, sub){
+    corpo = cpObsEsq(corpo);
+    return '<div class="modal-bg cpbg' + (sub ? ' sub' : '') + '" ' + (sub ? 'data-cpsub-bg' : 'data-modal-bg') + '><div class="modal cpm ' + (cls || '') + '" role="dialog" aria-modal="true" aria-labelledby="cpmt' + (sub ? '2' : '') + '"><div class="mh">' + (sobre ? '<small class="cpsobre">' + esc(sobre) + '</small>' : '') + '<h2 id="cpmt' + (sub ? '2' : '') + '">' + tit + '</h2><button type="button" class="mx" ' + (sub ? 'data-cp="subx"' : 'data-modal-close') + ' aria-label="Fechar">' + XSVG + '</button></div>' +
+      '<div class="ebody">' + corpo + '</div>' + (foot ? '<div class="efoot"><span id="cpErr' + (sub ? '2' : '') + '" class="err" role="alert"></span><div class="fact">' + foot + '</div></div>' : '') + '</div></div>';
+  }
+  const cpTl = (log, vazio) => '<div class="tlbox"><h3>Linha do tempo</h3><div class="tlscroll"><ol class="tl">' + ((log || []).slice().reverse().map((l, k, a) => '<li class="' + (/^Obs: /.test(l.txt) ? 'n' : /Gerência|Financeiro acionado|e-mail/i.test(l.txt) ? 'p' : /Recebid|Concluíd|Aprovad|Devolvid|NF /.test(l.txt) ? 'g' : /Reprovad|Cancelad/.test(l.txt) ? 'x' : /Gerência|Financeiro|e-mail/i.test(l.txt) ? 'p' : 'e') + (k === a.length - 1 ? ' last' : '') + '">' + (/^Obs: /.test(l.txt) ? '<span class="tln">' + esc(l.txt.slice(5)) + '</span>' : ((i) => i < 0 ? '<b>' + esc(l.txt) + '</b>' : '<b>' + esc(l.txt.slice(0, i)) + '</b><span class="tln tlnj">' + esc(l.txt.slice(i + 6)) + '</span>')(l.txt.indexOf('\nObs: '))) + '<small>' + quando(l.em) + (l.por ? ' por <span class="who">' + esc(l.por) + '</span>' : '') + '</small></li>').join('') || '<li class="e last"><b>' + esc(vazio || 'Sem eventos ainda') + '</b></li>') + '</ol></div></div>';
+  const cpObs = (id) => '<label class="ff cpobs"><span>Observação</span><textarea id="' + id + '" rows="3" placeholder="Escreva uma observação. Ao salvar, ela entra na linha do tempo com seu nome."></textarea></label>';
+  function cpAviso(msg){ cpAvisoFecha(); const d = document.createElement('div'); d.id = 'cpAviso'; d.className = 'cpav-bg';
+    d.innerHTML = '<div class="cpav" role="alertdialog" aria-modal="true" aria-labelledby="cpAvT" aria-describedby="cpAvM"><div class="cpav-h"><span class="cpav-ic" aria-hidden="true">!</span><b id="cpAvT">Atenção</b></div><p id="cpAvM"></p><div class="cpav-f"><button type="button" class="btn y" data-cpav="ok">Entendi</button></div></div>';
+    d.querySelector('#cpAvM').textContent = msg; document.body.appendChild(d); cpAviso.volta = document.activeElement; setTimeout(() => { const b = d.querySelector('[data-cpav]'); if (b) b.focus(); }, 0); }
+  function cpAvisoFecha(){ const d = document.getElementById('cpAviso'); if (!d) return false; d.remove(); const v = cpAviso.volta; cpAviso.volta = null; if (v && v.focus && document.contains(v)) v.focus(); return true; }
+  function cpConfirma(tit, msg, okTxt, cb, okCls, noTxt, ic){ cpAviso(msg); const d = document.getElementById('cpAviso'); d.querySelector('#cpAvT').textContent = tit; d.querySelector('.cpav-ic').textContent = ic || '?';
+  d.querySelector('.cpav-f').innerHTML = '<button type="button" class="btn" data-cpav="no">' + esc(noTxt || 'Voltar') + '</button><button type="button" class="btn ' + (okCls || 'y') + '" data-cpav="sim">' + esc(okTxt || 'Sim, registrar') + '</button>'; cpAviso.cb = cb; setTimeout(() => { const b = d.querySelector('[data-cpav="sim"]'); if (b) b.focus(); }, 0); }
+function cpAvisoFecha(){ const d = document.getElementById('cpAviso'); if (!d) return false; d.remove(); const v = cpAviso.volta; cpAviso.volta = null; if (v && v.focus && document.contains(v)) v.focus(); return true; }
+document.addEventListener('click', (e) => { if (!document.getElementById('cpAviso')) return; const bt = e.target.closest('[data-cpav]'); if (bt || e.target.id === 'cpAviso') { e.stopPropagation(); e.preventDefault(); const cb = bt && bt.dataset.cpav === 'sim' ? cpAviso.cb : null; cpAviso.cb = null; cpAvisoFecha(); if (cb) cb(); } else if (e.target.closest('#cpAviso')) e.stopPropagation(); }, true);
+document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAviso')) return; if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); const cb = e.key === 'Enter' && document.activeElement && document.activeElement.dataset.cpav === 'sim' ? cpAviso.cb : null; cpAviso.cb = null; cpAvisoFecha(); if (cb) cb(); }
+  else if (e.key === 'Tab') { e.preventDefault(); const bs = [...document.querySelectorAll('#cpAviso [data-cpav]')]; const i = bs.indexOf(document.activeElement); if (bs.length) bs[(i + 1) % bs.length].focus(); } }, true);
+  const cpErr = (msg, sub) => { const e = document.getElementById('cpErr' + (sub ? '2' : '')); if (e) e.textContent = ''; cpAviso(msg); };
+  const pxDias = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+  const pxSeg = (k, v, ops) => '<div class="seg sm" role="tablist">' + ops.map(([id, nm]) => '<button type="button" role="tab" data-px="' + k + ':' + id + '" aria-selected="' + (v === id) + '">' + nm + '</button>').join('') + '</div>';
+  const pxInfo = (L) => '<div class="cpinfo">' + L.map(([k, v]) => '<div><span>' + k + '</span><b>' + (v == null || v === '' ? '—' : v) + '</b></div>').join('') + '</div>';
+  const cpRerender = (id) => { const el = document.getElementById(id), pos = el ? el.selectionStart : null; render(); const n = document.getElementById(id); if (n) { n.focus(); if (pos != null) try { n.setSelectionRange(pos, pos); } catch (e) {} } };
+  const msfTxt = (sel, opts, vazio) => { if (!sel.length) return vazio; if (sel.length === 1) { const o = opts.find((x) => x[0] === sel[0]); return o ? o[1] : sel[0]; } return sel.length + ' selecionados'; };
+  const cpSec = (s) => s === 'ACABAMENTO' ? 'Acabamento' : 'Costura';
+  const OPV_RUIDO = new Set(['ACAB', 'ACABA', 'ACABAM', 'ACABAMENTO', 'BP', 'SP', 'BRAGANCA', 'SAO', 'PAULO', 'SEGUNDA', 'TERCA', 'QUARTA', 'QUINTA', 'SEXTA', 'PRONTA', 'PRONTO', 'TENTAR', 'E', 'DE', 'DA', 'DO']);
+  const opvNorm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function opvOficina(txt){
+    const palavras = opvNorm(String(txt || '').replace(/\d{1,2}\s*\/\s*\d{1,2}(\s*\/\s*\d{2,4})?/g, ' ')).split(' ').filter((w) => w.length >= 3 && !OPV_RUIDO.has(w) && !/^\d+$/.test(w));
+    if (!palavras.length) return { nome: '', resto: '' };
+    const L = nomesOficinas().map((n) => ({ n, t: opvNorm(n).split(' ') }));
+    const cands = L.filter((o) => palavras.every((w) => o.t.includes(w)));
+    if (!cands.length) return { nome: '', resto: palavras.join(' ') };
+    const min = Math.min(...cands.map((o) => o.t.length)), melhores = cands.filter((o) => o.t.length === min);
+    return melhores.length === 1 ? { nome: melhores[0].n, resto: '' } : { nome: '', resto: palavras.join(' '), duvida: melhores.map((o) => o.n) };
+  }
+  function facpPvRows(){ const gs = [...document.querySelectorAll('#modalHost .fa-pview .cpinfo')]; if (gs.length < 2) return;
+    gs.forEach((g) => { g.style.gridAutoRows = ''; }); const h = Math.max(...gs.map((g) => Math.max(...[...g.children].map((c) => c.getBoundingClientRect().height))));
+    if (h > 0) gs.forEach((g) => { g.style.gridAutoRows = Math.ceil(h) + 'px'; }); }
+  // Almoxarifado/Compras e Off acabamento ainda não estão em produção: o que depende deles fica vazio.
+  const cpPedMap = () => ({}), cpCaixas = () => [], cpPrio = () => ({}), cpCob = () => null, cpTipo = () => '', cpTipoNome = () => '', cpCorTd = () => '', cpQH = () => '', cpQtd = () => '', cpAPedir = () => 0;
+  const CP_PRION = {}, CP_ETQ = {};
+  const semById = () => null, labSeg = (s) => s, ensureCp = () => {}, ensurePx = () => {};
+
+  // =====================================================================
+  // PCP › PEDIDOS · FACÇÕES (aba FACÇÃO da planilha PEDIDOS 2026)
+  // =====================================================================
+  const FACP_ALOCAR = /^(ALOCAR|NONE|)$/;
+  function ensureFacp(){ if (!Array.isArray(S.facp)) S.facp = []; S.facp.forEach(facpMarca); }
+  // "*" na entrega da planilha = já entregue, sem a data anotada
+  function facpMarca(p){ if (p.entregaX === undefined) p.entregaX = !p.entrega && /entrega: \*/.test(p.obsPlan || '');
+    // Na planilha, "SEDA" veio na coluna de cliente, mas é tipo de demanda da ANIMALE (SEDA - PROG OFF PREMIUM, SEDA - VAREJO...)
+    if (p.cli === 'SEDA') { p.cli = 'ANIMALE'; p.canal = 'SEDA - ' + (p.canal || '').trim(); } }
+  const facpVP = (p) => p.vPedido != null ? p.vPedido : r2((p.qtd || 0) * (p.vPeca || 0));
+  const facpMO = (p) => r2((p.qtd || 0) * (p.mo || 0));
+  const facpPag = (p) => p.pagoEm ? { d: p.pagoEm, t: 'pago' } : p.entregaX ? { d: '', t: '' } : p.entrega ? { d: payFrom(p.entrega), t: 'prev' } : p.acordada ? { d: payFrom(p.acordada), t: 'est' } : { d: '', t: '' };
+  function facpSit(p){
+    if (FACP_ALOCAR.test(p.oficina || '')) return ['alocar', 'A alocar'];
+    if (p.pagoEm) return ['pago', 'Paga'];
+    if (p.entrega || p.entregaX) return ['entregue', 'Entregue'];
+    if (p.acordada && p.acordada < HOJE) return ['atrasada', 'Atrasada'];
+    return ['oficina', 'Na assessoria'];
+  }
+  const FACP_SITC = { alocar: 'c-open', oficina: 'c-sent', atrasada: 'c-late', entregue: 'c-ok', pago: 'c-ok' };
+  const facpCad = (ap) => { if (!ap || FACP_ALOCAR.test(ap)) return ''; const r = opvOficina(ap); return r.nome || ''; };
+  const facpOff = () => [];
+  function facpF(){ return view.facpF || (view.facpF = { q: '', sit: 'aberto', of: '', cli: '', vis: 'aloc' }); }
+  function facpLista(){
+    const F = facpF(), q = cpNorm(F.q).trim();
+    return S.facp.filter((p) => { const s = facpSit(p)[0];
+      if (F.sit === 'aberto' && !['alocar', 'oficina', 'atrasada'].includes(s)) return false;
+      if (F.sit && F.sit !== 'aberto' && F.sit !== s) return false;
+      if (F.of && (p.oficina || '') !== F.of) return false;
+      if (F.cli && p.cli !== F.cli) return false;
+      return !q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina, p.nf].join(' ')).includes(q); });
+  }
+  function renderFacp(){ const F0 = facpF(), all = S.facp; S.facp = all.filter((p) => F0.vis === 'acompbg' ? p.bg || FACP_ALOCAR.test(p.oficina || '') : !p.bg); try { renderFacp0(); } finally { S.facp = all; } }
+  function renderFacp0(){
+    ensureFacp(); if (/^(carga|lista|oficina)$/.test(facpF().vis)) facpF().vis = 'aloc'; if (facpF().vis === 'gantt') { facpF().vis = 'acomp'; facpF().acv = 'gantt'; }
+    const app = document.getElementById('app'), F = facpF();
+    const b = document.getElementById('btnNew'); b.hidden = true;
+    const ab = S.facp.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar');
+        let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP SP') + '</h1><span class="sub"><b>' + ab.length + '</b> pedidos nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + ' atrasados</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
+    const ofs = [...new Set(S.facp.map((p) => p.oficina).filter(Boolean))].sort(), clis = [...new Set(S.facp.map((p) => p.cli).filter(Boolean))].sort();
+    h += '<div class="cptool cptop fa-top"><span class="grow"></span><div class="gsearch" style="max-width:280px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="facpQ" value="' + esc(F.q) + '" placeholder="Buscar" autocomplete="off"></div>' +
+      (/^(aloc|acomp|acompbg|hist)$/.test(F.vis) ? '' : selF('facpSit', 'Situação', [['aberto', 'Em aberto'], ['alocar', 'A alocar'], ['oficina', 'Na assessoria'], ['atrasada', 'Atrasada'], ['entregue', 'Entregue'], ['pago', 'Paga'], ['', 'Todos']], F.sit)) +
+      selF('facpOf', 'Assessoria', [['', 'Todas']].concat(ofs.map((o) => [o, o])), F.of) + selF('facpCli', 'Cliente', [['', 'Todos']].concat(clis.map((c) => [c, c])), F.cli) +
+      ((F.q || F.of || F.cli || F.sit !== 'aberto') ? '<button type="button" class="lnk" data-facp="limpar">Limpar filtros</button>' : '') +
+      (F.vis === 'hist' ? '<button type="button" class="btn y fa-novaof" data-facp="ofnova">+ Nova assessoria</button>' : '') + facpPloBtn() +
+      '</div></div>';
+    // Desempenho das assessorias: uma aba só; a capacidade produtiva é um bloco dentro dela
+    if (F.vis === 'acomp') h += facpKpi(); // o quadro de indicadores só aparece no Acompanhamento
+    h += F.vis === 'aloc' ? facpAloc() + facpDesabBloco() : F.vis === 'acomp' || F.vis === 'acompbg' ? facpAloc('acomp') : F.vis === 'hist' ? facpHist() + facpCapView(F, cpNorm(F.q).trim()) : F.vis === 'oficina' ? facpPorOficina() : F.vis === 'gantt' ? facpGantt(facpLista()) : F.vis === 'carga' ? facpCarga(facpLista()) : facpTabela(facpLista());
+    app.innerHTML = h;
+  }
+  // assessorias que acabam a produção alocada em até 7 dias: aviso na Alocação para mandar mais trabalho
+  function facpDesabBloco(){ facpCapSeed(); const lim = fuAdd(HOJE, 7);
+    const todos = facpOfs().map((of) => Object.assign({ of }, facpCapInfo(of)));
+    let L = todos.filter((x) => x.ab.length && x.desab && x.desab >= HOJE && x.desab <= lim);
+    // SIMULAÇÃO (protótipo): completa com assessorias de teste para visualizar o bloco; remover em produção
+    const FACP_DSB_SIM = [1, 2, 3, 5, 6, 7]; if (L.length < 5) { const usados = new Set(L.map((x) => x.of)); todos.filter((x) => x.ab.length && !usados.has(x.of)).slice(0, FACP_DSB_SIM.length).forEach((x, i) => L.push(Object.assign({}, x, { desab: fuAdd(HOJE, FACP_DSB_SIM[i]), sim: 1 }))); }
+    L = L.sort((a, b) => a.desab.localeCompare(b.desab) || a.of.localeCompare(b.of, 'pt-BR'));
+    const quando = (d) => { const n = pxDias(HOJE, d); return n > 1 ? 'em ' + n + ' dias' : n === 1 ? 'amanhã' : n === 0 ? 'hoje' : 'data já passou (' + -n + (n === -1 ? ' dia' : ' dias') + ')'; };
+    return '<section class="panel fa-dsb"><div class="fa-dsbh"><h3>Assessorias perto de desabastecer <small>a produção alocada acaba em até 7 dias</small></h3><b class="num">' + L.length + '</b></div>' +
+      (L.length ? '<div class="fa-dsbl">' + L.map((x) => { const n = pxDias(HOJE, x.desab);
+        return '<button type="button" class="fa-dsbc' + (n <= 2 ? ' r' : '') + '" data-facpcapv="' + esc(x.of) + '"' + (x.sim ? ' data-facpdsb="' + x.desab + '"' : '') + ' title="Ver a capacidade da assessoria"><b>' + esc(x.of) + (x.sim ? ' <em class="fa-dsbsim">simulação</em>' : '') + '</b><span>Desabastece em <b class="num">' + dm(x.desab) + '</b> · ' + quando(x.desab) + '</span>' +
+          '<small>' + int(x.pcs) + ' pç em ' + x.ab.length + (x.ab.length === 1 ? ' pedido' : ' pedidos') + (x.cap ? ' · capacidade ' + int(x.cap) + ' pç/dia' : '') + (x.pct != null ? ' · ocupação ' + x.pct + '%' : '') + '</small></button>'; }).join('') + '</div>'
+        : '<p class="cpempty">Nenhuma assessoria desabastece nos próximos 7 dias.</p>') + '</section>'; }
+  function facpTabela(L){
+    const tot = L.reduce((a, p) => ({ q: a.q + (p.qtd || 0), v: a.v + (facpVP(p) || 0), m: a.m + facpMO(p) }), { q: 0, v: 0, m: 0 });
+    let h = '<section class="panel"><div class="pscroll"><table class="ptab ftab facptab"><colgroup><col style="width:24%"><col style="width:6%"><col style="width:9%"><col style="width:12%"><col style="width:16%"><col style="width:12%"><col style="width:11%"><col style="width:10%"></colgroup><thead><tr><th>Pedido</th><th class="r">Qtd</th><th class="r">Valor pedido</th><th>Assessoria</th><th>Saída · acordada · entrega</th><th class="r">Mão de obra</th><th>Pagamento</th><th>Situação</th></tr></thead><tbody>';
+    if (!L.length) h += '<tr><td colspan="8" class="cpempty">Nenhum pedido com esses filtros.</td></tr>';
+    L.slice().sort((a, b) => { const o = { atrasada: 0, oficina: 1, alocar: 2, entregue: 3, pago: 4 }; return o[facpSit(a)[0]] - o[facpSit(b)[0]] || (a.acordada || '9').localeCompare(b.acordada || '9'); }).slice(0, 500).forEach((p) => {
+      const [sk, sn] = facpSit(p), pg = facpPag(p), cad = facpCad(p.oficina), off = facpOff(p.os);
+      h += '<tr class="clk' + (sk === 'atrasada' ? ' late' : '') + '" data-facpid="' + p.id + '"><td><b>' + esc(p.desc) + '</b><small><span class="num">OS ' + esc(p.os) + '</span> · ' + esc(p.cli) + (p.canal ? ' · ' + esc(p.canal) : '') + '</small><small class="num">' + esc(p.refStoffa || '—') + ' · ' + esc(p.refCli || '—') + '</small>' + (off.length ? '<small class="facoff">No Off acabamento: ' + esc(off.map((w) => w.label).join(', ')) + '</small>' : '') + '</td>' +
+        '<td class="r num">' + int(p.qtd) + '</td><td class="r num">' + (facpVP(p) != null ? num(facpVP(p)) : '—') + '<small>' + (p.vPeca ? num(p.vPeca) + '/pç' : '') + '</small></td>' +
+        '<td>' + (FACP_ALOCAR.test(p.oficina || '') ? '<span class="chip c-open">a alocar</span>' : '<b>' + esc(p.oficina) + '</b>' + (cad && cpNorm(cad) !== cpNorm(p.oficina) ? '<small>' + esc(cad) + '</small>' : '')) + '</td>' +
+        '<td class="num facdt"><span title="Saída para a assessoria">' + (p.saida ? dm(p.saida) : '—') + '</span> · <span title="Data acordada">' + (p.acordada ? dm(p.acordada) : '—') + '</span> · <b title="Data de entrega">' + (p.entrega ? dm(p.entrega) : '—') + '</b>' + (p.obsPlan ? '<small>' + esc(p.obsPlan) + '</small>' : '') + '</td>' +
+        '<td class="r num">' + (p.mo ? num(facpMO(p)) + '<small>' + num(p.mo) + '/pç</small>' : '—') + '</td>' +
+        '<td class="num">' + (pg.d ? dm(pg.d) + '<small>' + (pg.t === 'pago' ? 'pago' : pg.t === 'prev' ? 'previsto (entrega + ' + S.prazoOf + 'd)' : 'estimado pela acordada') + '</small>' : '—') + '</td>' +
+        '<td><span class="chip ' + FACP_SITC[sk] + '">' + sn + '</span><small>' + (p.vp ? 'VP ✓' : 'VP —') + ' · ' + (p.ficha ? 'Ficha ✓' : 'Ficha —') + (p.nf ? ' · NF ' + esc(p.nf) : '') + '</small></td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td><b>Total · ' + L.length + ' pedidos</b></td><td class="r num"><b>' + int(tot.q) + '</b></td><td class="r num"><b>' + num(tot.v) + '</b></td><td></td><td></td><td class="r num"><b>' + num(tot.m) + '</b></td><td colspan="2"></td></tr></tfoot></table></div>' + (L.length > 500 ? '<div class="cpfoot">Mostrando os 500 primeiros. Use os filtros para achar o resto.</div>' : '') + '</section>';
+    return h;
+  }
+
+  // ---------- Pedidos · Facções: visão Gantt e Carga (antigo Controle de produção, agora com valor) ----------
+  const facpPrazo = (p) => p.acordada || '';
+  function facpGSit(p){ const s = facpSit(p)[0]; if (s === 'entregue' || s === 'pago') return 'ok'; if (s === 'alocar') return 'sem'; if (!p.acordada) return 'sem'; const d = pxDias(HOJE, p.acordada); return d < 0 ? 'atrasada' : d <= 3 ? 'breve' : 'prazo'; }
+  // Produção no Ploomes (etapa, início da costura, lead time) pela OS, quando existir.
+  const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
+    return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '' }; };
+  function facpFaltas(){ return []; }
+  // na Alocação (pedido ainda sem assessoria) só importam as faltas da caixa de costura; depois de alocado, costura e acabamento
+  const facpFaltasP = (p) => facpFaltas(p.os, FACP_ALOCAR.test((p && p.oficina) || ''));
+  const facpFxN = (p) => facpFaltasP(p).reduce((a, c) => a + c.abertos.length, 0);
+  const facpFxTd = (p) => { const n = facpFxN(p); return n ? '<button type="button" class="lnk fa-late fa-fxb" data-facpfx="' + esc(p.os) + '">' + n + ' aviam. ›</button>' : '<span class="fa-okd">Sem falta</span>'; };
+  function facpKpi(){
+    ensureCp();
+    const ab = S.facp.filter((p) => ['oficina', 'atrasada', 'alocar'].includes(facpSit(p)[0])), naOf = ab.filter((p) => facpSit(p)[0] !== 'alocar');
+    const atr = naOf.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = ab.filter((p) => facpSit(p)[0] === 'alocar');
+    const mo = naOf.reduce((a, p) => a + facpMO(p), 0), vp = naOf.reduce((a, p) => a + (facpVP(p) || 0), 0);
+    const fxN = (L) => L.filter((p) => facpFxN(p) > 0).length, fO = fxN(naOf), fA = fxN(aloc);
+    const fxS = () => '';
+    return '<div class="pxkpi fa-kpi fa-kpi3"><div data-facp="kpi:aloc" role="button" tabindex="0" title="Ver as OS"><span>A alocar</span><b class="num">' + aloc.length + '</b><small>' + int(aloc.reduce((a, p) => a + p.qtd, 0)) + ' pç</small></div>' +
+      '<div data-facp="kpi:of" role="button" tabindex="0" title="Ver as OS e quais têm falta"><span>Nas assessorias</span><b class="num">' + naOf.length + '</b><small>' + int(naOf.reduce((a, p) => a + p.qtd, 0)) + ' pç · ' + new Set(naOf.map((p) => p.oficina)).size + ' assessorias</small></div>' +
+      '<div class="' + (atr.length ? 'bad' : '') + '" data-facp="kpi:atr" role="button" tabindex="0" title="Ver as OS"><span>Prazos atrasados nas assessorias</span><b class="num">' + atr.length + '</b><small>' + int(atr.reduce((a, p) => a + p.qtd, 0)) + ' pç</small></div></div>';
+  }
+  function facpGantt(L, mini){
+    const F = facpF();
+    L = L.filter((p) => p.saida); // a linha começa quando a produção chega na assessoria
+    if (!L.length) return '<section class="panel"><p class="cpvazio" style="margin:14px">Nenhuma produção com chegada na assessoria registrada nesse filtro.</p></section>';
+    const ds = L.flatMap((p) => [p.saida, p.acordada, p.entrega]).filter(Boolean).sort();
+    const a = iso(addDays(monday(TODAY), -28));
+    let b = ds[ds.length - 1] > iso(addDays(TODAY, 56)) ? iso(addDays(TODAY, 56)) : ds[ds.length - 1]; b = iso(addDays(parse(b), 7)); if (b < iso(addDays(TODAY, 21))) b = iso(addDays(TODAY, 21));
+    const n = pxDias(a, b) + 1, W = 26, x = (d) => Math.max(0, Math.min(n, pxDias(a, d))) * W;
+    const dias = Array.from({ length: n }, (_, i) => addDays(parse(a), i));
+    const head = '<div class="gnt-h">' + dias.map((d) => '<span class="' + (iso(d) === HOJE ? 'hj' : d.getDay() === 0 || d.getDay() === 6 ? 'fds' : '') + (d.getDate() === 1 ? ' m1' : '') + '">' + pad(d.getDate()) + '</span>').join('') + '</div>';
+    const grupos = new Map(), ofOf = (p) => FACP_ALOCAR.test(p.oficina || '') ? 'A ALOCAR' : p.oficina;
+    // padrão: tudo ordenado pelo prazo (data acordada), sem agrupar; dá para agrupar por assessoria, cliente ou coleção
+    const grp = !mini && ['prazo', 'oficina', 'cliente'].includes(F.grp) ? F.grp : 'prazo';
+    const kOf = (p) => grp === 'oficina' ? ofOf(p) : grp === 'cliente' ? (p.cli || 'Sem cliente') : grp === 'colecao' ? facpColecao(p) : '';
+    L.slice().sort((p, q) => (facpPrazo(p) || '9').localeCompare(facpPrazo(q) || '9')).forEach((p) => { const k = kOf(p); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); });
+    const keys = [...grupos.keys()].sort((p, q) => (q === 'A ALOCAR') - (p === 'A ALOCAR') || (grp === 'colecao' ? q.localeCompare(p, 'pt-BR', { numeric: true }) : p.localeCompare(q, 'pt-BR')));
+    let rows = '';
+    keys.forEach((k) => { const g = grupos.get(k);
+      if (grp !== 'prazo') rows += '<div class="gnt-r grp"><div class="gnt-l"><b>' + esc(k) + '</b><small>' + g.length + ' ped. · ' + int(g.reduce((s, p) => s + p.qtd, 0)) + ' pç · ' + money(g.reduce((s, p) => s + facpMO(p), 0)).replace(/,\d\d$/, '') + '</small></div><div class="gnt-c" style="width:' + n * W + 'px"></div></div>';
+      g.forEach((p) => { const ent = facpRecebido(p) >= (p.qtd || 0) && facpRecebido(p) > 0 || p.entregaX ? (p.entrega || facpLotes(p).map((l) => l.data).filter(Boolean).sort().pop() || HOJE) : '';
+        // azul enquanto está no prazo; passou da data acordada: vermelha com a bolinha de atenção na data acordada; entregue: verde e termina na entrega
+        const st = ent ? 'ok' : p.acordada && HOJE > p.acordada ? 'atrasada' : 'prazo', fim = ent || HOJE, fx = facpFaltas(p.os), fC = fx.filter((c) => c.sec !== 'ACABAMENTO').reduce((s, c) => s + c.abertos.length, 0), fA = fx.filter((c) => c.sec === 'ACABAMENTO').reduce((s, c) => s + c.abertos.length, 0), pl = facpPlo(p.os);
+        const tip = esc('Chegada na assessoria ' + (p.saida ? dm(p.saida) : '—') + ' · previsão de entrega ' + (p.acordada ? dm(p.acordada) : '—') + (p.entrega ? ' · entregue ' + dm(p.entrega) : '') + ' · ' + int(p.qtd) + ' pç · pedido ' + money(facpVP(p) || 0) + ' · mão de obra ' + money(facpMO(p)) + (pl ? ' · Ploomes: ' + pl.et : ''));
+        let bar = '';
+        { const l = x(p.saida), r = x(fim) + W; bar = '<i class="gbar s-' + st + '" style="left:' + l + 'px;width:' + Math.max(W, r - l) + 'px" title="' + tip + '">' + (p.saida < a ? '<b class="gcut">‹</b>' : '') + '<span>' + int(p.qtd) + ' pç</span></i>' +
+          (st === 'atrasada' ? '<i class="gatn" style="left:' + (x(p.acordada) + W / 2) + 'px" title="Data acordada: ' + dm(p.acordada) + '">!</i>' : ''); }
+        rows += '<div class="gnt-r clk" data-facpid="' + p.id + '"><div class="gnt-l"><b class="num">OS ' + esc(p.os) + '</b><span>' + esc(p.desc) + (grp !== 'oficina' ? ' · <i class="gof">' + esc(ofOf(p)) + '</i>' : '') + '</span></div><div class="gnt-c" style="width:' + n * W + 'px">' + bar + '</div></div>';
+      }); });
+    return '<div class="pxleg"><span><i class="lg s-prazo"></i>No prazo</span><span><i class="lg s-atrasada"></i>Em atraso</span><span><i class="gatn gatnl">!</i>Data acordada que passou</span><span><i class="lg s-ok"></i>Entregue</span><span class="grow"></span>' + (mini ? '' : '<span class="lbl" style="margin-right:6px">Agrupar</span>' + pxSeg('fgrp', grp, [['prazo', 'Sem agrupar (por prazo)'], ['oficina', 'Assessoria'], ['cliente', 'Cliente']])) + '</div>' +
+      '<section class="panel gnt"><div class="gnt-sc"><div class="gnt-r hd"><div class="gnt-l"><b>' + ({ prazo: 'Pedido (por prazo)', oficina: 'Assessoria / pedido', cliente: 'Cliente / pedido', colecao: 'Coleção / pedido' })[grp] + '</b><small>' + dm(a) + ' — ' + dm(b) + '</small></div><div class="gnt-c" style="width:' + n * W + 'px">' + head + '</div></div><div class="gnt-b">' + rows + '<i class="gnt-hoje" style="left:calc(var(--gl) + ' + (x(HOJE) + W / 2) + 'px)"></i></div></div></section>';
+  }
+  function facpCarga(L, emb){
+    ensurePx();
+    const segs = Array.from({ length: 8 }, (_, k) => iso(addDays(monday(TODAY), 7 * k))), by = new Map();
+    L.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])).forEach((p) => { if (!by.has(p.oficina)) by.set(p.oficina, { q: segs.map(() => 0), v: segs.map(() => 0) });
+      const o = by.get(p.oficina), fim = p.acordada && p.acordada > HOJE ? p.acordada : HOJE, ini = p.saida && p.saida > segs[0] ? p.saida : segs[0];
+      const ws = segs.map((s, i) => i).filter((i) => segs[i] <= fim && iso(addDays(parse(segs[i]), 6)) >= ini), ks = ws.length ? ws : [0];
+      ks.forEach((i) => { o.q[i] += p.qtd / ks.length; o.v[i] += facpMO(p) / ks.length; }); });
+    const ofs = [...by.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const aberto = !emb || facpF().cgOpen !== false, txt = 'Peças dos pedidos em aberto espalhadas pelas semanas entre a saída e a data acordada (atrasados contam nesta semana), com a mão de obra embaixo. Preencha a capacidade por semana para ver quem está acima.';
+    let h = emb ? '<section class="panel fa-tb"><div class="fa-tbh"><h2>Carga por assessoria</h2><span>próximas 8 semanas · ' + by.size + ' assessorias</span><button type="button" class="lnk fa-cgt" data-facp="cgtog" aria-expanded="' + aberto + '">' + (aberto ? 'Recolher ▴' : 'Mostrar ▾') + '</button>' + (aberto ? '<small>' + txt + '</small>' : '') + '</div>' + (aberto ? '' : '</section>')
+      : '<section class="panel"><div class="ph"><div><h2>Carga por assessoria</h2><small style="color:var(--muted);display:block">' + txt + '</small></div></div>';
+    if (!aberto) return h;
+    h += '<div class="pscroll"><table class="cpt pxcarga facarga"><colgroup><col style="width:16%"><col style="width:10%">' + segs.map(() => '<col style="width:9.25%">').join('') + '</colgroup><thead><tr><th>Assessoria</th><th class="r">Capacidade por semana</th>' + segs.map((s) => '<th class="r">Semana ' + dm(s) + '</th>').join('') + '</tr></thead><tbody>';
+    if (!ofs.length) h += '<tr><td colspan="' + (segs.length + 2) + '" class="cpempty">Nenhuma assessoria com pedido em aberto nesse filtro.</td></tr>';
+    ofs.forEach((o) => { const cap = +S.px.cap[o] || 0, r = by.get(o);
+      h += '<tr><td><b>' + esc(o) + '</b></td><td class="r"><input class="cin r num" data-pxcap="' + esc(o) + '" value="' + (cap || '') + '" placeholder="—" inputmode="numeric" aria-label="Capacidade por semana de ' + esc(o) + '"></td>' + r.q.map((v, i) => '<td class="r num' + (cap && v > cap ? ' over' : '') + '">' + (v ? int(v) + '<small>' + money(r.v[i]).replace(/,\d\d$/, '') + '</small>' : '—') + '</td>').join('') + '</tr>'; });
+    const tq = segs.map((_, i) => ofs.reduce((a, o) => a + by.get(o).q[i], 0)), tv = segs.map((_, i) => ofs.reduce((a, o) => a + by.get(o).v[i], 0));
+    return h + '</tbody><tfoot><tr><td><b>Total</b></td><td></td>' + tq.map((v, i) => '<td class="r num"><b>' + int(v) + '</b><small>' + money(tv[i]).replace(/,\d\d$/, '') + '</small></td>').join('') + '</tr></tfoot></table></div></section>';
+  }
+  // bloco do modal do pedido: produção no Ploomes e faltas da OS
+  function facpModalExtra(p, semPlo, semEtapa){
+    if (!p.os) return '';
+    const pl = facpPlo(p.os), fx = facpFaltasP(p);
+    let h = '';
+    if (pl && !semPlo) h += '<section class="cpbox"><h3 class="cph3">Card no Ploomes</h3>' + pxInfo((semEtapa ? [] : [['Etapa', esc(pl.et)]]).concat([['Assessoria no Ploomes', esc(pl.of)], ['Início da costura', pl.ini ? dmy(pl.ini) : ''], ['Data combinada', pl.comb ? dmy(pl.comb) : ''], ['Lead time', pl.lead ? dmy(pl.lead) : ''], ['Em costura', pl.emCost === 'SIM' ? 'Sim' : 'Não']])) +
+      (pl.of && p.oficina && cpNorm(pl.of) !== cpNorm(p.oficina) && !FACP_ALOCAR.test(p.oficina) ? '<p class="cphint">A assessoria no Ploomes (' + esc(pl.of) + ') é diferente da deste pedido.</p>' : '') + '</section>';
+    if (fx.length) h += '<div class="cpalert red"><b>' + fx.reduce((a, c) => a + c.abertos.length, 0) + ' aviamentos faltando nesta OS</b><span>' + fx.map((c) => cpSec(c.sec) + ': ' + c.abertos.length).join(' · ') + ' · <button type="button" class="lnk" data-px="cx:' + esc(fx[0].key) + '">Abrir caixa ›</button></span></div>';
+    return h;
+  }
+  document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('[data-px^="fgrp:"]'); if (!el) return; e.stopPropagation(); facpF().grp = el.dataset.px.split(':')[1]; render(); }, true);
+
+  function facpPorOficina(){
+    const F = facpF(), sit0 = F.sit; F.sit = ''; const L = facpLista().filter((p) => !FACP_ALOCAR.test(p.oficina || '')); F.sit = sit0; const lim = iso(addDays(TODAY, -30));
+    const by = new Map(); L.forEach((p) => { const k = p.oficina; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+    const segs = Array.from({ length: 6 }, (_, k) => iso(addDays(monday(TODAY), 7 * k)));
+    const semDe = (d) => { if (!d) return -1; const m = iso(monday(parse(d))); return segs.indexOf(m) >= 0 ? segs.indexOf(m) : d < segs[0] ? -2 : 99; };
+    const rows = [...by.entries()].map(([of, ps]) => { const ab = ps.filter((p) => !p.entrega && !p.entregaX && !p.pagoEm), pagar = ps.filter((p) => !p.pagoEm && !p.entregaX && facpPag(p).d >= lim);
+      const sem = segs.map((_, i) => pagar.filter((p) => semDe(facpPag(p).d) === i).reduce((a, p) => a + facpMO(p), 0));
+      const atras = pagar.filter((p) => semDe(facpPag(p).d) === -2).reduce((a, p) => a + facpMO(p), 0);
+      if (!ab.length && !sem.some(Boolean) && !atras) return null;
+      return { of, cad: facpCad(of), n: ab.length, pecas: ab.reduce((a, p) => a + p.qtd, 0), atr: ab.filter((p) => facpSit(p)[0] === 'atrasada').length, prox: ab.map((p) => p.acordada).filter(Boolean).sort()[0] || '', sem, atras, moMed: ps.filter((p) => p.mo).length ? ps.reduce((a, p) => a + (p.mo || 0), 0) / ps.filter((p) => p.mo).length : 0 };
+    }).filter(Boolean).sort((a, b) => b.n - a.n || a.of.localeCompare(b.of));
+    let h = '<section class="panel"><div class="ph"><div><h2>Previsão de pagamento por assessoria</h2><small style="color:var(--muted);display:block">Mão de obra (qtd × R$/peça) pela semana em que o pagamento cai: entrega + ' + S.prazoOf + ' dias; sem entrega, pela data acordada. “Antes” = previsão dos últimos 30 dias que já passou e ainda não consta como paga. Aqui entram todos os pedidos (abertos e entregues), sem o filtro de situação.</small></div></div><div class="pscroll"><table class="ptab ftab facof"><colgroup><col style="width:15%"><col style="width:8%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:8%">' + segs.map(() => '<col style="width:7.66%">').join('') + '</colgroup><thead><tr><th>Assessoria</th><th class="r">Em aberto</th><th class="r">Peças</th><th>Próx. acordada</th><th class="r">R$/pç médio</th><th class="r">Antes</th>' + segs.map((s) => '<th class="r">' + esc(labSeg(s)) + '</th>').join('') + '</tr></thead><tbody>';
+    rows.forEach((r) => { h += '<tr class="clk" data-facp="pgof:' + esc(r.of) + '" title="Ver pedidos e pagamentos de ' + esc(r.of) + '"><td><b>' + esc(r.of) + '</b>' + (r.cad && cpNorm(r.cad) !== cpNorm(r.of) ? '<small>' + esc(r.cad) + '</small>' : '') + '</td><td class="r num">' + r.n + (r.atr ? ' <span class="chip c-late">' + r.atr + ' atras.</span>' : '') + '</td><td class="r num">' + int(r.pecas) + '</td><td class="num">' + (r.prox ? dm(r.prox) : '—') + '</td><td class="r num">' + (r.moMed ? num(r.moMed) : '—') + '</td><td class="r num">' + (r.atras ? num(r.atras) : '—') + '</td>' + r.sem.map((v) => '<td class="r num">' + (v ? num(v) : '—') + '</td>').join('') + '</tr>'; });
+    const tot = segs.map((_, i) => rows.reduce((a, r) => a + r.sem[i], 0));
+    h += '</tbody><tfoot><tr><td><b>Total</b></td><td class="r num"><b>' + rows.reduce((a, r) => a + r.n, 0) + '</b></td><td class="r num"><b>' + int(rows.reduce((a, r) => a + r.pecas, 0)) + '</b></td><td></td><td></td><td class="r num"><b>' + num(rows.reduce((a, r) => a + r.atras, 0)) + '</b></td>' + tot.map((v) => '<td class="r num"><b>' + num(v) + '</b></td>').join('') + '</tr></tfoot></table></div><div class="cpfoot">Clique numa assessoria para ver os pedidos e pagamentos dela.</div></section>';
+    return h;
+  }
+
+  // ---------- Pedidos · Facções: alocação, sugestões e histórico das assessorias ----------
+  const FACP_TIPOMAP = { SHORTS: 'SHORT', MACAQUINHO: 'MACACÃO', CASAQUETO: 'CASACO', TRENCH: 'TRENCH COAT', BIKER: 'SHORT' };
+  function facpTipo(p){ const w = String((p && p.desc) || '').trim().toUpperCase().split(/\s+/); let t = w[0] || ''; if (t === 'MINI' && w[1]) t = w[1]; t = FACP_TIPOMAP[t] || t; return t || 'OUTROS'; }
+  const facpTipoN = (t) => t.charAt(0) + t.slice(1).toLowerCase();
+  const facpAberto = (p) => ['oficina', 'atrasada'].includes(facpSit(p)[0]);
+  const facpHash = (x) => { let h = 7; for (const c of String(x)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const facpR1 = (v) => Math.round(v * 10) / 10;
+  const facpN1 = (v) => v == null ? '—' : facpR1(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const facpPct = (v) => v == null ? '—' : Math.round(v * 100) + '%';
+  // [chave, nome, calculada?]
+  // avaliação objetiva da assessoria: só dados registrados, sem nota dada por pessoa
+  const FACP_AV = [['qual', 'Qualidade', 1], ['prazo', 'Prazo', 1], ['fu', 'Atendimento de follow-up', 1]];
+  const FACP_MIN = 3; // mínimo de registros para a assessoria ganhar nota
+  const facpFaixa = (v, lim) => { for (let i = 0; i < lim.length; i++) if (lim[i](v)) return 5 - i; return 1; };
+  const facpNQual = (pct) => facpFaixa(pct, [(x) => x <= 1, (x) => x <= 2, (x) => x <= 4, (x) => x <= 7]);
+  const facpNPct = (r) => facpFaixa(r, [(x) => x >= 0.9, (x) => x >= 0.75, (x) => x >= 0.6, (x) => x >= 0.4]);
+  const facpNAtr = (d) => facpFaixa(d, [(x) => x <= 2, (x) => x <= 5, (x) => x <= 10, (x) => x <= 20]);
+  // histórico de teste dos follow-ups (para as assessorias já terem taxa de atendimento no protótipo)
+  function facpFUSeed(){ if (!S.facFU) S.facFU = {}; }
+  // Dados de teste: retrabalho nos pedidos entregues e notas manuais das assessorias (até alguém preencher de verdade).
+  function facpSeedTeste(){}
+  const facpOfs = () => [...new Set(S.facp.filter((p) => !p.bg).map((p) => p.oficina).concat(Object.keys(S.facCap || {})).filter((o) => o && !FACP_ALOCAR.test(o) && o !== 'BRAGANÇA'))];
+  function facpStats(of, set){
+    const ps = S.facp.filter((p) => set ? set.has(p.oficina || '') : (p.oficina || '') === of), avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+    const ent = ps.filter((p) => p.entrega && p.acordada).map((p) => Object.assign({ dd: pxDias(p.acordada, p.entrega) }, { p }));
+    const late = ent.filter((x) => x.dd > 0), noPrazo = ent.length ? (ent.length - late.length) / ent.length : null;
+    const comMO = ps.filter((p) => p.mo > 0 && p.qtd > 0), qMo = comMO.reduce((a, p) => a + p.qtd, 0);
+    const entQ = ps.filter((p) => p.entrega || p.entregaX), pcsEnt = entQ.reduce((a, p) => a + (p.qtd || 0), 0), rt = entQ.reduce((a, p) => a + (+p.retrab || 0), 0);
+    const tm = new Map(); ps.forEach((p) => { const t = facpTipo(p), o = tm.get(t) || { t, n: 0, q: 0, moQ: 0, qMo: 0, mos: [], mot: 0 }; o.n++; o.q += p.qtd || 0; if (p.mo > 0 && p.qtd > 0) { o.moQ += p.mo * p.qtd; o.qMo += p.qtd; o.mos.push(p.mo); o.mot += facpMO(p); } tm.set(t, o); });
+    const tipos = [...tm.values()].map((o) => Object.assign(o, { mo: o.qMo ? o.moQ / o.qMo : 0, moPed: o.mos.length ? o.mot / o.mos.length : 0 })).sort((a, b) => b.q - a.q || b.n - a.n);
+    const ab = ps.filter(facpAberto), av = {};
+    facpFUSeed(); const fus = set ? [...set].flatMap((o) => (S.facFU || {})[o] || []) : ((S.facFU || {})[of] || []), fuN = fus.length, fuOk = fus.filter((x) => !x.naoAtendeu).length, fuTaxa = fuN ? fuOk / fuN : null;
+    const atrMed0 = late.length ? late.reduce((a, x) => a + x.dd, 0) / late.length : 0;
+    av.qual = entQ.length >= FACP_MIN && pcsEnt ? facpNQual(rt / pcsEnt * 100) : null;
+    const npz = ps.filter((p) => p.entrega || p.entregaX).map((p) => facpProdNotas(p).prazo).filter((v) => v != null);
+    av.prazo = npz.length >= FACP_MIN ? facpR1(npz.reduce((a, b) => a + b, 0) / npz.length) : null;
+    av.fu = fuN >= FACP_MIN ? facpNPct(fuTaxa) : null;
+    av.n = {}; av.calc = {};
+    if (set) FACP_AV.forEach(([k]) => { const vs = [...set].map((o) => facpStats(o).av[k]).filter((v) => v != null); av[k] = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null; });
+    else FACP_AV.forEach(([k]) => { const vs = ps.map((p) => p.av && +p.av[k]).filter((v) => v > 0); if (vs.length) { av[k] = vs.reduce((a, b) => a + b, 0) / vs.length; av.n[k] = vs.length; } else if (av[k] != null) av.calc[k] = 1; });
+    const notas = FACP_AV.map(([k]) => av[k]).filter((v) => v != null);
+    const datas = ps.map((p) => p.saida || p.acordada).filter(Boolean).sort();
+    return { of, agg: set ? set.size : 0, cad: set ? '' : facpCad(of), ps, n: ps.length, q: ps.reduce((a, p) => a + (p.qtd || 0), 0), ent, late, noPrazo, atrMed: avg(late.map((x) => x.dd)), atrMax: late.reduce((a, x) => Math.max(a, x.dd), 0),
+      ab, abQ: ab.reduce((a, p) => a + (p.qtd || 0), 0), atrAgora: ab.filter((p) => facpSit(p)[0] === 'atrasada').length,
+      mo: qMo ? comMO.reduce((a, p) => a + p.mo * p.qtd, 0) / qMo : 0, moMin: comMO.length ? Math.min(...comMO.map((p) => p.mo)) : 0, moMax: comMO.length ? Math.max(...comMO.map((p) => p.mo)) : 0,
+      moPed: avg(comMO.map(facpMO)), pago: ps.filter((p) => p.pagoEm).reduce((a, p) => a + facpMO(p), 0), moTot: comMO.reduce((a, p) => a + facpMO(p), 0),
+      fuN, fuOk, fuTaxa, pcsEnt, rt, rtPct: pcsEnt ? rt / pcsEnt : null, rtPed: entQ.filter((p) => +p.retrab > 0), nEnt: entQ.length, tipos, av, nota: notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null, desde: datas[0] || '' };
+  }
+  // notas de referência de um conjunto de assessorias = média das notas de cada uma
+  function facpAvalMedia(set){ const r = {}; ['com', 'org', 'acab'].forEach((k) => { const vs = [...set].map((o) => ((S.facAval || {})[o] || {})[k]).filter((v) => v > 0); if (vs.length) r[k] = vs.reduce((a, b) => a + b, 0) / vs.length; }); return r; }
+  const facpInsuf = (n, o) => 'histórico insuficiente (' + n + ' ' + o + '; mínimo ' + FACP_MIN + ')';
+  function facpPotSub(s, k){ const v = s.av[k];
+    return k === 'qual' ? (v != null || s.agg ? (Math.round((s.rtPct || 0) * 1000) / 10).toLocaleString('pt-BR') + '% · ' + int(s.rt) + '/' + int(s.pcsEnt) + ' peças retrabalhadas' : facpInsuf(s.nEnt, s.nEnt === 1 ? 'entrega' : 'entregas'))
+      : k === 'prazo' ? (v != null || s.agg ? facpPct(s.noPrazo) + ' das ' + s.ent.length + ' entregas no prazo · atraso médio ' + (s.late.length ? facpN1(s.atrMed) + ' dias' : '0 dia') : facpInsuf(s.ent.length, s.ent.length === 1 ? 'entrega com data' : 'entregas com data'))
+      : (v != null || s.agg ? facpPct(s.fuTaxa) + ' atendidos (' + s.fuOk + ' de ' + s.fuN + ' tentativas)' : facpInsuf(s.fuN, s.fuN === 1 ? 'tentativa' : 'tentativas')); }
+  const facpPotOri = (s, k) => s.av.n[k] ? 'média de ' + s.av.n[k] + (s.av.n[k] === 1 ? ' produção registrada' : ' produções registradas') + ' · ' : s.av.calc[k] ? 'sem produções registradas ainda, calculada pelo histórico · ' : '';
+  // ranking das assessorias num tema (Qualidade, Prazo ou Atendimento)
+  function facpRankModal(){ const k = view.facpRankK, n = (FACP_AV.find((x) => x[0] === k) || [])[1] || '';
+    const L = facpOfs().map((o) => facpStats(o)).filter((s) => s.n || s.fuN).sort((a, b) => (b.av[k] == null ? -1 : b.av[k]) - (a.av[k] == null ? -1 : a.av[k]) || a.of.localeCompare(b.of, 'pt-BR'));
+    let pos = 0;
+    const corpo = '<table class="fa-tab fa-rkt"><colgroup><col style="width:54px"><col style="width:200px"><col><col style="width:150px"><col style="width:60px"></colgroup><thead><tr><th class="r">#</th><th>Assessoria</th><th>' + esc(n) + '</th><th>Nota</th><th class="r"></th></tr></thead><tbody>' +
+      L.map((s) => { const v = s.av[k]; if (v != null) pos++; return '<tr class="clk" data-facp="hist:' + esc(s.of) + '"><td class="r num">' + (v != null ? pos + 'º' : '—') + '</td><td><b>' + esc(s.of) + '</b></td><td><small>' + facpPotSub(s, k) + (s.av.n[k] ? ' · ' + s.av.n[k] + (s.av.n[k] === 1 ? ' produção registrada' : ' produções registradas') : '') + '</small></td><td>' + facpSq(v, '') + '</td><td class="r num"><b>' + (v == null ? '—' : facpN1(v)) + '</b></td></tr>'; }).join('') + '</tbody></table>';
+    return cpShell('Desempenho das assessorias · ranking', esc(n), '<p class="cphint" style="margin:0 0 10px">Da maior para a menor nota. Assessorias com histórico insuficiente ficam no fim. Clique numa assessoria para ver o resumo dela.</p><div class="fa-rkwrap">' + corpo + '</div>', '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'wide fa-resm');
+  }
+  function facpMoSug(of, t){ const s = facpStats(of), tp = s.tipos.find((x) => x.t === t); return facpR1((tp && tp.mo) || s.mo || 0) || 0; }
+  const facpSq = (v, k) => '<div class="fa-sq"' + (k ? ' role="group" aria-label="Nota"' : '') + '>' + [1, 2, 3, 4, 5].map((i) => { const c = v == null ? '' : v >= i - 0.25 ? 'on' : v >= i - 0.75 ? 'hf' : '';
+    return k ? '<button type="button" class="' + c + '" data-facp="av:' + k + ':' + i + '" aria-label="Nota ' + i + '" title="Dar nota ' + i + '"></button>' : '<i class="' + c + '"></i>'; }).join('') + '</div>';
+
+  // coleção = prefixo da referência Stoffa (ex.: 226.19.04134M → coleção 226)
+  const facpColecao = (p) => { const m = String(p.refStoffa || '').match(/^(\d{3})\./); return m ? 'Coleção ' + m[1] : 'Sem coleção'; };
+  const facpRefDesc = (p) => (p.refStoffa ? p.refStoffa + ' - ' : '') + (p.desc || '');
+  const FACP_ALST = { atrasada: 'Atrasado', breve: 'Vence em até 3 dias', prazo: 'No prazo', sem: 'Sem data acordada' };
+  function facpAlF(){ const F = facpF(); let A = F.al; if (!A) A = F.al = {};
+    ['st', 'of', 'os', 'tipo', 'cli', 'desc', 'qtd', 'saida', 'acord'].forEach((k) => { if (!Array.isArray(A[k])) A[k] = A[k] ? [A[k]] : []; }); return A; }
+  // ordem dos produtos dentro de cada assessoria: pela coluna escolhida no filtro, senão pela data acordada
+  // etapa do acompanhamento: aguardando chegar na assessoria → na assessoria (ou atrasada) → retornou (chegou em SP)
+  function facpEtapa(p){ if (p.entrega || p.entregaX) return 'ret'; return p.acordada && p.acordada < HOJE ? 'atr' : 'naof'; }
+  const FACP_ET = { naof: 'Costurando no prazo', atr: 'Produção atrasada', ret: 'Entregue para o acabamento' }, FACP_ETC = { atr: 'c-late', naof: 'c-sent', ret: 'c-ok' }, FACP_ETR = { atr: 0, naof: 1, ret: 2 };
+  function facpAlCmp(A, val){ const o = A.ord, rk = FACP_ETR;
+    if (!o) return (a, b) => rk[facpEtapa(a)] - rk[facpEtapa(b)] || (a.acordada || '9').localeCompare(b.acordada || '9');
+    const g = o.k === 'st' ? (p) => rk[facpEtapa(p)] : val[o.k], sg = o.d === 'desc' ? -1 : 1;
+    return (a, b) => { const x = g(a), y = g(b); return sg * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR', { numeric: true })) || (a.acordada || '9').localeCompare(b.acordada || '9'); }; }
+  // ----- visão Alocação: tabela única — primeiro o que falta alocar, depois cada assessoria com seus produtos -----
+  function facpAloc(force){
+    const F = facpF(), q = cpNorm(F.q).trim();
+    const ok = (p) => (!F.cli || p.cli === F.cli) && (!q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina].join(' ')).includes(q));
+    const aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar' && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os)));
+    const lim30 = iso(addDays(TODAY, -30)), ab0 = S.facp.filter((p) => (facpAberto(p) || (p.entrega && p.entrega >= lim30 && !FACP_ALOCAR.test(p.oficina || ''))) && ok(p) && (!F.of || p.oficina === F.of)), A = facpAlF();
+    const facpCheg = (p) => { const ls = facpLotes(p).filter((l) => l.data); return ls.length ? ls[ls.length - 1].data : (p.entrega || ''); };
+    const val = { st: (p) => facpEtapa(p), of: (p) => p.oficina, os: (p) => String(p.os), tipo: (p) => facpTipo(p), cli: (p) => p.cli, desc: (p) => facpRefDesc(p), qtd: (p) => p.qtd || 0, saida: (p) => p.saida || '', acord: (p) => p.acordada || '' };
+    const valLab = (k, v) => k === 'st' ? FACP_ET[v] : k === 'tipo' ? facpTipoN(v) : ['saida', 'acord', 'cheg'].includes(k) ? dmy(v) : k === 'qtd' ? int(v) : v;
+    const pass = (p, sk) => Object.keys(val).every((k) => k === sk || !A[k].length || A[k].includes(val[k](p)));
+    const ab = ab0.filter((p) => pass(p));
+    view.facpAlOpc = {}; Object.keys(val).forEach((k) => { const vs = [...new Set(ab0.filter((p) => pass(p, k)).map(val[k]).filter(Boolean))];
+      view.facpAlOpc[k] = (k === 'st' ? ['naof', 'atr', 'ret'].filter((x) => vs.includes(x)) : vs.sort((a, b) => typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true }))).map((v) => [v, valLab(k, v)]); });
+    // filtro em cada coluna da tabela do acompanhamento
+    // filtro de cada coluna: botãozinho à esquerda do nome da coluna
+    const FIC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
+    const thF = (k, lab, cls) => { const sel = A[k], ord = A.ord && A.ord.k === k ? A.ord.d : '';
+      return '<th' + (cls ? ' class="' + cls + '"' : '') + '><span class="fa-thf"><span>' + esc(lab) + (ord ? ' ' + (ord === 'asc' ? '▲' : '▼') : '') + '</span><button type="button" class="fa-fbt' + (sel.length || ord ? ' on' : '') + '" id="alF-' + k + '" data-msf="fa:' + k + '" aria-haspopup="dialog" aria-expanded="false" aria-label="Filtrar ' + esc(lab) + '" title="' + (sel.length ? 'Filtrado: ' + esc(msfTxt(sel, view.facpAlOpc[k] || [], '')) : 'Filtrar ' + esc(lab)) + '">' + FIC + '</button></span></th>'; };
+    const headF = [['os', 'OS'], ['desc', 'Referência - descrição'], ['cli', 'Cliente'], ['of', 'Assessoria'], ['qtd', 'Qtd'], ['saida', 'Chegada na assessoria'], ['acord', 'Data acordada'], ['st', 'Etapa']].map(([k, l]) => thF(k, l)).join('');
+    const fb = (k, lab, vazio) => { const sel = A[k], o = view.facpAlOpc[k], ord = A.ord && A.ord.k === k ? A.ord.d : '';
+      return '<button type="button" class="cpmbtn msfb' + (sel.length ? ' on' : '') + '" id="alF-' + k + '" data-msf="fa:' + k + '" aria-haspopup="dialog" aria-expanded="false"><span>' + lab + '</span><b>' + esc(msfTxt(sel, o, vazio)) + '</b>' + (ord ? '<em class="fa-ordi" title="Ordenado ' + (ord === 'asc' ? 'crescente' : 'decrescente') + '">' + (ord === 'asc' ? '▲' : '▼') + '</em>' : '') + '</button>'; };
+    const alF = '<div class="cptool fa-alf2">' + fb('st', 'Etapa', 'Todas') + fb('of', 'Assessoria', 'Todas') + fb('os', 'OS', 'Todas') + fb('tipo', 'Tipo de produto', 'Todos') + fb('cli', 'Cliente', 'Todos') +
+      (Object.keys(val).some((k) => A[k].length) || A.ord ? '<button type="button" class="lnk" data-facp="allimpar">Limpar filtros</button>' : '') + '</div>';
+    ensurePx();
+    const cols = '<colgroup><col style="width:34px">' + '<col>'.repeat(7) + '</colgroup>';
+    const pc = (v) => int(v) + ' pç';
+    // 1) a alocar
+    let h = '<section class="panel fa-tb"><div class="fa-tbh"><h2>A alocar</h2><span><b>' + aloc.length + '</b> ' + (aloc.length === 1 ? 'produto' : 'produtos') + ' · ' + pc(aloc.reduce((a, p) => a + (p.qtd || 0), 0)) + '</span></div>' +
+      '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:12%"><col style="width:46%"><col><col style="width:12%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Qtd</th></tr></thead><tbody>' +
+      (aloc.length ? aloc.map((p) => { const fx = facpFxN(p);
+        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '<small>' + esc(p.canal || '') + '</small></td><td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="4" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
+    const hA = h; h = '';
+    // 2) capacidade produtiva (antiga aba Carga): ocupação de cada assessoria por semana
+    // capacidade produtiva agora fica em Desempenho das assessorias
+    // 3) acompanhamento dos alocados: cada linha tem o botão da próxima etapa
+    const by = new Map(); ab.forEach((p) => { if (!by.has(p.oficina)) by.set(p.oficina, []); by.get(p.oficina).push(p); });
+    const ofs = [...by.keys()].sort((a, b) => (A.ord && A.ord.k === 'of' && A.ord.d === 'desc' ? -1 : 1) * a.localeCompare(b, 'pt-BR'));
+    const nEt = { atr: 0, naof: 0, ret: 0 }; ab0.forEach((p) => nEt[facpEtapa(p)]++);
+    const etc = ['naof', 'atr', 'ret'].map((k) => '<button type="button" class="fa-etb' + (A.st.length === 1 && A.st[0] === k ? ' on' : '') + ' e-' + k + '" data-facp="alet:' + k + '"><b class="num">' + nEt[k] + '</b>' + FACP_ET[k] + (k === 'ret' ? ' (30 dias)' : '') + '</button>').join('');
+    const ret = (p) => { const ls = facpLotes(p); if (!ls.length) return ''; const rec = facpRecebido(p), r = +p.retrab || 0, pend = facpPendConf(p).length;
+      return ls.map((l) => (l.data ? dm(l.data) : 'sem data') + (ls.length > 1 || rec < (p.qtd || 0) ? ' · ' + int(l.qtd) + ' pç' : '')).join('<br>') +
+        (rec < (p.qtd || 0) ? '<small class="fa-late">parcial: ' + int(rec) + ' de ' + int(p.qtd) + ' pç</small>' : '') +
+        (rec < (p.qtd || 0) ? '' : pend ? '<small>aguardando conferência</small>' : '<small' + (r ? ' class="fa-late"' : '') + '>' + (r ? int(r) + ' pç retrab. (' + facpPctTxt(r, p.qtd) + ')' : 'sem retrabalho') + '</small>'); };
+    const ofCnt = new Set(ab.map((p) => p.oficina)).size, L0 = ab.slice().sort(facpAlCmp(A, val)),
+      fim = (p) => { const rec = facpRecebido(p); return (rec >= (p.qtd || 0) && rec > 0 || p.entregaX) && !facpPendConf(p).length; },
+      L = L0.filter((p) => !fim(p)).concat(L0.filter(fim)); // concluídos sempre no fim; conferências pendentes ficam antes deles
+    if (F.vis !== 'acompbg') h += facpFUBanner();
+    // planilha paginada: 20 linhas por página (volta para a 1ª quando os filtros mudam)
+    const AC_PP = 20, acSig = JSON.stringify([A, F.q, F.of, F.cli, L.length]); if (F.acSig !== acSig) { F.acSig = acSig; F.acPg = 1; }
+    const acN = Math.max(1, Math.ceil(L.length / AC_PP)), acPg = Math.min(Math.max(1, F.acPg || 1), acN); F.acPg = acPg; const LP = L.slice((acPg - 1) * AC_PP, acPg * AC_PP);
+    const acB = (n, lab, dis, cur) => '<button type="button" class="cppg-b' + (cur ? ' on' : '') + '" data-facp="acpg:' + n + '"' + (dis ? ' disabled' : '') + (cur ? ' aria-current="page"' : '') + ' aria-label="' + (typeof lab === 'number' ? 'Página ' + lab : lab === '‹' ? 'Página anterior' : 'Próxima página') + '">' + lab + '</button>';
+    const acNums = []; for (let i = 1; i <= acN; i++) if (i === 1 || i === acN || Math.abs(i - acPg) <= 1) acNums.push(i); else if (acNums[acNums.length - 1] !== '…') acNums.push('…');
+    const acPager = '<div class="cpfoot"><span>' + (L.length ? ((acPg - 1) * AC_PP + 1) + '–' + Math.min(acPg * AC_PP, L.length) + ' de ' + L.length + ' linhas' : '0 linhas') + '</span>' + (acN > 1 ? '<nav class="cppg" aria-label="Páginas">' + acB(acPg - 1, '‹', acPg === 1) + acNums.map((i) => i === '…' ? '<span class="cppg-e">…</span>' : acB(i, i, false, i === acPg)).join('') + acB(acPg + 1, '›', acPg === acN) + '</nav>' : '') + '</div>';
+    const acv = F.acv === 'gantt' ? 'gantt' : 'tab', acvSeg = '<div class="fa-subt fa-acv" role="tablist" aria-label="Visualização">' + [['tab', 'Tabela'], ['gantt', 'Gantt']].map(([k, n]) => '<button type="button" role="tab" data-facp="acv:' + k + '" aria-selected="' + (acv === k) + '">' + n + '</button>').join('') + '</div>';
+    const hHead = '<section class="panel fa-tb"><div class="fa-tbh"><h2>Acompanhamento dos alocados</h2><span><b>' + ab.length + '</b> produtos em <b>' + ofCnt + '</b> assessorias · ' + pc(ab.reduce((a, p) => a + (p.qtd || 0), 0)) + (Object.keys(val).some((k) => A[k].length) ? ' · <button type="button" class="lnk" data-facp="allimpar">Limpar filtros</button>' : '') + '</span>' + acvSeg + '</div>';
+    if (acv === 'gantt') h += hHead + '<div class="fa-acvg">' + facpGantt(ab) + '</div></section>';
+    else h += hHead +
+      '<table class="fa-tab fa-eq fa-acg"><colgroup><col style="width:8%"><col style="width:26%"><col style="width:11%"><col style="width:13%"><col style="width:7%"><col style="width:11%"><col style="width:10%"><col style="width:14%"></colgroup><thead><tr>' + headF + '</tr></thead><tbody>' +
+      (L.length ? LP.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '</td><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(p.oficina) + '" title="Ver o desempenho da assessoria">' + esc(p.oficina) + '</button>' + (p.bg ? '' : facpCheiaIco(p.oficina) + facpFUTag(p.oficina)) + '</td><td class="num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="cpempty">Nenhum produto com esses filtros.</td></tr>') + '</tbody></table>' + acPager + '</section>';
+    const sub = force || 'aloc'; return sub === 'acomp' ? h : hA;
+  }
+
+  // ----- resumo em modal (estudo, pedidos e Gantt da assessoria) com opção de ir para a página -----
+  function facpResModal(){
+    const R = view.facpRes || {}, of = R.of, L = S.facp.filter((p) => p.oficina === of && facpAberto(p)).sort((a, b) => (a.acordada || '9').localeCompare(b.acordada || '9'));
+    const tabs = [['ped', 'Pedidos'], ['gantt', 'Gantt']].map(([k, n]) => '<button type="button" role="tab" aria-selected="' + (R.k === k) + '" data-facp="res:' + k + ':' + esc(of) + '">' + n + '</button>').join('');
+    let b = '', go = '';
+    if (R.k === 'ped') { go = '<button type="button" class="btn y" data-facp="of:' + esc(of) + '">Ir para Acompanhamento dos alocados</button>';
+      b += '<table class="fa-tab"><colgroup><col style="width:96px"><col><col style="width:64px"><col style="width:96px"><col style="width:96px"><col style="width:160px"></colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th class="r">Qtd</th><th>Chegada na assessoria</th><th>Data acordada</th><th>Etapa</th></tr></thead><tbody>' +
+        (L.length ? L.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b><small>' + esc(p.cli || '') + '</small></td><td class="r num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
+          : '<tr><td colspan="6" class="cpempty">Nada em produção nesta assessoria agora.</td></tr>') + '</tbody></table>'; }
+    else if (R.k === 'gantt') { go = '<button type="button" class="btn y" data-facp="ofg:' + esc(of) + '">Ir para o Gantt</button>'; b += '<div class="fa-resg">' + facpGantt(L, 1) + '</div>'; }
+    else { go = '<button type="button" class="btn y" data-facp="histgo:' + esc(of) + '">Ir para o Desempenho das assessorias</button>'; b += '<div class="fa-resh">' + facpHistDet(facpStats(of), 1) + '</div>'; }
+    return cpShell('Assessoria · ' + ({ ped: 'pedidos', gantt: 'Gantt' }[R.k] || 'desempenho'), esc(of), b, '<button type="button" class="btn" data-modal-close>Fechar</button><span class="grow"></span>' + go, 'wide fa-resm');
+  }
+  // ----- follow-up semanal com as assessorias que estão com produção -----
+  const facpFUProds = (of) => S.facp.filter((p) => p.oficina === of && !FACP_ALOCAR.test(p.oficina || '') && (facpAberto(p) || (facpRecebido(p) < (p.qtd || 0) && facpRecebido(p) > 0)));
+  const fuAdd = (s, n) => iso(addDays(new Date(s + 'T12:00:00'), n));
+  // próximo follow-up: o agendado no registro ou, sem agendamento, o mesmo dia da semana seguinte
+  function facpFUInfo(of){ const L = ((S.facFU || {})[of] || []).slice().sort((a, b) => (a.data || '').localeCompare(b.data || '')), ult = L[L.length - 1];
+    const prox = ult ? (ult.prox || fuAdd(ult.data, 7)) : null;
+    return { ult, prox, feito: !!(prox && prox > HOJE), atras: !!(prox && prox < HOJE), hist: L }; }
+  const facpFUTag = (of) => { const i = facpFUInfo(of); return facpFUProds(of).length ? (i.feito ? (i.ult && i.ult.naoAtendeu ? '<small class="fa-fu na">não atendeu · tentar ' + dm(i.prox) + '</small>' : '<small class="fa-fu ok">próximo follow-up ' + dm(i.prox) + '</small>') : '<small class="fa-fu">follow-up ' + (i.atras ? 'atrasado (' + dm(i.prox) + ')' : 'hoje') + '</small>') : ''; };
+  function facpFUBanner(){
+    const ofs = [...new Set(S.facp.filter((p) => !FACP_ALOCAR.test(p.oficina || '')).map((p) => p.oficina))].filter((of) => facpFUProds(of).length).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (!ofs.length) return ''; const inf = ofs.map((of) => Object.assign({ of, n: facpFUProds(of).length }, facpFUInfo(of))), pend = inf.filter((x) => !x.feito);
+    return '<section class="panel fa-tb fa-fub"><div class="fa-tbh"><h2>Follow-up da semana</h2><span>hoje ' + dm(HOJE) + ' · <b class="' + (pend.length ? 'fa-late' : 'fa-okd') + '">' + pend.length + '</b> de <b>' + inf.length + '</b> assessorias com follow-up para fazer</span></div><div class="fa-fuchips">' +
+      inf.sort((a, b) => a.feito - b.feito || (a.prox || '').localeCompare(b.prox || '') || a.of.localeCompare(b.of, 'pt-BR')).map((x) => '<button type="button" class="fa-fuc' + (x.feito ? (x.ult && x.ult.naoAtendeu ? ' na' : ' ok') : '') + '" data-facpfu="' + esc(x.of) + '"><b>' + esc(x.of) + '</b><span>' + x.n + (x.n === 1 ? ' produção' : ' produções') + ' · ' + (x.feito ? (x.ult && x.ult.naoAtendeu ? 'não atendeu · ' : 'próximo ') + dm(x.prox) : x.atras ? 'era ' + dm(x.prox) : x.ult ? 'é hoje' : 'nenhum ainda') + '</span></button>').join('') + '</div></section>';
+  }
+  // confirmação de "assessoria não atendeu"
+  function facpFUNaModal(){ const of = view.facpFUOf, N = view.facpFUNa; if (!N) { view.modal = 'facpFU'; return facpFUModal(); }
+    const b = '<p style="margin:0 0 12px;font-size:15px">Confirma que <b>' + esc(of) + '</b> não atendeu ou não retornou o contato por <b>' + esc(N.canal) + '</b> hoje?</p>' +
+      '<div class="cpalert lil"><b>Próximo follow-up: ' + dmy(N.prox) + '</b><span>A tentativa fica registrada na linha do tempo e conta como follow-up não atendido.' + (N.obs ? ' Observação: “' + esc(N.obs) + '”.' : '') + '</span></div>';
+    return cpShell('Follow-up semanal', 'Assessoria não atendeu?', b, '<button type="button" class="btn" data-facp="funano">Não, voltar</button><span class="grow"></span><button type="button" class="btn y" data-facp="funaok">Confirmar e salvar</button>', ''); }
+  // linha do tempo do card da produção: eventos da produção + follow-ups feitos com a assessoria enquanto a peça estava com ela
+  function facpTlCard(p){ const r = S.facp.find((x) => x.id === p.id) || p, base0 = (p.log || []).slice();
+    if (!r.oficina || FACP_ALOCAR.test(r.oficina)) return base0;
+    const base = base0.filter((l) => !/^Follow-up com a (oficina|assessoria) \(/.test(l.txt || '')); // vêm do histórico de follow-up da assessoria, abaixo
+    const ini = r.saida || ((base.find((l) => /aloc/i.test(l.txt || '')) || {}).em || '').slice(0, 10) || '', ls = facpLotes(r).filter((l) => l.data), fim = (facpRecebido(r) >= (r.qtd || 0) && ls.length ? ls[ls.length - 1].data : r.entrega) || '9999-12-31';
+    const dentro = (d) => d && (!ini || d >= ini) && d <= fim;
+    const fu = ((S.facFU || {})[r.oficina] || []).filter((h) => dentro(h.data)).map((h) => ({ txt: (h.naoAtendeu ? 'Follow-up: assessoria não atendeu' : 'Follow-up') + (h.canal ? ' · ' + h.canal : '') + (h.obs ? ': ' + h.obs : '') + (h.prox ? ' · próximo ' + dm(h.prox) : ''), em: h.em || (h.data + 'T12:00'), por: h.por }));
+    const ob = ((S.facFUObs || {})[r.oficina] || []).filter((o) => dentro(String(o.em || '').slice(0, 10))).map((o) => ({ txt: 'Obs: ' + o.txt + ' (follow-up)', em: o.em, por: o.por }));
+    return base.concat(fu, ob).sort((a, b) => String(a.em || '').localeCompare(String(b.em || ''))); }
+  // o que for digitado no follow-up fica guardado no rascunho, para não se perder se a tela for redesenhada
+  document.addEventListener('input', (e) => { const id = e.target && e.target.id; if (view.modal !== 'facpFU' || !/^ffu_(obs|canal|prox|data)$/.test(id || '')) return; (view.facpFUDraft || (view.facpFUDraft = {}))[id.slice(4)] = e.target.value; });
+  document.addEventListener('change', (e) => { const id = e.target && e.target.id; if (view.modal !== 'facpFU' || !/^ffu_(canal|prox|data)$/.test(id || '')) return; (view.facpFUDraft || (view.facpFUDraft = {}))[id.slice(4)] = e.target.value; });
+  // alteração da data acordada (follow-up): nova data, motivo (Stoffa ou assessoria) e observação obrigatória; conta as alterações
+  function facpAcAltModal(){ const p = S.facp.find((x) => x.id === view.facpAcId); if (!p) { view.modal = 'facpFU'; return facpFUModal(); } const D = view.facpAcD || {};
+    if (view.facpAcVer) { const L = p.acAlt || [], nS = L.filter((x) => x.por === 'stoffa').length, nO = L.length - nS;
+      return cpShell('Data acordada · alterações', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="fa-acct"><div><span>Por conta da assessoria</span><b class="num">' + nO + '</b></div><div><span>Por conta da Stoffa</span><b class="num">' + nS + '</b></div><div><span>Total</span><b class="num">' + L.length + '</b></div></div>' +
+        (L.length ? '<table class="fa-tab fa-grd fa-acl"><colgroup><col style="width:118px"><col style="width:66px"><col style="width:66px"><col style="width:84px"><col></colgroup><thead><tr><th>Quando</th><th>De</th><th>Para</th><th>Por conta</th><th>Observação</th></tr></thead><tbody>' + L.slice().reverse().map((x) => '<tr><td class="num">' + quando(x.em) + '</td><td class="num">' + (x.de ? dm(x.de) : '—') + '</td><td class="num">' + dm(x.para) + '</td><td>' + (x.por === 'stoffa' ? 'Stoffa' : 'Assessoria') + '</td><td>' + esc(x.obs) + '</td></tr>').join('') + '</tbody></table>' : '<p class="cphint">Nenhuma alteração.</p>'),
+        '<button type="button" class="btn" data-facp="acvolta">‹ Voltar ao follow-up</button><span class="grow"></span>', 'wide'); }
+    const b = '<div class="fa-mvflds"><label class="fa-mvin y"><span>Data acordada atual</span><input type="date" value="' + esc(p.acordada || '') + '" disabled></label><label class="fa-mvin y"><span>Nova data acordada *</span><input type="date" id="fac_nova" value="' + esc(D.nova || '') + '"></label></div>' +
+      '<div class="fa-acpor"><span>Alterado por conta *</span><label><input type="radio" name="fac_por" value="oficina"' + (D.por === 'oficina' ? ' checked' : '') + '> da assessoria</label><label><input type="radio" name="fac_por" value="stoffa"' + (D.por === 'stoffa' ? ' checked' : '') + '> da Stoffa</label></div>' +
+      '<label class="ff cpobs"><span>Por que está alterando? *</span><textarea id="fac_obs" rows="3" placeholder="Obrigatório. Entra na linha do tempo da produção.">' + esc(D.obs || '') + '</textarea></label>';
+    return cpShell('Alterar data acordada', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), b, '<button type="button" class="btn" data-facp="acvolta">Cancelar</button><span class="grow"></span><button type="button" class="btn y" data-facp="acok">Salvar nova data</button>', 'fa-mvchgm'); }
+  // realocar: a produção volta para a Alocação, mantendo a linha do tempo
+  function facpRealocModal(){ const p = view.facpEd && S.facp.find((x) => x.id === view.facpEd.id); if (!p) { view.modal = null; return ''; }
+    const R = view.facpRl = view.facpRl || { tot: false, qt: '', grade: {}, obs: '' }, tot = +p.qtd || 0, rec = facpRecebido(p), rest = Math.max(0, tot - rec);
+    let b = '<div class="cpalert lil"><b>' + esc(p.oficina) + ' · ' + int(tot) + ' peças' + (rec ? ' · já chegaram ' + int(rec) + ' no acabamento' : '') + '</b><span>O que for realocado volta para a Alocação para escolher a assessoria de novo. A linha do tempo vai junto.</span></div>' +
+      '<label class="fa-albg"><input type="checkbox" id="frl_tot"' + (R.tot ? ' checked' : '') + (rec ? ' disabled' : '') + '> Realocar a produção toda (' + int(tot) + ' peças)</label>';
+    if (rec) b += '<p class="cphint">Como já chegaram peças no acabamento, só dá para realocar o que falta (até ' + int(rest) + ' peças).</p>';
+    if (!R.tot) { const q = cpParseQ(R.qt), fica = isNaN(q) ? null : tot - q, sm = facpGrade(p).reduce((a, t) => a + (cpParseQ((R.grade || {})[t] || '') || 0), 0);
+      b += '<div class="fa-rlq"><label class="ffv"><span>Peças a realocar *</span><input id="frl_qt" inputmode="numeric" class="r num" placeholder="0" value="' + esc(R.qt) + '"><small class="fa-moint">De 1 a ' + int(Math.min(rest, tot - 1)) + ' peças</small></label></div>' +
+        '<div class="fa-algr" id="frlGrade"><span>Grade que continua com ' + esc(p.oficina) + ' *</span><div>' + facpGrade(p).map((t) => '<label><i>' + t + '</i><input data-frlg="' + t + '" inputmode="numeric" class="r num" placeholder="0" value="' + esc((R.grade || {})[t] || '') + '"></label>').join('') + '</div>' +
+        '<small class="fa-moint" id="frlGradeSum">Somando <b class="num">' + int(sm) + '</b> de ' + (fica == null ? '—' : int(fica)) + ' peças que ficam na assessoria' + (fica != null && sm === fica ? ' ✓' : '') + '</small></div>'; }
+    b += '<label class="ff cpobs"><span>Por que precisa realocar? *</span><textarea id="frl_obs" rows="3" placeholder="Obrigatório. Entra na linha do tempo da produção.">' + esc(R.obs || '') + '</textarea></label>';
+    return cpShell('Realocar produção', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), b, '<button type="button" class="btn" data-facp="realocno">Cancelar</button><span class="grow"></span><button type="button" class="btn y" data-facp="realocok">Salvar realocação</button>', 'fa-mvchgm fa-rlm'); }
+  function facpRlLer(){ const R = view.facpRl, g = (i) => document.getElementById(i); if (!R) return; if (g('frl_tot')) R.tot = g('frl_tot').checked; if (g('frl_qt')) R.qt = g('frl_qt').value.trim(); if (g('frl_obs')) R.obs = g('frl_obs').value;
+    R.grade = R.grade || {}; document.querySelectorAll('[data-frlg]').forEach((x) => { R.grade[x.dataset.frlg] = x.value.trim(); }); }
+  document.addEventListener('change', (e) => { if (view.modal === 'facpRealoc' && e.target && e.target.id === 'frl_tot') { facpRlLer(); render(); } });
+  document.addEventListener('input', (e) => { if (view.modal !== 'facpRealoc' || !e.target || !(e.target.id === 'frl_qt' || e.target.dataset.frlg != null)) return; const p = view.facpEd && S.facp.find((x) => x.id === view.facpEd.id); if (!p) return;
+    const q = cpParseQ(document.getElementById('frl_qt').value), fica = isNaN(q) ? null : (+p.qtd || 0) - q, sm = [...document.querySelectorAll('[data-frlg]')].reduce((a, i) => a + (cpParseQ(i.value) || 0), 0), o = document.getElementById('frlGradeSum');
+    if (o) o.innerHTML = 'Somando <b class="num">' + int(sm) + '</b> de ' + (fica == null ? '—' : int(fica)) + ' peças que ficam na assessoria' + (fica != null && sm === fica ? ' ✓' : ''); });
+  function facpFUModal(){
+    const of = view.facpFUOf, L = facpFUProds(of), i = facpFUInfo(of);
+    let b = '<table class="fa-tab fa-grd fa-fut"><colgroup><col style="width:90px"><col><col style="width:70px"><col style="width:110px"><col style="width:170px"></colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th class="r">Qtd</th><th>Chegada na assessoria' + (L.some((x) => !x.saida) ? ' <span class="fa-semch" title="Tem produção sem data de chegada na assessoria" aria-label="Tem produção sem data de chegada na assessoria">🔴</span>' : '') + '</th><th>Data acordada</th></tr></thead><tbody>' +
+      L.map((p) => { const et = facpEtapa(p), n = (p.acAlt || []).length; return '<tr class="clk" data-facpid="' + p.id + '" title="Abrir a produção"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td class="r num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="num"><span class="fa-acw"><span class="' + (et === 'atr' ? 'fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</span>' +
+        (n ? '<button type="button" class="fa-acn" data-facp="acn:' + p.id + '" title="Vezes que a data foi alterada">' + n + '×</button>' : '') + '<button type="button" class="fa-ace" data-facp="acalt:' + p.id + '" title="Alterar data acordada" aria-label="Alterar data acordada">✎</button></span></td></tr>'; }).join('') + '</tbody></table>';
+    b += '<div class="fa-mvf"><label class="ffv"><span>Data do follow-up *</span><input type="date" id="ffu_data" max="' + HOJE + '" value="' + esc((view.facpFUDraft && view.facpFUDraft.data) || HOJE) + '" onchange="var p=document.getElementById(\'ffu_prox\');if(this.value&&!p.dataset.mexeu){var d=new Date(this.value+\'T12:00:00\');d.setDate(d.getDate()+7);p.value=d.getFullYear()+\'-\'+String(d.getMonth()+1).padStart(2,\'0\')+\'-\'+String(d.getDate()).padStart(2,\'0\');}"></label><label class="ffv"><span>Contato por</span><select id="ffu_canal">' + ['WhatsApp', 'Telefone', 'Visita', 'E-mail'].map((c) => '<option' + (view.facpFUDraft && view.facpFUDraft.canal === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label><label class="ffv"><span>Próximo follow-up</span><input type="date" id="ffu_prox" value="' + esc((view.facpFUDraft && view.facpFUDraft.prox) || fuAdd(HOJE, 7)) + '" oninput="this.dataset.mexeu=1"><small class="ffhint">Já vem uma semana depois. Mude se combinou outro dia com a assessoria.</small></label></div>' +
+      '<label class="ff cpobs"><span class="fa-fuobsh">O que a assessoria respondeu *' + (L.length ? '<button type="button" class="lnk fa-fuos" data-facp="fuos" title="Escreve uma linha para cada OS desta assessoria no campo abaixo">+ Preencher por OS</button>' : '') + '</span><textarea id="ffu_obs" rows="3" placeholder="Ex.: costura em andamento, entrega mantida para 10/12; falta linha 120 na OS 123456.">' + esc((view.facpFUDraft && view.facpFUDraft.obs) || '') + '</textarea></label>';
+    // follow-ups anteriores na linha do tempo, à direita (mesmo padrão dos outros modais)
+    const log = i.hist.map((h) => ({ txt: (h.naoAtendeu ? 'Assessoria não atendeu' : 'Follow-up') + (h.canal ? ' · ' + h.canal : '') + (h.obs ? ': ' + h.obs : '') + (h.prox ? ' · próximo ' + dm(h.prox) : ''), em: h.em || (h.data + 'T12:00'), por: h.por }))
+      .concat(((S.facFUObs || {})[of] || []).map((o) => ({ txt: 'Obs: ' + o.txt, em: o.em, por: o.por })))
+      // mesma linha do tempo dos cards: eventos e observações das produções da assessoria entram aqui (o follow-up já vem acima, sem repetir)
+      .concat(L.flatMap((p) => (p.log || []).filter((l) => !/^Follow-up com a (oficina|assessoria) \(/.test(l.txt || '')).map((l) => ({ txt: /^Obs: /.test(l.txt) ? 'Obs: OS ' + p.os + ' · ' + l.txt.slice(5) : 'OS ' + p.os + ' · ' + l.txt, em: l.em, por: l.por }))))
+      .sort((a, b) => String(a.em || '').localeCompare(String(b.em || '')));
+    b = '<div class="egrid cpg2 fa-fug fa-tlfit"><div class="fa-ful">' + b + '</div><div class="cpdir">' + cpTl(log, 'Nenhum follow-up registrado ainda') + '</div></div>';
+    return cpShell('Follow-up semanal', esc(of) + (i.feito ? ' · próximo em ' + dm(i.prox) : i.atras ? ' · atrasado desde ' + dm(i.prox) : ' · para fazer hoje'), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn" data-facp="funa" title="Registra a tentativa e agenda o próximo follow-up para o dia útil seguinte">Assessoria não atendeu</button><button type="button" class="btn y" data-facp="fuok">Registrar follow-up</button>', 'xwide');
+  }
+  // ----- capacidade produtiva: cadastro por assessoria, ocupação e quando desabastece -----
+  const FACP_MAQL = ['Reta', 'Overloque', 'Galoneira', 'Interloque', 'Travete', 'Caseadeira', 'Botoneira', 'Pespontadeira', 'Fechadeira', 'Elastiqueira'];
+  const facpMaqTxt = (c) => Object.keys(c.maqQ || {}).filter((k) => c.maqQ[k] > 0).map((k) => k + ' ' + c.maqQ[k]).join(' · ');
+  // dias úteis (seg a sex) de hoje até a data, contando os dois dias; mínimo 1
+  function facpDiasUteis(ate){ if (!ate || ate < HOJE) return 1; let n = 0, d = parse(HOJE); const fim = parse(ate); while (d <= fim) { const w = d.getDay(); if (w && w < 6) n++; d = addDays(d, 1); } return Math.max(1, n); }
+  function facpCapSeed(){ facpCapSeed0(); facpCapV2(); }
+  // versão 2: máquinas por tipo com quantidade e capacidade em peças por dia
+  function facpCapV2(){}
+  function facpCapSeed0(){ if (!S.facCap) S.facCap = {}; }
+  function facpCapInfo(of){ facpCapSeed(); const c = (S.facCap || {})[of] || {}, ab = S.facp.filter((p) => facpAberto(p) && p.oficina === of).sort((a, b) => (a.acordada || '9').localeCompare(b.acordada || '9'));
+    const pcs = ab.reduce((a, p) => a + (p.qtd || 0), 0), datas = ab.map((p) => p.acordada).filter(Boolean).sort(), dias = facpDiasUteis(datas[datas.length - 1]), pct = c.cap ? Math.round(pcs / (c.cap * dias) * 100) : null;
+    const prox = ab.find((p) => p.acordada && p.acordada >= HOJE);
+    return { c, ab, pcs, pct, dias, diasCarga: c.cap ? Math.ceil(pcs / c.cap) : null, cap: c.cap || 0, cheia: pct != null && pct >= 100, desab: datas.length ? datas[datas.length - 1] : '', prox, atr: ab.filter((p) => p.acordada && p.acordada < HOJE) }; }
+  const facpCheiaIco = (of) => facpCapInfo(of).cheia ? ' <span class="fa-cheia" title="Carga cheia (' + facpCapInfo(of).pct + '%). Cuidado ao alocar.">⚠️</span>' : '';
+  function facpCapView(F, q){
+    facpCapSeed();
+    const ofs = facpOfs().filter((of) => (!F.of || of === F.of) && (!q || cpNorm(of).includes(q))).map((of) => Object.assign({ of }, facpCapInfo(of)))
+      .filter((x) => x.ab.length || x.cap || x.c.novo).sort((a, b) => (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.of.localeCompare(b.of, 'pt-BR'));
+    const cheias = ofs.filter((x) => x.cheia).length, livres = ofs.filter((x) => x.cap && !x.ab.length).length, teste = ofs.some((x) => x.c.teste);
+    const bar = (x) => x.pct == null ? '<span class="fa-mut">sem capacidade</span>' : '<div class="fa-oc"><i class="' + (x.pct >= 100 ? 'r' : x.pct >= 75 ? 'a' : '') + '" style="width:' + Math.min(100, x.pct) + '%"></i></div><b class="num' + (x.pct >= 100 ? ' fa-late' : '') + '">' + x.pct + '%</b>';
+    const desab = (x) => !x.ab.length ? '<span class="fa-okd">Livre agora</span>' : !x.desab ? '<span class="fa-mut">sem data acordada</span>' : x.desab < HOJE ? '<span class="fa-late">' + dm(x.desab) + ' · atrasada</span>' : dm(x.desab) + (x.prox && x.prox.acordada !== x.desab ? '<small>libera ' + int(x.prox.qtd) + ' pç em ' + dm(x.prox.acordada) + '</small>' : '');
+    return '<section class="panel fa-tb"><div class="fa-tbh"><h2>Capacidade produtiva das assessorias</h2><span><b>' + ofs.length + '</b> assessorias · <b class="fa-late">' + cheias + '</b> com carga cheia · <b>' + livres + '</b> livres</span></div>' +
+      '<table class="fa-tab fa-eq fa-capt"><colgroup><col style="width:15%"><col style="width:17%"><col><col style="width:15%"><col><col style="width:15%"><col><col style="width:90px"></colgroup><thead><tr><th>Assessoria</th><th>Máquinas</th><th>Capacidade</th><th>Preferência de produto</th><th>Em produção</th><th>Ocupação</th><th>Desabastece</th><th></th></tr></thead><tbody>' +
+      (ofs.length ? ofs.map((x) => '<tr><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(x.of) + '" title="Ver o desempenho da assessoria">' + esc(x.of) + '</button>' + (x.cheia ? ' <span class="fa-cheia" title="Carga cheia">⚠️</span>' : '') + '</td>' +
+        '<td>' + (x.c.maq ? '<b class="num">' + int(x.c.maq) + '</b> máquinas' : '—') + (facpMaqTxt(x.c) ? '<small>' + esc(facpMaqTxt(x.c)) + '</small>' : '') + '</td><td class="num">' + (x.cap ? int(x.cap) + ' pç/dia' : '—') + (x.diasCarga ? '<small>' + x.diasCarga + (x.diasCarga === 1 ? ' dia' : ' dias') + ' de carga</small>' : '') + '</td><td>' + ((x.c.pref || []).length ? x.c.pref.map((t) => esc(facpTipoN(t))).join(', ') : '—') + '</td>' +
+        '<td class="num">' + int(x.pcs) + ' pç<small>' + x.ab.length + (x.ab.length === 1 ? ' pedido' : ' pedidos') + (x.atr.length ? ' · <span class="fa-late">' + x.atr.length + ' atras.</span>' : '') + '</small></td><td>' + bar(x) + '</td><td class="num">' + desab(x) + '</td><td><button type="button" class="btn sm" data-facpcap="' + esc(x.of) + '">Editar</button></td></tr>').join('')
+        : '<tr><td colspan="8" class="cpempty">Nenhuma assessoria com esses filtros.</td></tr>') + '</tbody></table></section>';
+  }
+  function facpCapModal(){
+    if (view.facpCapVer && !view.facpCapNovo) return facpCapVerModal();
+    const novo = !!view.facpCapNovo, of = view.facpCapOf, x = facpCapInfo(of), c = novo ? {} : x.c, tipos = [...new Set(S.facp.map(facpTipo))].sort((a, b) => facpTipoN(a).localeCompare(facpTipoN(b)));
+    const mq = c.maqQ || {}, maqL = FACP_MAQL.concat(Object.keys(mq).filter((k) => !FACP_MAQL.includes(k)));
+    const b = (novo ? '<label class="ff"><span>Nome da assessoria *</span><input id="fcap_nome" autocomplete="off" placeholder="Ex.: JOANA COSTURAS"></label>' : pxInfo([['Em produção agora', int(x.pcs) + ' pç em ' + x.ab.length + ' pedidos'], ['Ocupação', x.pct == null ? '—' : x.pct + '%'], ['Dias de carga', x.diasCarga ? x.diasCarga + (x.diasCarga === 1 ? ' dia' : ' dias') : '—'], ['Desabastece', x.desab ? dmy(x.desab) : x.ab.length ? '—' : 'Livre agora']])) +
+      '<div class="fa-capl"><label class="ffv"><span>Capacidade de produção (peças por dia)</span><input id="fcap_cap" inputmode="numeric" class="r num" placeholder="Ex.: 120" value="' + (c.cap != null ? esc(String(c.cap)) : '') + '"></label></div>' +
+      '<div class="ffv" style="margin-top:10px"><span>Máquinas <small class="fa-mut">marque as que a assessoria tem e informe a quantidade</small></span><div class="fa-maqs">' +
+      maqL.map((m) => { const q = mq[m] > 0 ? mq[m] : ''; return '<label class="fa-maq' + (q ? ' on' : '') + '"><input type="checkbox" data-fcapmaq="' + esc(m) + '"' + (q ? ' checked' : '') + ' onchange="var l=this.closest(\'.fa-maq\'),i=l.querySelector(\'.fa-maqq\');l.classList.toggle(\'on\',this.checked);i.hidden=!this.checked;if(this.checked){i.focus()}else{i.value=\'\'}"><span>' + esc(m) + '</span><input class="fa-maqq r num" data-fcapmaqq="' + esc(m) + '" inputmode="numeric" placeholder="qtd" aria-label="Quantidade de ' + esc(m) + '" value="' + q + '"' + (q ? '' : ' hidden') + '></label>'; }).join('') + '</div></div>' +
+      '<div class="ffv" style="margin-top:10px"><span>Preferência de tipo de produto</span><div class="fa-prefs">' + tipos.map((t) => '<label><input type="checkbox" data-fcappref="' + esc(t) + '"' + ((c.pref || []).includes(t) ? ' checked' : '') + '>' + esc(facpTipoN(t)) + '</label>').join('') + '</div></div>';
+    return cpShell('Capacidade produtiva', novo ? 'Nova assessoria' : esc(of), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn y" data-facp="capok">' + (novo ? 'Cadastrar assessoria' : 'Salvar') + '</button>', 'wide');
+  }
+  // capacidade só para consulta (aberta pelos cards de "Assessorias perto de desabastecer")
+  function facpCapVerModal(){ const of = view.facpCapOf, x = Object.assign({}, facpCapInfo(of)), c = x.c, mq = c.maqQ || {}; if (view.facpCapDsb) x.desab = view.facpCapDsb;
+    const maq = Object.keys(mq).filter((k) => mq[k] > 0).map((k) => mq[k] + ' ' + k).join(' · ') || facpMaqTxt(c) || '—';
+    let b = pxInfo([['Em produção agora', int(x.pcs) + ' pç em ' + x.ab.length + (x.ab.length === 1 ? ' pedido' : ' pedidos')], ['Ocupação', x.pct == null ? '—' : x.pct + '%'], ['Dias de carga', x.diasCarga ? x.diasCarga + (x.diasCarga === 1 ? ' dia' : ' dias') : '—'], ['Desabastece', x.desab ? dmy(x.desab) : x.ab.length ? '—' : 'Livre agora'],
+      ['Capacidade', x.cap ? int(x.cap) + ' pç/dia' : '—'], ['Máquinas', esc(maq)], ['Preferência de produto', (c.pref || []).length ? esc(c.pref.map((t) => facpTipoN(t)).join(', ')) : '—']]);
+    b += '<h3 class="cph3" style="margin:14px 0 6px">Produções em aberto</h3>' + (x.ab.length ? '<table class="fa-tab fa-grd fa-fut"><colgroup><col style="width:90px"><col><col style="width:70px"><col style="width:110px"><col style="width:110px"></colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th class="r">Qtd</th><th>Chegada na assessoria</th><th>Data acordada</th></tr></thead><tbody>' +
+      x.ab.map((p) => '<tr><td class="num">' + esc(p.os) + '</td><td>' + esc(facpRefDesc(p)) + '</td><td class="r num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="num' + (p.acordada && p.acordada < HOJE ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td></tr>').join('') + '</tbody></table>' : '<p class="cpempty">Nenhuma produção em aberto.</p>');
+    return cpShell('Capacidade produtiva', esc(of), b, '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'wide fa-capver'); }
+  // ----- modal: registrar chegada na assessoria / retorno (chegou em SP) com retrabalho e notas -----
+  const FACP_NOTAS = () => FACP_AV;
+  // ao salvar uma etapa aberta de dentro do card do pedido, volta para o card já atualizado
+  function facpMvFim(p){ const v = view.facpMvVolta; view.facpMv = null; view.facpMvVolta = null; if (v && p) { view.facpEd = JSON.parse(JSON.stringify(p)); view.facpDel = false; view.modal = 'facp'; } else view.modal = null; }
+  function facpMvAbrir(id, tipo){ const p = S.facp.find((x) => x.id === id); if (!p) return; view.facpMvVolta = view.modal === 'facp'; view.facpMv = { id, tipo, data: HOJE, rt: '', qt: null, av: {}, obs: '' }; view.modal = 'facpMv'; render(); }
+  function facpMvLer(){ const M = view.facpMv, g = (i) => document.getElementById(i); if (!M) return; if (g('fmv_data')) M.data = g('fmv_data').value; if (g('fmv_rt')) M.rt = g('fmv_rt').value; if (g('fmv_qt')) M.qt = g('fmv_qt').value; if (g('fmv_obs')) M.obs = g('fmv_obs').value; if (g('fmv_acord')) M.acord = g('fmv_acord').value; }
+  // lotes que chegaram no acabamento (a chegada pode ser parcial); pedidos antigos sem lote contam como 1 lote já conferido
+  function facpLotes(p){ if (Array.isArray(p.chegadas)) return p.chegadas; if (p.entrega || p.entregaX) return [{ data: p.entrega || '', qtd: p.qtd || 0, conf: { rt: +p.retrab || 0 }, legado: 1 }]; return []; }
+  const facpRecebido = (p) => facpLotes(p).reduce((a, l) => a + (+l.qtd || 0), 0);
+  const facpPendConf = (p) => facpLotes(p).filter((l) => !l.conf);
+  const facpPctTxt = (n, d) => !isNaN(n) && d ? (Math.round(n / d * 1000) / 10).toLocaleString('pt-BR') + '%' : '0%';
+  // observação digitada ao registrar uma etapa entra no mesmo evento da linha do tempo (não vira item separado)
+  function facpObsJunta(p, obs){ const t = String(obs || '').trim(); if (!t || !Array.isArray(p.log) || !p.log.length) return; const l = p.log[p.log.length - 1]; l.txt = l.txt + '\nObs: ' + t; }
+  function facpMvModal(){
+    const M = view.facpMv, p = M && S.facp.find((x) => x.id === M.id); if (!p) { view.modal = null; return ''; }
+    const pend = facpPendConf(p);
+    // só os campos a preencher + observação; o registro vira um único evento na linha do tempo
+    const fld = (cor, lab, inp) => '<label class="fa-mvin ' + cor + '"><span>' + lab + '</span>' + inp + '</label>';
+    const dt = (lab) => fld(M.tipo === 'chg' ? 'b' : 'y', lab, '<input type="date" id="fmv_data" max="' + HOJE + '" value="' + esc(M.data || '') + '">');
+    let tit = 'Registrar data de chegada na assessoria', ok = 'Registrar chegada na assessoria', f = '', cls = 'fa-pnavy';
+    if (M.tipo === 'chg') f = dt('Data de chegada na assessoria *') + (p.acordada ? '' : fld('b', 'Data acordada com a assessoria *', '<input type="date" id="fmv_acord" min="' + HOJE + '" value="' + esc(M.acord || '') + '">'));
+    else if (M.tipo === 'aca') { const n = facpLotes(p).length, parte = n ? ' (parte ' + (n + 1) + ')' : ''; tit = parte ? 'Registrar complemento da entrega parcial' + parte : 'Registrar data de chegada no acabamento'; ok = parte ? 'Registrar complemento da entrega parcial' : 'Registrar chegada no acabamento'; cls = 'y';
+      f = dt('Chegada no acabamento *') + fld('y', 'Peças que chegaram *', '<input id="fmv_qt" inputmode="numeric" class="r num" placeholder="0" value="' + esc(M.qt != null ? M.qt : '') + '">' + (() => { const tot = +p.qtd || 0, rec = facpLotes(p).reduce((a, l) => a + (+l.qtd || 0), 0), fal = Math.max(0, tot - rec);
+        return '<small class="fa-mvhint">' + (rec ? 'Faltam <b>' + int(fal) + '</b> de ' + int(tot) + ' · já chegaram ' + int(rec) : 'A entregar: <b>' + int(tot) + '</b> peças') + '</small>'; })()); }
+    else { tit = 'Registrar conferência pós revisão do acabamento'; ok = 'Registrar conferência'; cls = 'fa-btnok'; if (!pend.length) { view.modal = null; return ''; }
+      const qc = pend.reduce((a, l) => a + (+l.qtd || 0), 0);
+      f = fld('g', 'Peças que chegaram', '<input class="r num" value="' + int(qc) + '" disabled>' + (pend.length > 1 ? '<small class="fa-mvhint">' + pend.length + ' entregas a conferir</small>' : '')) + fld('g', 'Peças com retrabalho', '<input id="fmv_rt" inputmode="numeric" class="r num" placeholder="0" value="' + esc(M.rt || '') + '">'); }
+    const b = '<div class="fa-mvflds">' + f + '</div><label class="ff cpobs"><span>Observação</span><textarea id="fmv_obs" rows="3" placeholder="Opcional. Entra junto com este registro na linha do tempo.">' + esc(M.obs || '') + '</textarea></label>';
+    return cpShell('PCP SP · ' + tit, 'OS ' + esc(p.os) + ' · ' + esc(p.desc), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn ' + cls + '" data-facp="mvok">' + ok + '</button>', 'fa-mvchgm');
+  }
+  // notas da assessoria PARA ESTA PRODUÇÃO (calculadas, sem nota manual): retrabalho desta produção, prazo desta entrega e follow-ups feitos durante ela
+  // prazo: referência = data acordada original, movida só pelas alterações por conta da MRBL (Stoffa);
+  // alterações por conta da assessoria não movem a referência e tiram 0,5 cada
+  function facpPrazoRef(p){ const L = p.acAlt || []; let ref = L.length ? (L[0].de || p.acordada || '') : (p.acordada || ''); let nOf = 0;
+    L.forEach((x) => { if (x.por === 'stoffa') ref = x.para; else nOf++; }); return { ref, nOf }; }
+  function facpNPrazo(atr, qual, nOf){ if (atr == null) return null; const b = atr < 0 ? 5 : atr === 0 ? 4 : atr <= 2 ? 3 : atr <= 5 ? 2 : 1; return Math.max(1, b - 0.5 * (nOf || 0)); }
+  function facpPrazoTxt(N){ if (!N.ref) return 'sem data acordada'; if (!N.cheg) return 'sem data de entrega no acabamento';
+    const r = 'referência ' + dm(N.ref) + (N.nOf ? ' · ' + N.nOf + (N.nOf === 1 ? ' alteração' : ' alterações') + ' por conta da assessoria (−' + facpN1(0.5 * N.nOf) + ')' : '');
+    return 'entregue em ' + dm(N.cheg) + ', ' + (N.atr < 0 ? -N.atr + (N.atr === -1 ? ' dia' : ' dias') + ' antes' : N.atr === 0 ? 'no dia' : N.atr + (N.atr === 1 ? ' dia' : ' dias') + ' de atraso') + ' · ' + r; }
+  function facpProdNotas(p, rtNovo){
+    const ls = facpLotes(p), qtd = p.qtd || ls.reduce((a, l) => a + (+l.qtd || 0), 0), rtAnt = ls.reduce((a, l) => a + (l.conf ? +l.conf.rt || 0 : 0), 0), rt = rtAnt + (isNaN(rtNovo) ? 0 : rtNovo), pct = qtd ? rt / qtd * 100 : 0;
+    const cheg = ls.map((l) => l.data).filter(Boolean).sort().pop() || p.entrega || '', PR = facpPrazoRef(p), ref = PR.ref, nOf = PR.nOf, atr = ref && cheg ? pxDias(ref, cheg) : null;
+    const ini = p.saida || (p.acordada ? fuAdd(p.acordada, -30) : fuAdd(HOJE, -30)), fim = cheg || HOJE;
+    facpFUSeed(); const fus = ((S.facFU || {})[p.oficina] || []).filter((x) => x.data >= ini && x.data <= fim), fuOk = fus.filter((x) => !x.naoAtendeu).length;
+    const qual = qtd ? facpNQual(pct) : null, prazo = facpNPrazo(atr, qual, nOf), fu = fus.length ? facpNPct(fuOk / fus.length) : null;
+    const vs = [qual, prazo, fu].filter((v) => v != null);
+    return { qual, prazo, fu, geral: vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null, pct, rt, qtd, cheg, atr, ref, nOf, fuN: fus.length, fuOk, ini, fim }; }
+  // conferência: aqui a pessoa DÁ as notas desta produção (1 a 5) em cada tema; ao lado, os dados da produção como referência
+  function facpConfNotasIn(p, M){ const N = facpProdNotas(p, 0);
+    const ref = { qual: 'Referência: % de retrabalho informado acima.',
+      prazo: 'Referência: ' + facpPrazoTxt(N) + (N.prazo != null ? ' · nota pela regra: ' + facpN1(N.prazo) : '') + '.',
+      fu: 'Referência: ' + (N.fuN ? N.fuOk + ' de ' + N.fuN + ' follow-ups atendidos durante a produção (' + dm(N.ini) + ' a ' + dm(N.fim) + ').' : 'nenhum follow-up registrado durante a produção.') };
+    return '<section class="cpbox fa-mvn" id="fmv_notas"><h3 class="cph3">Notas para essa produção <small>de 1 a 5 · obrigatório</small></h3>' + FACP_NOTAS().map(([k, n]) => { const v = M.av[k];
+      return '<div class="fa-pot"><span><b>' + n + ' *</b><small>' + esc(ref[k]) + '</small></span><div class="fa-sq" role="group" aria-label="' + n + '">' + [1, 2, 3, 4, 5].map((i) => '<button type="button" class="' + (v >= i ? 'on' : '') + '" data-facpnota="' + k + ':' + i + '" aria-label="' + n + ' nota ' + i + '" title="Nota ' + i + '"></button>').join('') + '</div><b>' + (v || '—') + '</b></div>'; }).join('') +
+      '<p class="cphint">Use os dados de referência para dar a nota. Na faixa de cada tema: 5 = ótimo, 3 = regular, 1 = ruim. As notas ficam guardadas nesta produção e a nota da assessoria em Desempenho das assessorias é a média das notas dadas.</p></section>'; }
+  function facpConfNotas(p, rtNovo){ const N = facpProdNotas(p, rtNovo);
+    const lin = (n, v, sub) => '<div class="fa-pot"><span><b>' + n + '</b><small>' + sub + '</small></span>' + facpSq(v, '') + '<b>' + (v == null ? '—' : facpN1(v)) + '</b></div>';
+    return '<section class="cpbox fa-mvn" id="fmv_notas"><h3 class="cph3">Notas desta produção <small>calculadas automaticamente · serão registradas ao salvar · geral <b class="num">' + facpN1(N.geral) + '</b> / 5</small></h3>' +
+      lin('Qualidade', N.qual, (Math.round(N.pct * 10) / 10).toLocaleString('pt-BR') + '% de retrabalho · ' + int(N.rt) + ' de ' + int(N.qtd) + ' peças desta produção') +
+      lin('Prazo', N.prazo, facpPrazoTxt(N)) +
+      lin('Atendimento de follow-up', N.fu, N.fuN ? (N.fuN - N.fuOk) + ' de ' + N.fuN + ' follow-ups não atendidos (' + Math.round(N.fuOk / N.fuN * 100) + '% atendidos, de ' + dm(N.ini) + ' a ' + dm(N.fim) + ')' : 'nenhum follow-up registrado durante esta produção') +
+      '</section>'; }
+  document.addEventListener('input', (e) => { if (e.target.id !== 'fmv_rt' || !view.facpMv) return; const o = document.getElementById('fmv_pct'); if (o) o.textContent = facpPctTxt(cpParseQ(e.target.value), +o.dataset.base);
+    const bx = document.getElementById('fmv_notas'), p = S.facp.find((x) => x.id === view.facpMv.id); if (bx && p) { const t = document.createElement('div'); t.innerHTML = facpConfNotas(p, cpParseQ(e.target.value)); bx.replaceWith(t.firstChild); } });
+  // ----- modal de alocação: especificações + escolha da assessoria com sugestões do histórico -----
+  function facpAlAbrir(id){ const p = S.facp.find((x) => x.id === id); if (!p) return; ensureFacp();
+    view.facpAl = { id, of: FACP_ALOCAR.test(p.oficina || '') ? '' : p.oficina, mo: '', saida: p.saida || HOJE, acordada: p.acordada || '' }; view.modal = 'facpAloc'; render(); }
+  // grade de tamanhos para alocação parcial (protótipo: numérica para baixo, letras para o resto)
+  // grade vem do Ploomes (campo Grade do card da OS, ex. "34-46", "PP-GG", "P,M,G", "U"); sem ela, da ficha técnica da ref.; sem as duas, estimada pelo tipo
+  const FACP_LETRAS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG', 'G1', 'G2', 'G3'];
+  function facpGradeParse(g){ if (Array.isArray(g)) return g.map((x) => String(x).trim().toUpperCase()).filter(Boolean); const t = String(g || '').trim().toUpperCase().replace(/\s+/g, ''); if (!t) return [];
+    if (/^(U|UN|UNICO|ÚNICO|TU)$/.test(t)) return ['U'];
+    if (/[,;\/]/.test(t)) return t.split(/[,;\/]/).filter(Boolean);
+    const m = t.match(/^(\w+?)(?:-|ATÉ|ATE|AO|A)(\w+)$/);
+    if (m && /^\d+$/.test(m[1]) && /^\d+$/.test(m[2])) { const a = +m[1], b = +m[2], r = []; for (let x = a; x <= b; x += 2) r.push(String(x)); return r; }
+    if (m) { const a = FACP_LETRAS.indexOf(m[1]), b = FACP_LETRAS.indexOf(m[2]); if (a >= 0 && b >= a) return FACP_LETRAS.slice(a, b + 1); }
+    return [t]; }
+  function facpGradeInfo(p){ const pl = facpPlo(p.os) || {}, g1 = facpGradeParse(pl.grade); if (g1.length) return { t: g1, src: 'plo' };
+    ensurePx(); const f = (S.px.fichas || []).find((x) => x.ref && x.ref === p.refStoffa), g2 = f && f.grade ? facpGradeParse(f.grade.tamanhos) : []; if (g2.length) return { t: g2, src: 'ficha' };
+    return { t: ['CALÇA', 'CALCA', 'SAIA', 'BERMUDA', 'SHORT', 'SHORTS', 'MACAQUINHO'].includes(facpTipo(p)) ? ['34', '36', '38', '40', '42', '44', '46'] : ['PP', 'P', 'M', 'G', 'GG'], src: 'est' }; }
+  const facpGrade = (p) => facpGradeInfo(p).t;
+  const facpDividida = (p) => !!(p && p.qtdCort && p.qtdCort > (p.qtd || 0));
+  document.addEventListener('input', (e) => { if (view.modal !== 'facpAloc' || !e.target) return; const p = view.facpAl && S.facp.find((x) => x.id === view.facpAl.id); if (!p) return;
+    if (e.target.id === 'fal_qt' || e.target.dataset.falg != null) { const q = cpParseQ(document.getElementById('fal_qt').value), box = document.getElementById('falGrade'); if (box) box.hidden = !(q > 0 && (q < (p.qtd || 0) || facpDividida(p)));
+      const sum = [...document.querySelectorAll('[data-falg]')].reduce((a, i) => a + (cpParseQ(i.value) || 0), 0), o = document.getElementById('falGradeSum'); if (o) o.innerHTML = 'Somando <b class="num">' + int(sum) + '</b> de ' + (isNaN(q) ? 0 : int(q)) + ' peças' + (sum === q ? ' ✓' : ''); } });
+  document.addEventListener('change', (e) => { if (view.modal === 'facpAloc' && e.target && e.target.id === 'fal_bg') { facpAlLer(); render(); } });
+  function facpAlLer(){ const A = view.facpAl, g = (id) => document.getElementById(id); if (!A) return;
+    if (g('fal_qt')) A.qt = g('fal_qt').value.trim(); if (g('fal_bg')) A.bg = g('fal_bg').checked; A.grade = A.grade || {}; document.querySelectorAll('[data-falg]').forEach((i) => { A.grade[i.dataset.falg] = i.value.trim(); });
+    if (g('fal_of')) A.of = g('fal_of').value.trim().toUpperCase(); if (g('fal_mo')) A.mo = g('fal_mo').value.trim(); if (g('fal_saida')) A.saida = g('fal_saida').value; if (g('fal_acord')) A.acordada = g('fal_acord').value; }
+  // link da ficha técnica: vem do negócio no Ploomes (campo de link da ficha)
+  function facpFichaLink(p){ const pl = facpPlo(p.os), u = (pl && (pl.ficha || pl.fichaUrl)) || p.fichaUrl || '';
+    return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">Abrir ficha técnica ↗</a>' : 'Sem link no Ploomes'; }
+  // ficha técnica: consulta a proposta vinculada ao card da OS no Ploomes e gera um PDF repaginado (no protótipo, monta com os dados que temos)
+  function facpFichaModal(){ const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; } const pl = facpPlo(p.os) || {};
+    const lin = (k, v) => '<div class="fa-fl"><span>' + k + '</span><b>' + (v == null || v === '' ? '—' : v) + '</b></div>';
+    const fi = '<div class="fa-ficha" id="faFicha"><header><b>MRBL · Ficha técnica</b><span>OS ' + esc(p.os) + '</span></header><h2>' + esc(p.desc) + '</h2>' +
+      '<div class="fa-flg">' + lin('Cliente', esc(p.cli)) + lin('Tipo de demanda', esc(p.canal)) + lin('Tipo de produto', esc(facpTipoN(facpTipo(p)))) + lin('Ref. Stoffa', esc(p.refStoffa)) + lin('Ref. cliente', esc(p.refCli)) + lin('Qtd cortada', int(p.qtd) + ' peças') + lin('Etapa do Ploomes', esc(pl.et)) + lin('Lead time', pl.lead ? dmy(pl.lead) : '') + '</div>' +
+      '<p class="fa-fichan">Gerada a partir da proposta vinculada ao card da OS ' + esc(p.os) + ' no Ploomes · ' + dmy(HOJE) + '</p></div>';
+    return cpShell('PCP SP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), fi, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span><button type="button" class="btn y" data-facp="fichapdf">Baixar PDF</button>', 'wide fa-fichm'); }
+  function facpAlModal(){
+    const A = view.facpAl, p = A && S.facp.find((x) => x.id === A.id); if (!p) { view.modal = null; return ''; }
+    const t = facpTipo(p), tn = facpTipoN(t), ofs = facpOfs();
+    let b = '<section class="cpbox"><h3 class="cph3">Especificações do produto</h3>' +
+      pxInfo([['Tipo de demanda', esc(p.canal)], ['Tipo de produto', esc(tn)], ['Qtd cortada', int(p.qtd) + ' peças'], ['Etapa do Ploomes', esc((facpPlo(p.os) || {}).et || 'não encontrada')], ['Ficha técnica', '<button type="button" class="lnk" data-facp="ficha:' + p.id + '">Gerar PDF da ficha ›</button>']]) +
+      (p.obsPlan ? '<p class="cphint">Na planilha: ' + esc(p.obsPlan) + '</p>' : '') + '</section>' + facpModalExtra(p, false, true);
+    // farol: nota geral da assessoria + experiência e preferência no tipo − carga atual
+    // farol: 1º a preferência de produto cadastrada na assessoria; 2º as notas (qualidade, prazo, atendimento) como desempate
+    const sug = ofs.map((o) => { const s = facpStats(o), ci = facpCapInfo(o), prefs = ci.c.pref || [], pref = prefs.includes(t), nt = s.nota == null ? 3 : s.nota;
+      return { o, s, ci, prefs, pref, nt, f: pref ? 'g' : nt >= 3 ? 'y' : 'r' }; }).sort((a, b) => (b.pref - a.pref) || (b.nt - a.nt) || a.o.localeCompare(b.o, 'pt-BR'));
+    const moS = A.of ? facpMoSug(A.of, t) : 0, moN = parseVal(A.mo || '');
+    const qtV = A.qt != null ? A.qt : String(p.qtd || ''), qtN = cpParseQ(qtV), parcial = !isNaN(qtN) && qtN > 0 && (qtN < (p.qtd || 0) || facpDividida(p)), gr = A.grade || (facpDividida(p) && p.grade && qtN === (p.qtd || 0) ? Object.assign({}, p.grade) : {});
+    let d = '<section class="cpbox"><h3 class="cph3">Alocar para</h3><div class="fa-alf">' +
+      '<label class="ffv"><span>Quantidade a alocar *</span><input id="fal_qt" inputmode="numeric" class="r num" value="' + esc(qtV) + '"><small class="fa-moint">' + (p.qtdCort ? 'Restam <b class="num">' + int(p.qtd) + '</b> de ' + int(p.qtdCort) + ' peças cortadas' : 'Qtd cortada: <b class="num">' + int(p.qtd) + '</b> peças') + '</small></label>' +
+      '<div class="fa-algr" id="falGrade"' + (parcial ? '' : ' hidden') + '><span>Grade desta alocação * ' + (() => { const gi = facpGradeInfo(p); return '<em class="fa-grsrc' + (gi.src === 'est' ? ' est' : '') + '">' + ({ plo: 'Grade ' + gi.t[0] + (gi.t.length > 1 ? '–' + gi.t[gi.t.length - 1] : '') + ' do Ploomes', ficha: 'Grade da ficha técnica', est: 'Sem grade no Ploomes · estimada pelo tipo' })[gi.src] + '</em>'; })() + '</span><div>' + facpGrade(p).map((t) => '<label><i>' + t + '</i><input data-falg="' + t + '" inputmode="numeric" class="r num" placeholder="0" value="' + esc(gr[t] || '') + '"></label>').join('') + '</div><small class="fa-moint" id="falGradeSum"></small></div>' +
+      '<label class="fa-albg"><input type="checkbox" id="fal_bg"' + (A.bg ? ' checked' : '') + '> Costurar em Bragança (vai para o PCP BG)</label>' +
+      '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Assessoria *</span><span class="fa-ofw"><input id="fal_of" data-cbx="falOfL" data-novo="1" value="' + esc(A.of || '') + '" placeholder="Escolha ou escreva" autocomplete="off"><button type="button" class="pfclr" data-facp="ofclr" aria-label="Limpar assessoria" title="Limpar">×</button></span><datalist id="falOfL">' + ofs.sort().map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist></label>' +
+      '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Mão de obra (R$/peça)</span><input id="fal_mo" value="' + esc(A.mo || '') + '" inputmode="decimal" class="r num" placeholder="0,00">' + (p.vPeca ? '<small class="fa-moint">Intervalo sugerido: <b class="num">' + money(r2(p.vPeca * 0.15)) + ' a ' + money(r2(p.vPeca * 0.25)) + '</b> por peça</small>' : '') + '</label>' +
+      '<label class="ffv"><span>Data acordada *</span><input type="date" id="fal_acord" value="' + esc(A.acordada || '') + '"></label></div>' +
+      (A.of && facpCapInfo(A.of).cheia ? '<div class="cpalert red"><b>⚠️ ' + esc(A.of) + ' está com a carga cheia (' + facpCapInfo(A.of).pct + '%)</b><span>' + (facpCapInfo(A.of).desab ? 'Desabastece em ' + dmy(facpCapInfo(A.of).desab) + '. ' : '') + 'Cuidado ao alocar mais produção aqui.</span></div>' : '') +
+      '</section>';
+    const nF = { g: sug.filter((x) => x.f === 'g').length, y: sug.filter((x) => x.f === 'y').length, r: sug.filter((x) => x.f === 'r').length };
+    const d2 = '<section class="cpbox fa-sugbox"><h3 class="cph3">Sugestão de assessorias</h3><div class="fa-farleg"><span><i class="fa-far g"></i>Compatível <b class="num">' + nF.g + '</b></span><span><i class="fa-far y"></i>Mediana <b class="num">' + nF.y + '</b></span><span><i class="fa-far r"></i>Não compatível <b class="num">' + nF.r + '</b></span></div><div class="fa-sugs fa-sugscroll">' +
+      (sug.length ? sug.map((x) => '<button type="button" class="fa-sug f-' + x.f + (A.of === x.o ? ' on' : '') + '" data-facp="alof:' + esc(x.o) + '" title="' + ({ g: 'Verde: compatível (prefere ' + tn.toLowerCase() + ')', y: 'Amarelo: mediana', r: 'Vermelho: não compatível' })[x.f] + '"><b><i class="fa-far ' + x.f + '"></i>' + esc(x.o) + facpCheiaIco(x.o) + '</b><span>' + (x.pref ? 'Prefere ' + esc(tn.toLowerCase()) : x.prefs.length ? 'Prefere ' + esc(x.prefs.slice(0, 3).map((k) => facpTipoN(k).toLowerCase()).join(', ')) : 'Sem preferência cadastrada') + '</span><span>Qualidade ' + (x.s.av.qual == null ? '—' : facpN1(x.s.av.qual)) + ' · Prazo ' + (x.s.av.prazo == null ? '—' : facpN1(x.s.av.prazo)) + ' · Atend. ' + (x.s.av.fu == null ? '—' : facpN1(x.s.av.fu)) + '</span><em title="Nota geral">' + facpN1(x.s.nota) + '</em></button>').join('') : '<p class="cphint">Nenhuma assessoria cadastrada.</p>') + '</div></section>';
+    return cpShell('PCP SP · Alocação', 'OS ' + esc(p.os) + ' · ' + esc(p.desc) + ' - ' + esc(p.cli), '<div class="fa-alg"><div class="fa-alc1">' + b + '</div><div class="fa-alc2">' + d + '</div><div class="fa-alc3">' + d2 + '</div></div>',
+      '<span class="grow"></span><button type="button" class="btn y" data-facp="alsalvar">Alocar</button>', 'xwide fa-alm');
+  }
+
+  // Compras dá "ciente" no alerta de urgência do PCP (o card continua vermelho até o pedido sair)
+  document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('[data-cpciente]'); if (!el) return; e.stopPropagation();
+    const k = el.dataset.cpciente; act('Alerta do PCP marcado como visto. O card segue vermelho até o pedido ser gerado.', () => { if (S.cp.cob[k]) S.cp.cob[k].visto = true; }); }, true);
+  // ----- Cobrar Compras: confirmação antes de enviar -----
+  function cobAloc(c){ ensureFacp(); const k0 = String(c.os).replace(/^0+/, ''), fp = (S.facp || []).find((x) => String(x.os).replace(/^0+/, '') === k0 && !x.entrega && !x.entregaX && !x.pagoEm);
+    return fp ? (FACP_ALOCAR.test(fp.oficina || '') ? 'sendo alocada (ainda sem assessoria)' : 'alocada na assessoria ' + fp.oficina + (fp.acordada ? ', entrega acordada ' + dm(fp.acordada) : '')) : 'em produção'; }
+  function cobModal(){
+    const m = cpPedMap(), c = cpCaixas(m).find((x) => x.key === view.cobK); if (!c) { view.modal = view.cobVolta || null; return ''; }
+    const p = cpPrio(c.os), ja = cpCob(c.key), aloc = cobAloc(c);
+    let b = '<div class="cpalert red"><b>✉ Esta cobrança vai para Compras › Faltas do almoxarifado</b><span>Ela aparece como alerta de reposição urgente no topo da aba de Compras, e o card da caixa fica vermelho até o pedido ser gerado.</span></div>' +
+      pxInfo([['OS', esc(c.os)], ['Peça', esc(c.peca)], ['Cliente', esc(c.cli)], ['Caixa', cpSec(c.sec)], ['Situação da peça', esc(aloc.replace(/^./, (x) => x.toUpperCase()))], ['Prioridade', (p.niv ? CP_PRION[p.niv] : 'sem previsão') + ' → <b style="color:#B42318">muito alta</b>']]) +
+      '<h3 class="cph3">Aviamentos que serão cobrados <b class="num">' + c.abertos.length + '</b></h3><div class="fa-kpim" style="max-height:34vh"><table class="fa-tab"><colgroup><col><col style="width:150px"><col style="width:110px"></colgroup><thead><tr><th>Aviamento</th><th>Cor</th><th class="r">Falta</th></tr></thead><tbody>' +
+      c.abertos.map((f) => '<tr><td><b>' + esc(f.item) + '</b><small>' + esc(cpTipoNome(cpTipo(f.item))) + '</small></td><td>' + ((f.cor || f.corCod) ? cpCorTd(f) : '—') + '</td><td class="r num">' + cpQH(cpQtd(f, cpAPedir(f, m))) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<label class="ff cpobs" style="margin-top:10px"><span>Recado para Compras (opcional)</span><textarea id="cobObs" rows="2" placeholder="Ex.: a assessoria começa a costura na segunda."></textarea></label>' +
+      (ja ? '<p class="cphint">Compras já foi cobrado ' + quando(ja.em) + ' por ' + esc(ja.por) + '. Enviar de novo renova o alerta.</p>' : '');
+    return cpShell('Cobrar Compras', 'OS ' + esc(c.os) + ' · ' + esc(c.peca), b, '<button type="button" class="btn" data-cobok="0">Cancelar</button><span class="grow"></span><button type="button" class="btn y" data-cobok="1">OK, enviar cobrança</button>', 'wide');
+  }
+  document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('[data-cobok]'); if (!el) return; e.stopPropagation(); e.preventDefault();
+    const volta = view.cobVolta, k = view.cobK;
+    if (el.dataset.cobok !== '1') { view.modal = volta || null; render(); return; }
+    const c = cpCaixas(cpPedMap()).find((x) => x.key === k); if (!c) { view.modal = volta || null; render(); return; }
+    const aloc = cobAloc(c), obs = ((document.getElementById('cobObs') || {}).value || '').trim();
+    act('Cobrança enviada para Compras: OS ' + c.os + ' · ' + cpSec(c.sec) + '. A reposição passou para prioridade urgente.', () => { const pv = S.cp.prev[c.os] || {};
+      S.cp.cob[k] = { em: agora(), por: S.user, obs, pcp: true, aloc, urgAntes: pv.urg || '', visto: false };
+      S.cp.prev[c.os] = Object.assign({}, pv, { urg: 'MUITO_ALTA' }); view.modal = volta || null; }); }, true);
+  // voltar da caixa de faltas para o modal de onde ela foi aberta (pedido de facção, alocação, etc.)
+  document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('[data-cxvolta]'); if (!el) return; e.stopPropagation(); e.preventDefault();
+    const v = view.cxVolta; view.cxVolta = null; view.modal = v || null; render(); }, true);
+  // ----- modal: resumo das OS por trás de cada número do topo -----
+  function facpKpiModal(){
+    ensureCp();
+    const k = view.facpKpiK, sit = (p) => facpSit(p)[0], naOf = S.facp.filter((p) => ['oficina', 'atrasada'].includes(sit(p)));
+    const mk = (v) => money(v || 0).replace(/,\d\d$/, '');
+    const row = (p, cells) => '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(p.desc) + '</b><small>' + esc(facpTipoN(facpTipo(p))) + ' · ' + esc(p.cli) + '</small></td>' + cells + '</tr>';
+    const tab = (cols, head, body, foot) => '<table class="fa-tab"><colgroup><col style="width:96px"><col>' + cols.map((w) => '<col style="width:' + w + '">').join('') + '</colgroup><thead><tr><th>OS</th><th>Produto</th>' + head + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + (cols.length + 2) + '" class="cpempty">Nada aqui agora.</td></tr>') + '</tbody>' + (foot ? '<tfoot><tr>' + foot + '</tr></tfoot>' : '') + '</table>';
+    const ordAc = (a, b) => (a.acordada || '9').localeCompare(b.acordada || '9');
+    let tit = '', sub = '', corpo = '', kbar = '';
+    const GP = [['fx', 'Falta', (p) => facpFxN(p) > 0 ? 'com' : 'sem', (v) => v === 'com' ? 'Com falta' : 'Sem falta'], ['st', 'Situação', facpGSit, (v) => FACP_ALST[v]], ['of', 'Assessoria', (p) => p.oficina], ['os', 'OS', (p) => p.os], ['tipo', 'Tipo de produto', facpTipo, facpTipoN], ['cli', 'Cliente', (p) => p.cli]];
+    if (k === 'of' || k === 'atr') {
+      const R = facpKf((k === 'atr' ? naOf.filter((p) => sit(p) === 'atrasada') : naOf).slice().sort((a, b) => (a.oficina || '').localeCompare(b.oficina || '', 'pt-BR') || ordAc(a, b)), k === 'atr' ? GP.filter((g) => g[0] !== 'st') : GP), L = R.L; kbar = R.bar;
+      tit = k === 'atr' ? 'Prazos atrasados nas assessorias' : 'Nas assessorias'; sub = L.length + ' OS · ' + int(L.reduce((a, p) => a + (p.qtd || 0), 0)) + ' peças · ' + new Set(L.map((p) => p.oficina)).size + ' assessorias';
+      corpo = tab(['140px', '64px', '70px', '80px', k === 'atr' ? '70px' : '140px', '100px'], '<th>Assessoria</th><th class="r">Qtd</th><th class="r">Saída</th><th class="r">Acordada</th><th' + (k === 'atr' ? ' class="r">Atraso' : '>Situação') + '</th><th>Falta</th>',
+        L.map((p) => { const st = facpGSit(p), d = p.acordada ? pxDias(p.acordada, HOJE) : 0; return row(p, '<td>' + esc(p.oficina) + '</td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="r num' + (st === 'atrasada' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td>' +
+          (k === 'atr' ? '<td class="r num fa-late">' + d + 'd</td>' : '<td><span class="cpstx ' + ({ atrasada: 'lt', breve: 'ap', prazo: 'ag', sem: '' })[st] + '">' + ({ atrasada: 'Atrasado', breve: 'Vence em até 3 dias', prazo: 'No prazo', sem: 'Sem data acordada' })[st] + '</span></td>') + '<td>' + facpFxTd(p) + '</td>'); }).join(''));
+    } else if (k === 'aloc') {
+      const R = facpKf(S.facp.filter((p) => sit(p) === 'alocar').sort((a, b) => String(a.os).localeCompare(String(b.os))), GP.filter((g) => ['fx', 'os', 'tipo', 'cli'].includes(g[0]))), L = R.L; kbar = R.bar;
+      tit = 'A alocar'; sub = L.length + ' OS · ' + int(L.reduce((a, p) => a + (p.qtd || 0), 0)) + ' peças sem assessoria · ' + mk(L.reduce((a, p) => a + (facpVP(p) || 0), 0));
+      corpo = tab(['70px', '100px', '110px', '96px'], '<th class="r">Qtd</th><th class="r">Valor</th><th>Faltas</th><th></th>', L.map((p) => { const fx = facpFxN(p);
+        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(p.desc) + '</b><small>' + esc(facpTipoN(facpTipo(p))) + ' · ' + esc(p.cli) + '</small></td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + mk(facpVP(p)).replace('R$ ', '') + '</td><td>' + facpFxTd(p) + '</td><td class="r"><button type="button" class="btn sm y" data-facpal="' + p.id + '">Alocar</button></td></tr>'; }).join(''));
+    } else if (k === 'vp') {
+      const R = facpKf(naOf.slice().sort((a, b) => (facpVP(b) || 0) - (facpVP(a) || 0)), GP), L = R.L; kbar = R.bar; const tv = L.reduce((a, p) => a + (facpVP(p) || 0), 0), tm = L.reduce((a, p) => a + facpMO(p), 0);
+      tit = 'Valor em produção'; sub = L.length + ' OS nas assessorias · pedido ' + mk(tv) + ' · mão de obra ' + mk(tm);
+      corpo = tab(['140px', '64px', '120px', '120px', '100px'], '<th>Assessoria</th><th class="r">Qtd</th><th class="r">Valor pedido</th><th class="r">Mão de obra</th><th>Falta</th>',
+        L.map((p) => row(p, '<td>' + esc(p.oficina) + '</td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + num(facpVP(p) || 0) + '</td><td class="r num">' + (p.mo ? num(facpMO(p)) + '<small>' + num(p.mo) + '/pç</small>' : '—') + '</td><td>' + facpFxTd(p) + '</td>')).join(''),
+        '<td></td><td><b>Total</b></td><td></td><td class="r num"><b>' + int(L.reduce((a, p) => a + (p.qtd || 0), 0)) + '</b></td><td class="r num"><b>' + num(tv) + '</b></td><td class="r num"><b>' + num(tm) + '</b></td><td></td>');
+    } else {
+      const osF = new Set(naOf.map((p) => String(p.os).replace(/^0+/, ''))), byOs = new Map(naOf.map((p) => [String(p.os).replace(/^0+/, ''), p]));
+      const R = facpKf(cpCaixas(cpPedMap()).filter((c) => c.abertos.length && osF.has(String(c.os).replace(/^0+/, ''))).sort((a, b) => b.abertos.length - a.abertos.length),
+        [['of', 'Assessoria', (c) => (byOs.get(String(c.os).replace(/^0+/, '')) || {}).oficina], ['os', 'OS', (c) => c.os], ['sec', 'Caixa', (c) => c.sec, (v) => cpSec(v)], ['cli', 'Cliente', (c) => c.cli]]), cx = R.L; kbar = R.bar;
+      tit = 'Caixas com falta'; sub = cx.length + ' caixas de OS que estão nas assessorias · ' + cx.reduce((a, c) => a + c.abertos.length, 0) + ' itens em aberto';
+      corpo = '<table class="fa-tab"><colgroup><col style="width:96px"><col><col style="width:150px"><col style="width:110px"><col style="width:110px"><col style="width:110px"></colgroup><thead><tr><th>OS</th><th>Produto</th><th>Assessoria</th><th>Caixa</th><th class="r">Itens faltando</th><th></th></tr></thead><tbody>' +
+        (cx.length ? cx.map((c) => { const p = byOs.get(String(c.os).replace(/^0+/, '')); return '<tr class="clk" data-px="cx:' + esc(c.key) + '"><td class="num">' + esc(c.os) + '</td><td><b>' + esc(c.peca) + '</b><small>' + esc(c.cli) + '</small></td><td>' + esc(p ? p.oficina : '—') + '</td><td>' + cpSec(c.sec) + '</td><td class="r num fa-late">' + c.abertos.length + '</td><td class="r"><span class="lnk">Abrir caixa ›</span></td></tr>'; }).join('') : '<tr><td colspan="6" class="cpempty">Nenhuma caixa com falta.</td></tr>') + '</tbody></table>';
+    }
+    return cpShell('PCP SP · resumo', tit, '<p class="cphint" style="margin:0 0 10px">' + sub + '. Clique numa linha para abrir.</p>' + kbar + '<div class="fa-kpim">' + corpo + '</div>', '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'xwide');
+  }
+  // filtros (no modelo das planilhas: busca, selecionar todos, ordenar) para as listas dos modais de resumo
+  function facpKf(list, G){
+    const A = view.facpKF || (view.facpKF = {}); G.forEach(([k]) => { if (!Array.isArray(A[k])) A[k] = []; });
+    const val = (g, x) => { const v = g(x); return v == null ? '' : String(v); };
+    const pass = (x, sk) => G.every(([k, , g]) => k === sk || !A[k].length || A[k].includes(val(g, x)));
+    let L = list.filter((x) => pass(x));
+    view.facpKOpc = {}; G.forEach(([k, , g, lf]) => { const vs = [...new Set(list.filter((x) => pass(x, k)).map((x) => val(g, x)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })); view.facpKOpc[k] = vs.map((v) => [v, lf ? lf(v) : v]); });
+    const og = A.ord && G.find(([k]) => k === A.ord.k);
+    if (og) { const sg = A.ord.d === 'desc' ? -1 : 1; L = L.slice().sort((a, b) => sg * val(og[2], a).localeCompare(val(og[2], b), 'pt-BR', { numeric: true })); }
+    // os que estão com falta vêm sempre antes dos completos (salvo se a pessoa ordenou pela própria coluna Falta)
+    const gfx = G.find(([k]) => k === 'fx'); if (gfx && !(og && og[0] === 'fx')) L = L.filter((x) => val(gfx[2], x) === 'com').concat(L.filter((x) => val(gfx[2], x) !== 'com'));
+    const bar = '<div class="cptool fa-alf2 fa-kf">' + G.map(([k, lab]) => { const sel = A[k], o = view.facpKOpc[k], od = A.ord && A.ord.k === k ? A.ord.d : '';
+      return '<button type="button" class="cpmbtn msfb' + (sel.length ? ' on' : '') + '" id="kF-' + k + '" data-msf="fk:' + k + '" aria-haspopup="dialog" aria-expanded="false"><span>' + lab + '</span><b>' + esc(msfTxt(sel, o, 'Todos')) + '</b>' + (od ? '<em class="fa-ordi">' + (od === 'asc' ? '▲' : '▼') + '</em>' : '') + '</button>'; }).join('') +
+      (G.some(([k]) => A[k].length) || A.ord ? '<button type="button" class="lnk" data-facp="kflimpar">Limpar filtros</button>' : '') + '</div>';
+    return { L, bar };
+  }
+  // ----- modal (aba Pagamentos): pedidos e previsão de pagamento de uma assessoria -----
+  function facpPgModal(){
+    const of = view.facpPgOf, lim = iso(addDays(TODAY, -30)), mk = (v) => money(v || 0);
+    const ps = S.facp.filter((p) => (p.oficina || '') === of), ab = ps.filter((p) => !p.entrega && !p.entregaX && !p.pagoEm), pagar = ps.filter((p) => !p.pagoEm && !p.entregaX && facpPag(p).d >= lim);
+    const L = [...new Set(ab.concat(pagar))].sort((a, b) => (facpPag(a).d || '9').localeCompare(facpPag(b).d || '9'));
+    const tq = L.reduce((a, p) => a + (p.qtd || 0), 0), tm = L.reduce((a, p) => a + facpMO(p), 0), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada').length;
+    const corpo = '<div class="cpinfo">' + [['Em aberto', ab.length + (atr ? ' (' + atr + ' atrasados)' : '')], ['Peças em aberto', int(ab.reduce((a, p) => a + (p.qtd || 0), 0))], ['A pagar (lista abaixo)', mk(tm)], ['Pagamento', 'entrega + ' + S.prazoOf + ' dias']].map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('') + '</div>' +
+      '<div class="fa-kpim" style="margin-top:10px"><table class="fa-tab"><colgroup><col style="width:96px"><col><col style="width:70px"><col style="width:86px"><col style="width:86px"><col style="width:120px"><col style="width:130px"><col style="width:120px"></colgroup><thead><tr><th>OS</th><th>Produto</th><th class="r">Qtd</th><th class="r">Acordada</th><th class="r">Entrega</th><th class="r">Mão de obra</th><th class="r">Pagamento</th><th>Situação</th></tr></thead><tbody>' +
+      (L.length ? L.map((p) => { const [sk, sn] = facpSit(p), pg = facpPag(p);
+        return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(p.desc) + '</b><small>' + esc(facpTipoN(facpTipo(p))) + ' · ' + esc(p.cli) + '</small></td><td class="r num">' + int(p.qtd) + '</td><td class="r num' + (sk === 'atrasada' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td class="r num">' + (p.entrega ? dm(p.entrega) : '—') + '</td><td class="r num">' + (p.mo ? num(facpMO(p)) + '<small>' + num(p.mo) + '/pç</small>' : '—') + '</td><td class="r num">' + (pg.d ? dm(pg.d) + '<small>' + (pg.t === 'prev' ? 'previsto' : 'pela acordada') + '</small>' : '—') + '</td><td><span class="chip ' + FACP_SITC[sk] + '">' + sn + '</span></td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="cpempty">Nada em aberto nem a pagar para esta assessoria.</td></tr>') + '</tbody>' +
+      (L.length ? '<tfoot><tr><td></td><td><b>Total · ' + L.length + ' pedidos</b></td><td class="r num"><b>' + int(tq) + '</b></td><td></td><td></td><td class="r num"><b>' + num(tm) + '</b></td><td colspan="2"></td></tr></tfoot>' : '') + '</table></div>';
+    return cpShell('Pagamentos · previsão por assessoria', esc(of), corpo, '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'xwide');
+  }
+  // ----- modal: aviamentos que faltam numa OS (lista suspensa por caixa) -----
+  function facpFxModal(){
+    const os = view.facpFxOs, m = cpPedMap(), p = S.facp.find((x) => String(x.os) === String(os)), cx = p ? facpFaltasP(p) : facpFaltas(os);
+    const tot = cx.reduce((a, c) => a + c.abertos.length, 0);
+    const corpo = '<p class="cphint" style="margin:0 0 10px">' + tot + (tot === 1 ? ' aviamento faltando' : ' aviamentos faltando') + ' em ' + cx.length + (cx.length === 1 ? ' caixa' : ' caixas') + '. Clique numa caixa para abrir ou fechar a lista.</p>' +
+      (cx.length ? cx.map((c, k) => '<details class="cpfold fa-fx"' + (k === 0 || cx.length <= 2 ? ' open' : '') + '><summary><b>' + cpSec(c.sec) + '</b><span>' + c.abertos.length + (c.abertos.length === 1 ? ' faltando' : ' faltando') + '</span><small>' + esc(CP_ETQ[c.et] || '') + '</small><span class="grow"></span><button type="button" class="lnk" data-px="cx:' + esc(c.key) + '">Abrir caixa ›</button></summary>' +
+        '<table class="fa-tab"><colgroup><col><col style="width:150px"><col style="width:100px"><col style="width:210px"></colgroup><thead><tr><th>Aviamento</th><th>Cor</th><th class="r">Falta</th><th>Status</th></tr></thead><tbody>' +
+        c.abertos.map((f) => '<tr><td><b>' + esc(f.item) + '</b><small>' + esc(cpTipoNome(cpTipo(f.item))) + '</small></td><td>' + ((f.cor || f.corCod) ? cpCorTd(f) : '—') + '</td><td class="r num">' + cpQH(cpQtd(f, cpAPedir(f, m))) + '</td><td><span class="cpstx bad">Aguardando Compras pedir</span></td></tr>').join('') + '</tbody></table></details>').join('')
+        : '<p class="cphint">Nenhum aviamento faltando nesta OS.</p>');
+    return cpShell('Aviamentos que faltam', 'OS ' + esc(os) + (p ? ' · ' + esc(p.desc) : ''), corpo, (view.fxVolta ? '<button type="button" class="btn" data-fxvolta="1">‹ Voltar ao resumo</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'wide');
+  }
+  // ----- modal: o que está atrasado agora numa assessoria -----
+  function facpAtrModal(){
+    const of = view.facpAtrOf, L = S.facp.filter((p) => (of === '*' || (p.oficina || '') === of) && facpSit(p)[0] === 'atrasada').sort((a, b) => (a.acordada || '').localeCompare(b.acordada || ''));
+    const pcs = L.reduce((a, p) => a + (p.qtd || 0), 0);
+    const corpo = '<p class="cphint" style="margin:0 0 10px">' + L.length + (L.length === 1 ? ' pedido' : ' pedidos') + ' em aberto com a data acordada vencida · ' + int(pcs) + ' peças · mão de obra ' + money(L.reduce((a, p) => a + facpMO(p), 0)) + '. Clique numa linha para abrir o pedido.</p>' +
+      '<table class="fa-tab"><colgroup><col style="width:96px"><col><col style="width:18%"><col style="width:70px"><col style="width:76px"><col style="width:86px"><col style="width:90px"></colgroup><thead><tr><th>OS</th><th>Produto</th><th>Cliente</th><th class="r">Qtd</th><th class="r">Saída</th><th class="r">Acordada</th><th class="r">Atraso</th></tr></thead><tbody>' +
+      (L.length ? L.map((p) => { const d = pxDias(p.acordada, HOJE); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(p.desc) + '</b><small>' + esc(facpTipoN(facpTipo(p))) + '</small></td><td>' + esc(p.cli) + '<small>' + esc(p.canal || '') + '</small></td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="r num fa-late">' + dm(p.acordada) + '</td><td class="r num fa-late">' + d + (d === 1 ? ' dia' : ' dias') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="7" class="cpempty">Nada atrasado nesta assessoria agora.</td></tr>') + '</tbody></table>';
+    return cpShell('Desempenho das assessorias · ' + (of === '*' ? 'todas' : of), 'Atrasados agora', corpo, '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'wide');
+  }
+
+  // ----- visão Histórico das assessorias -----
+  function facpHist(){
+    const F = facpF(), q = cpNorm(F.q).trim();
+    let ofs = facpOfs().filter((o) => (!q || cpNorm(o + ' ' + facpCad(o)).includes(q)) && (!F.cli || S.facp.some((p) => p.oficina === o && p.cli === F.cli)));
+    if (F.of) ofs = ofs.filter((o) => o === F.of);
+    if (!ofs.length) return '<section class="panel"><p class="cpvazio" style="margin:14px">Nenhuma assessoria com esses filtros.</p></section>';
+    const s = ofs.length === 1 && F.of ? facpStats(ofs[0]) : facpStats(F.cli || q ? 'Assessorias filtradas' : 'Todas as assessorias', new Set(ofs));
+    return '<div class="fa-full">' + facpHistDet(s) + '</div>';
+  }
+  function facpHistDet(s, mini){
+    const tile = (lab, v, sub, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><span>' + lab + '</span><b>' + v + '</b><small>' + (sub || '&nbsp;') + '</small></div>';
+    const teste = (s.av && s.av.teste) || {};
+    let h = '<section class="panel fa-hd"><div><h2>' + esc(s.of) + '</h2><p>' + (s.agg ? s.agg + (s.agg === 1 ? ' assessoria' : ' assessorias') + ' · ' : '') + (s.cad && cpNorm(s.cad) !== cpNorm(s.of) ? esc(s.cad) + ' · ' : '') + s.n + ' pedidos · ' + int(s.q) + ' peças' + (s.desde ? ' desde ' + dmy(s.desde) : '') + ' · ' + s.ab.length + ' em aberto agora (' + int(s.abQ) + ' pç)</p></div>' +
+      (mini || s.agg ? '' : '<div class="fa-acts"><button type="button" class="btn sm" data-facp="res:ped:' + esc(s.of) + '">Ver pedidos</button><button type="button" class="btn sm" data-facp="res:gantt:' + esc(s.of) + '">Ver no Gantt</button></div>') +
+      '<div class="fa-nota"><span>Nota geral</span><b>' + facpN1(s.nota) + '</b><small> / 5</small></div></section><div class="fa-grid">';
+    // potências
+    h += '<section class="panel fa-sec"><h3>Potências <small>de 1 a 5 · ' + (s.agg ? 'média das assessorias · clique num tema para ver o ranking' : 'média das notas registradas automaticamente em cada produção') + '</small></h3>' + FACP_AV.map(([k, n]) => { const v = s.av[k], ori = s.agg ? '' : facpPotOri(s, k);
+      return '<div class="fa-pot' + (s.agg ? ' clk' : '') + '"' + (s.agg ? ' data-facp="rank:' + k + '" role="button" tabindex="0" title="Ver o ranking das assessorias em ' + n.toLowerCase() + '"' : '') + '><span><b>' + n + (s.agg ? ' <i class="fa-rkic">ranking ›</i>' : '') + '</b><small>' + ori + facpPotSub(s, k) + '</small></span>' + facpSq(v, '') + '<b>' + (v == null ? '—' : facpN1(v)) + '</b></div>'; }).join('') +
+      '<div class="fa-faixas"><h4>Como a nota é calculada</h4><table class="fa-t fa-tgrd"><colgroup><col style="width:64px"><col style="width:22%"><col><col style="width:24%"></colgroup><thead><tr><th>Nota</th><th class="r">Qualidade<small>retrabalho</small></th><th class="r">Prazo<small>por produção</small></th><th class="r">Atendimento<small>follow-up atendido</small></th></tr></thead><tbody>' +
+      [['5', 'até 1%', '90% ou mais', 'antes da data acordada'], ['4', 'até 2%', '75% a 89%', 'no dia da data acordada'], ['3', 'até 4%', '60% a 74%', 'até 2 dias de atraso'], ['2', 'até 7%', '40% a 59%', '3 a 5 dias de atraso'], ['1', 'acima de 7%', 'abaixo de 40%', 'mais de 5 dias de atraso']].map((r) => '<tr><td><b>' + r[0] + '</b></td><td class="r">' + r[1] + '</td><td class="r">' + r[3] + '</td><td class="r">' + r[2] + '</td></tr>').join('') +
+      '</tbody></table><ul class="fa-form">' +
+      '<li><b>Qualidade</b><span>= nota da faixa de <i>peças com retrabalho ÷ peças entregues</i></span></li>' +
+      '<li><b>Prazo</b><span>= média das notas de prazo de cada produção <i>− 0,5 por alteração da data acordada por conta da assessoria</i></span></li>' +
+      '<li><b>Atendimento</b><span>= nota da faixa de <i>follow-ups atendidos ÷ follow-ups feitos</i></span></li>' +
+      '<li class="tot"><b>Nota geral</b><span>= (Qualidade + Prazo + Atendimento) ÷ 3</span></li></ul>' +
+      '<p class="cphint">Alteração de data por conta da MRBL não tira nota: o prazo passa a contar da nova data. Com menos de ' + FACP_MIN + ' registros o tema fica sem nota.</p></div></section>';
+    // tipos
+    const mx = Math.max(1, ...s.tipos.map((t) => t.q));
+    h += '<section class="panel fa-sec"><h3>O que mais produz <small>por peças, todo o histórico</small></h3><ul class="fa-bars">' + s.tipos.map((t) => '<li><span>' + esc(facpTipoN(t.t)) + '</span><i style="width:' + Math.max(1, Math.round(t.q / mx * 100)) + '%"></i><small>' + t.n + ' ped. · ' + int(t.q) + ' pç · ' + Math.round(t.q / Math.max(1, s.q) * 100) + '%</small></li>').join('') + '</ul>' +
+      '</section>';
+    // prazos
+    const ult = s.ent.slice().sort((a, b) => b.p.entrega.localeCompare(a.p.entrega)).slice(0, 6);
+    h += '<section class="panel fa-sec"><h3>Prazo de entrega</h3><div class="fa-tiles">' + tile('No prazo', facpPct(s.noPrazo), s.ent.length + ' entregas com data', s.noPrazo != null && s.noPrazo < 0.7 ? 'bad' : 'ok') +
+      tile('Atraso médio', s.late.length ? facpN1(s.atrMed) + 'd' : '—', s.late.length ? 'quando atrasa (' + s.late.length + 'x)' : 'nunca atrasou') + tile('Maior atraso', s.atrMax ? s.atrMax + 'd' : '—', '') + (s.atrAgora ? '<button type="button" class="bad fa-tbtn" data-facp="atrm:' + (s.agg ? '*' : esc(s.of)) + '" title="Ver os pedidos atrasados agora"><span>Atrasados agora</span><b>' + s.atrAgora + '</b><small>ver quais ›</small></button>' : tile('Atrasados agora', 0, 'pedidos em aberto')) + '</div>' +
+      (ult.length ? '<table class="fa-t"><thead><tr><th>Últimas entregas</th><th class="r">Acordada</th><th class="r">Entregue</th><th class="r">Dif.</th></tr></thead><tbody>' + ult.map((x) => '<tr class="clk" data-facpid="' + x.p.id + '"><td>' + esc(x.p.desc) + '<small> · OS ' + esc(x.p.os) + '</small></td><td class="r num">' + dm(x.p.acordada) + '</td><td class="r num">' + dm(x.p.entrega) + '</td><td class="r num ' + (x.dd > 0 ? 'fa-late' : 'fa-okd') + '">' + (x.dd > 0 ? '+' + x.dd + 'd' : x.dd < 0 ? x.dd + 'd' : 'no dia') + '</td></tr>').join('') + '</tbody></table>' : '') + '</section>';
+    // valores
+    h += '<section class="panel fa-sec"><h3>Valores pagos <small>mão de obra</small></h3><div class="fa-tiles">' + tile('Por peça (média)', s.mo ? num(s.mo) : '—', 'ponderada pelas peças') + tile('Faixa por peça', s.moMin ? num(s.moMin) + '–' + num(s.moMax) : '—', '') +
+      tile('Por produção', s.moPed ? money(s.moPed).replace(/,\d\d$/, '') : '—', 'média por pedido') + tile('Já pago', money(s.pago).replace(/,\d\d$/, ''), 'de ' + money(s.moTot).replace(/,\d\d$/, '') + ' no histórico') + '</div>' +
+      '<table class="fa-t"><thead><tr><th>Tipo</th><th class="r">Pedidos</th><th class="r">R$/pç médio</th><th class="r">Faixa</th><th class="r">Por produção</th></tr></thead><tbody>' + s.tipos.filter((t) => t.mos.length).map((t) => '<tr><td>' + esc(facpTipoN(t.t)) + '</td><td class="r num">' + t.n + '</td><td class="r num"><b>' + num(t.mo) + '</b></td><td class="r num">' + num(Math.min(...t.mos)) + '–' + num(Math.max(...t.mos)) + '</td><td class="r num">' + money(t.moPed).replace(/,\d\d$/, '') + '</td></tr>').join('') + '</tbody></table></section>';
+    // retrabalho
+    const rts = s.rtPed.slice().sort((a, b) => (b.retrab / b.qtd) - (a.retrab / a.qtd)).slice(0, 5);
+    h += '<section class="panel fa-sec"><h3>Retrabalho <small>peças que voltaram ou foram refeitas</small></h3><div class="fa-tiles t3">' + tile('Peças com retrabalho', int(s.rt), 'de ' + int(s.pcsEnt) + ' entregues') + tile('% retrabalho', s.rtPct == null ? '—' : (Math.round(s.rtPct * 1000) / 10).toLocaleString('pt-BR') + '%', '', s.rtPct > 0.04 ? 'bad' : '') + tile('Pedidos com retrabalho', s.rtPed.length, 'de ' + s.nEnt + ' entregues') + '</div>' +
+      (rts.length ? '<table class="fa-t"><thead><tr><th>Pedidos com mais retrabalho</th><th class="r">Peças</th><th class="r">%</th></tr></thead><tbody>' + rts.map((p) => '<tr class="clk" data-facpid="' + p.id + '"><td>' + esc(p.desc) + '<small> · OS ' + esc(p.os) + '</small></td><td class="r num">' + int(p.retrab) + ' / ' + int(p.qtd) + '</td><td class="r num">' + Math.round(p.retrab / p.qtd * 100) + '%</td></tr>').join('') + '</tbody></table>' : '') +
+      '<p class="cphint">O retrabalho é preenchido no pedido (campo “Peças com retrabalho”).</p></section></div>';
+    if (Object.keys(teste).length || S.facTeste) h += '<p class="cphint">Os números de retrabalho já existentes e as notas marcadas como “teste” são dados de exemplo para o protótipo. Ao dar uma nota ou preencher o retrabalho no pedido, vale o que você registrar.</p>';
+    return h;
+  }
+  // ----- modal do pedido -----
+  function facpModal(){
+    const p = view.facpEd; if (!p) { view.modal = null; return ''; }
+    const novo = !p.id, ofs = [...new Set(S.facp.map((x) => x.oficina).filter((x) => x && !FACP_ALOCAR.test(x)).concat(nomesOficinas()))].sort();
+    const f = (lab, id, v, extra, cls) => '<label class="ffv' + (cls ? ' ' + cls : '') + '"><span>' + lab + '</span><input id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>';
+    const dtf = (lab, id, v) => '<label class="ffv"><span>' + lab + '</span><input type="date" id="' + id + '" value="' + esc(v || '') + '"></label>';
+    let b;
+    if (!novo) { // card da produção: só visualização, compacto
+      const r = S.facp.find((x) => x.id === p.id) || p, ls = facpLotes(r), rec = facpRecebido(r), pl = facpPlo(r.os);
+      const cheg = ls.length ? ls.map((l) => (l.data ? dm(l.data) : 'sem data') + (ls.length > 1 || rec < (r.qtd || 0) ? ' · ' + int(l.qtd) + ' pç' : '')).join('<br>') + (rec < (r.qtd || 0) ? '<br><small class="fa-late">parcial: ' + int(rec) + ' de ' + int(r.qtd) + ' pç</small>' : '') : '';
+      b = '<section class="cpbox fa-pview"><h3 class="cph3">Pedido</h3>' + pxInfo([['OS', esc(r.os)], ['Cliente', esc(r.cli)], ['Tipo de demanda', esc(r.canal)], ['Qtd cortada', int(r.qtd) + ' pç'],
+          ['Ref. Stoffa', esc(r.refStoffa)], ['Ref. cliente', esc(r.refCli)], ['Etapa no Ploomes', pl ? esc(pl.et) : 'não encontrada'], ['Lead time', pl && pl.lead ? dmy(pl.lead) : '']]) + '</section>' +
+        '<section class="cpbox fa-pview fa-pv3"><h3 class="cph3">Assessoria</h3>' + pxInfo([['Assessoria', esc(r.oficina)], ['Valor pago por peça', r.mo != null ? money(r.mo) : ''], ['Status', FACP_ET[facpEtapa(r)]],
+          ['Chegou na assessoria', r.saida ? dmy(r.saida) : ''], ['Data acordada', r.acordada ? dmy(r.acordada) : ''], ['Chegada no acabamento', cheg]]) + '</section>';
+    } else {
+    b = '<section class="cpbox"><h3 class="cph3">Pedido</h3><div class="cpform3">' + f('OS *', 'fpe_os', p.os, ' inputmode="numeric"') + f('Cliente *', 'fpe_cli', p.cli) + f('Tipo de demanda', 'fpe_canal', p.canal) +
+      f('Descrição do produto *', 'fpe_desc', p.desc, '', 's2') + f('Qtd cortada *', 'fpe_qtd', p.qtd ? int(p.qtd) : '', ' inputmode="numeric" class="r num"') +
+      f('Ref. Stoffa', 'fpe_refStoffa', p.refStoffa) + f('Ref. cliente', 'fpe_refCli', p.refCli) + f('Valor por peça (R$)', 'fpe_vPeca', p.vPeca != null ? num(p.vPeca) : '', ' inputmode="decimal" class="r num"') +
+      '</div><p class="cphint">Valor do pedido: <b class="num">' + money(facpVP(p) || 0) + '</b>' + (p.vSemIcm ? ' · sem ICMS: ' + num(p.vSemIcm) + '/pç' : '') + '</p></section>';
+    b += '<section class="cpbox"><h3 class="cph3">Assessoria</h3><div class="cpform3">' +
+      '<label class="ffv"><span>Assessoria</span><input id="fpe_oficina" data-cbx="fpeOfL" data-novo="1" value="' + esc(p.oficina || '') + '" placeholder="Escolha ou escreva (ALOCAR = ainda sem assessoria)" autocomplete="off"><datalist id="fpeOfL"><option value="ALOCAR">' + ofs.map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist></label>' +
+      f('Mão de obra (R$/peça)', 'fpe_mo', p.mo != null ? num(p.mo) : '', ' inputmode="decimal" class="r num"') + '<div class="ffv"><span>Total mão de obra</span><b class="num" style="padding-top:8px">' + money(facpMO(p)) + '</b></div>' +
+      dtf('Chegou na assessoria', 'fpe_saida', p.saida) + dtf('Data acordada', 'fpe_acordada', p.acordada) + dtf('Retornou (chegou em SP)', 'fpe_entrega', p.entrega) +
+      f('Nota fiscal', 'fpe_nf', p.nf) + f('Peças com retrabalho', 'fpe_retrab', p.retrab ? int(p.retrab) : '', ' inputmode="numeric" class="r num" placeholder="0"') + '<label class="ffv"><span>Conferência</span><span class="facck"><label><input type="checkbox" id="fpe_vp"' + (p.vp ? ' checked' : '') + '> VP</label><label><input type="checkbox" id="fpe_ficha"' + (p.ficha ? ' checked' : '') + '> Ficha</label></span></label>' + dtf('Pago em', 'fpe_pagoEm', p.pagoEm) + '</div>' +
+      (p.obsPlan ? '<p class="cphint">Na planilha estava: ' + esc(p.obsPlan) + (p.entregaX ? ' (“*” na entrega = já entregue, sem data anotada)' : '') + '</p>' : '') + '<p class="cphint">Pagamento previsto: ' + (facpPag(p).d ? '<b>' + dmy(facpPag(p).d) + '</b>' : '—') + ' (entrega + ' + S.prazoOf + ' dias; no fim de semana vai para segunda).</p></section>';
+    }
+    b += facpModalExtra(p, !novo);
+    const off = facpOff(p.os);
+    if (off.length && novo) b += '<div class="cpalert lil"><b>Esta OS está no Off acabamento</b><span>Semana ' + esc(off.map((w) => w.label).join(', ')) + '.</span></div>';
+    const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })());
+    return cpShell('PCP SP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + (novo ? '' : cpObs('fpeObs').replace('class="ff cpobs"', 'class="ff cpobs cpobsl"') + '<div class="fa-obsact"><button type="button" class="btn y" data-facp="obsok">Salvar observação</button></div>') + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : cpTl(facpTlCard(p), 'Veio da planilha PEDIDOS 2026 (aba FACÇÃO)')) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide');
+  }
+  // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
+  function facpAcao(p){ const pend = facpPendConf(p).length, rec = facpRecebido(p), n = facpLotes(p).length, compl = rec >= (p.qtd || 0) && rec > 0 || p.entregaX;
+    if (compl && pend) return '<button type="button" class="btn fa-pbtn fa-btnok" data-facpconf="' + p.id + '">Registrar conferência pós revisão do acabamento</button>';
+    if (compl) return '<span class="fa-okd fa-pok">Produção concluída</span>';
+    if (!p.saida && !rec) return '<button type="button" class="btn fa-pbtn fa-pnavy" data-facpchg="' + p.id + '">Registrar data de chegada na assessoria</button>';
+    return '<button type="button" class="btn fa-pbtn y" data-facpret="' + p.id + '">' + (n ? 'Registrar complemento da entrega parcial (parte ' + (n + 1) + ')' : 'Registrar data de chegada no acabamento') + '</button>'; }
+  // confirmação de exclusão do pedido (modal próprio)
+  function facpDelModal(){ const p = view.facpEd; if (!p) { view.modal = null; return ''; }
+    const b = '<p style="margin:0 0 12px;font-size:15px">Excluir de vez o pedido <b>OS ' + esc(p.os) + ' · ' + esc(p.desc) + '</b>' + (p.oficina && !FACP_ALOCAR.test(p.oficina) ? ' da assessoria <b>' + esc(p.oficina) + '</b>' : '') + '?</p>' +
+      '<div class="cpalert red"><b>Essa ação não pode ser desfeita</b><span>O pedido sai de Facções junto com as datas, a conferência e a linha do tempo.</span></div>';
+    return cpShell('PCP SP', 'Excluir pedido?', b, '<button type="button" class="btn" data-facp="delno">Não, voltar</button><span class="grow"></span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button>', ''); }
+  function facpLer(){
+    const p = view.facpEd, v = (id) => { const e = document.getElementById('fpe_' + id); return e ? (e.type === 'checkbox' ? e.checked : e.value.trim()) : undefined; };
+    const nv = {};
+    ['os', 'cli', 'canal', 'desc', 'refStoffa', 'refCli', 'oficina', 'saida', 'acordada', 'entrega', 'nf', 'pagoEm', 'vp', 'ficha'].forEach((k) => { const x = v(k); if (x !== undefined) nv[k] = x; });
+    nv.cli = (nv.cli || '').toUpperCase(); nv.canal = (nv.canal || '').toUpperCase(); nv.desc = (nv.desc || '').toUpperCase(); nv.oficina = (nv.oficina || '').toUpperCase();
+    const q = cpParseQ(v('qtd')), vp = parseVal(v('vPeca') || ''), mo = parseVal(v('mo') || '');
+    nv.qtd = isNaN(q) ? 0 : q; nv.vPeca = isNaN(vp) ? null : vp; nv.mo = isNaN(mo) ? null : mo;
+    const rt = cpParseQ(v('retrab')); nv.retrab = isNaN(rt) ? (p.retrab == null ? null : 0) : rt;
+    return nv;
+  }
+  const FACP_ROT = { os: 'OS', cli: 'cliente', canal: 'tipo de demanda', desc: 'descrição', refStoffa: 'ref. Stoffa', refCli: 'ref. cliente', oficina: 'assessoria', saida: 'chegada na assessoria', acordada: 'data acordada', entrega: 'retorno (chegada em SP)', nf: 'NF', pagoEm: 'pago em', vp: 'VP', ficha: 'ficha', qtd: 'qtd', vPeca: 'valor por peça', mo: 'mão de obra por peça', retrab: 'peças com retrabalho' };
+  document.addEventListener('click', (e) => {
+    if (view.tela !== 'facp' && !/^facp/.test(view.modal || '')) return;
+    const t = e.target;
+    const fxb = t.closest('[data-facpfx]'); if (fxb) { e.stopPropagation(); view.fxVolta = view.modal && view.modal !== 'facpFx' ? view.modal : null; view.facpFxOs = fxb.dataset.facpfx; view.modal = 'facpFx'; render(); return; }
+    if (t.closest('[data-fxvolta]')) { e.stopPropagation(); view.modal = view.fxVolta || null; view.fxVolta = null; render(); return; }
+    const fub = t.closest('[data-facpfu]'); if (fub) { e.stopPropagation(); view.facpFUOf = fub.dataset.facpfu; view.facpFUDraft = null; view.facpFUNa = null; view.modal = 'facpFU'; render(); return; }
+    const cpv = t.closest('[data-facpcapv]'); if (cpv) { e.stopPropagation(); view.facpCapOf = cpv.dataset.facpcapv; view.facpCapNovo = false; view.facpCapVer = true; view.facpCapDsb = cpv.dataset.facpdsb || ''; view.modal = 'facpCap'; render(); return; }
+    const cpe = t.closest('[data-facpcap]'); if (cpe) { e.stopPropagation(); view.facpCapOf = cpe.dataset.facpcap; view.facpCapNovo = false; view.facpCapVer = false; view.modal = 'facpCap'; render(); return; }
+    const chg = t.closest('[data-facpchg]'); if (chg) { e.stopPropagation(); facpMvAbrir(chg.dataset.facpchg, 'chg'); return; }
+    const rtb = t.closest('[data-facpret]'); if (rtb) { e.stopPropagation(); facpMvAbrir(rtb.dataset.facpret, 'aca'); return; }
+    const cfb = t.closest('[data-facpconf]'); if (cfb) { e.stopPropagation(); facpMvAbrir(cfb.dataset.facpconf, 'conf'); return; }
+    const nb = t.closest('[data-facpnota]'); if (nb && view.facpMv) { e.stopPropagation(); facpMvLer(); const [k, v] = nb.dataset.facpnota.split(':'); view.facpMv.av[k] = view.facpMv.av[k] === +v ? undefined : +v; render(); return; }
+    const alc = t.closest('[data-facpal]'); if (alc) { e.stopPropagation(); facpAlAbrir(alc.dataset.facpal); return; }
+    if (t.id === 'btnNew' && view.tela === 'facp') { e.stopPropagation(); view.facpEd = { id: null, os: '', cli: '', canal: '', desc: '', qtd: 0, oficina: 'ALOCAR', vp: false, ficha: false, log: [] }; view.facpDel = false; view.modal = 'facp'; render(); return; }
+    const row = t.closest('[data-facpid]'); if (row && !t.closest('button[data-facp]')) { e.stopPropagation(); const p = S.facp.find((x) => x.id === row.dataset.facpid); view.facpCardVolta = view.modal === 'facpFU' ? 'facpFU' : null; if (p && facpSit(p)[0] === 'alocar' && view.modal !== 'facp') { facpAlAbrir(p.id); return; } view.facpEd = JSON.parse(JSON.stringify(p)); view.facpDel = false; view.modal = 'facp'; render(); return; }
+    const el = t.closest('[data-facp]'); if (!el) return;
+    e.stopPropagation();
+    const [a, ...r] = el.dataset.facp.split(':'), arg = r.join(':'), F = facpF();
+    if (a === 'vis') { F.vis = arg; if (arg === 'aloc') F.asub = 'aloc'; render(); return; }
+    if (a === 'limpar') { Object.assign(F, { q: '', sit: 'aberto', of: '', cli: '' }); render(); return; }
+    if (a === 'acv') { F.acv = arg; render(); return; }
+    if (a === 'ofclr') { e.preventDefault(); const i = document.getElementById('fal_of'); if (i) { i.value = ''; i.dispatchEvent(new Event('change', { bubbles: true })); i.focus(); } return; }
+    if (a === 'fuos') { e.preventDefault(); const ta = document.getElementById('ffu_obs'); if (!ta) return; const L = facpFUProds(view.facpFUOf), cur = ta.value;
+      const tem = (os) => cur.split('\n').some((l) => l.trim().startsWith('OS ' + os + ' ') || l.trim().startsWith('OS ' + os + ':'));
+      const novas = L.filter((p) => !tem(p.os)).map((p) => 'OS ' + p.os + ' - ' + String(p.desc || '').trim() + ': ');
+      if (novas.length) ta.value = (cur.trim() ? cur.replace(/\s+$/, '') + '\n' : '') + novas.join('\n');
+      (view.facpFUDraft || (view.facpFUDraft = {})).obs = ta.value; ta.dispatchEvent(new Event('input', { bubbles: true }));
+      const ls = ta.value.split('\n'); let pos = 0; for (const l of ls) { if (/^OS .*:\s*$/.test(l)) { pos += l.length; break; } pos += l.length + 1; } pos = Math.min(pos, ta.value.length);
+      ta.focus(); ta.setSelectionRange(pos, pos); return; }
+    if (a === 'ficha') { facpAlLer(); view.facpFichaId = arg; view.modal = 'facpFicha'; render(); return; }
+    if (a === 'fichavolta') { view.modal = 'facpAloc'; render(); return; }
+    if (a === 'fichapdf') { document.body.classList.add('fa-printficha'); setTimeout(() => { try { window.print(); } finally { setTimeout(() => document.body.classList.remove('fa-printficha'), 300); } }, 50); return; }
+    if (a === 'cardvolta') { view.modal = 'facpFU'; view.facpCardVolta = null; render(); return; }
+    if (a === 'acalt' || a === 'acn') { view.facpAcId = arg; view.facpAcD = {}; view.facpAcVer = a === 'acn'; view.modal = 'facpAcAlt'; render(); return; }
+    if (a === 'acvolta') { view.modal = 'facpFU'; render(); return; }
+    if (a === 'acok') { const p = S.facp.find((x) => x.id === view.facpAcId); if (!p) return; const g = (i) => document.getElementById(i), r = document.querySelector('input[name="fac_por"]:checked');
+      const D = view.facpAcD = { nova: g('fac_nova').value, por: r ? r.value : '', obs: g('fac_obs').value.trim() };
+      if (!D.nova) return cpErr('Informe a nova data acordada.'); if (D.nova === p.acordada) return cpErr('A nova data é igual à atual.'); if (!D.por) return cpErr('Escolha se a alteração foi por conta da assessoria ou da Stoffa.'); if (!D.obs) return cpErr('Escreva por que a data está sendo alterada.');
+      cpConfirma('Confirmar registro', 'Posso salvar esta informação? OS ' + p.os + ': data acordada de ' + (p.acordada ? dm(p.acordada) : '—') + ' para ' + dm(D.nova) + ', por conta ' + (D.por === 'stoffa' ? 'da Stoffa' : 'da assessoria') + '.', 'Sim, registrar', () => act('OS ' + p.os + ': data acordada alterada para ' + dm(D.nova) + '.', () => {
+        (p.acAlt = p.acAlt || []).push({ de: p.acordada || '', para: D.nova, por: D.por, obs: D.obs, em: agora(), quem: S.user });
+        cpLog(p, 'Data acordada alterada de ' + (p.acordada ? dmy(p.acordada) : '—') + ' para ' + dmy(D.nova) + ' · por conta ' + (D.por === 'stoffa' ? 'da Stoffa' : 'da assessoria') + ' (' + p.acAlt.length + 'ª alteração)\nObs: ' + D.obs);
+        p.acordada = D.nova; view.facpAcD = null; view.modal = 'facpFU'; }), 'y'); return; }
+    if (a === 'realoc') { const p0 = view.facpEd && S.facp.find((x) => x.id === view.facpEd.id); view.facpRl = { tot: false, qt: '', grade: {}, obs: '' }; view.modal = 'facpRealoc'; render(); return; }
+    if (a === 'realocno') { view.facpRl = null; view.modal = 'facp'; render(); return; }
+    if (a === 'realocok') { const p = view.facpEd && S.facp.find((x) => x.id === view.facpEd.id); if (!p) return; facpRlLer(); const R = view.facpRl, obs = (R.obs || '').trim(), tot = +p.qtd || 0, rec = facpRecebido(p), rest = Math.max(0, tot - rec);
+      if (R.tot) { if (!obs) return cpErr('Escreva por que precisa realocar.');
+        cpConfirma('Confirmar realocação', 'Posso salvar esta informação? OS ' + p.os + ' sai inteira de ' + p.oficina + ' (' + int(tot) + ' peças) e volta para a Alocação.', 'Sim, realocar', () => act('OS ' + p.os + ' voltou para a Alocação.', () => {
+          const de = p.oficina; cpLog(p, 'Realocação: saiu de ' + de + (p.saida ? ' (chegou na assessoria em ' + dmy(p.saida) + ')' : '') + ' e voltou para a Alocação · ' + int(tot) + ' pç\nObs: ' + obs);
+          p.oficina = 'ALOCAR'; p.bg = 0; p.saida = ''; p.acordada = ''; p.mo = null; delete p.acAlt; p.realoc = (p.realoc || 0) + 1;
+          view.modal = null; view.facpEd = null; view.facpRl = null; }), 'y'); return; }
+      const q = cpParseQ(R.qt); if (isNaN(q) || q <= 0) return cpErr('Informe quantas peças vão ser realocadas.');
+      if (q > rest) return cpErr('Só dá para realocar até ' + int(rest) + ' peças' + (rec ? ' (já chegaram ' + int(rec) + ' no acabamento)' : '') + '.');
+      if (q === tot) return cpErr('Para realocar as ' + int(tot) + ' peças, marque "Realocar a produção toda".');
+      const fica = tot - q, gf = {}; let sm = 0; facpGrade(p).forEach((t) => { const v = cpParseQ((R.grade || {})[t] || ''); if (v > 0) { gf[t] = v; sm += v; } });
+      if (sm !== fica) return cpErr('A grade que continua com ' + p.oficina + ' precisa somar ' + int(fica) + ' peças (está somando ' + int(sm) + ').');
+      if (p.grade && Object.keys(p.grade).length) { const bad = Object.keys(gf).find((t) => gf[t] > (+p.grade[t] || 0)); if (bad) return cpErr('No tamanho ' + bad + ' a assessoria tem só ' + int(+p.grade[bad] || 0) + ' peças.'); }
+      if (!obs) return cpErr('Escreva por que precisa realocar.');
+      const gTxt = (g) => Object.keys(g).map((t) => t + ': ' + g[t]).join(' · ');
+      cpConfirma('Confirmar realocação parcial', 'Posso salvar esta informação? OS ' + p.os + ': ' + int(q) + ' peças voltam para a Alocação e ' + int(fica) + ' continuam com ' + p.oficina + ' (' + gTxt(gf) + ').', 'Sim, realocar', () => act('OS ' + p.os + ': ' + int(q) + ' pç voltaram para a Alocação.', () => {
+        const de = p.oficina, nv = JSON.parse(JSON.stringify(p)), gv = {};
+        if (p.grade && Object.keys(p.grade).length) Object.keys(p.grade).forEach((t) => { const r = (+p.grade[t] || 0) - (gf[t] || 0); if (r > 0) gv[t] = r; });
+        nv.id = 'f' + Date.now() + Math.random().toString(36).slice(2, 6); nv.qtd = q; nv.grade = Object.keys(gv).length ? gv : null; nv.qtdCort = p.qtdCort || tot; nv.oficina = 'ALOCAR'; nv.bg = 0; nv.saida = ''; nv.acordada = ''; nv.mo = null; nv.entrega = ''; nv.entregaX = 0; nv.chegadas = []; nv.retrab = 0; delete nv.acAlt; delete nv.av; nv.realoc = (p.realoc || 0) + 1;
+        p.qtdCort = p.qtdCort || tot; p.qtd = fica; p.grade = gf;
+        cpLog(p, 'Realocação parcial: ' + int(q) + ' pç voltaram para a Alocação · ficam ' + int(fica) + ' com ' + de + ' (' + gTxt(gf) + ')\nObs: ' + obs);
+        cpLog(nv, 'Realocação parcial: ' + int(q) + ' pç saíram de ' + de + ' e voltaram para a Alocação' + (nv.grade ? ' (' + gTxt(nv.grade) + ')' : '') + '\nObs: ' + obs);
+        S.facp.push(nv); view.modal = null; view.facpEd = null; view.facpRl = null; }), 'y'); return; }
+    if (a === 'rank') { view.facpRankK = arg; view.modal = 'facpRank'; render(); return; }
+    if (a === 'res') { const i = arg.indexOf(':'); view.facpRes = { k: arg.slice(0, i), of: arg.slice(i + 1) }; view.modal = 'facpRes'; render(); return; }
+    if (a === 'of') { view.modal = null; Object.assign(F, { vis: 'acomp', of: arg, al: null }); render(); window.scrollTo(0, 0); return; }
+    if (a === 'pgof') { view.facpPgOf = arg; view.modal = 'facpPg'; render(); return; }
+    if (a === 'asub') { F.asub = arg; render(); return; }
+    if (a === 'hsub') { F.hsub = arg; render(); return; }
+    if (a === 'cgtog') { F.cgOpen = F.cgOpen === false; render(); return; }
+    if (a === 'kflimpar') { view.facpKF = {}; render(); return; }
+    if (a === 'kpi') { view.facpKF = {}; view.facpKpiK = arg; view.modal = 'facpKpi'; render(); return; }
+    if (a === 'fuobs') { const of = view.facpFUOf, el = document.getElementById('ffu_obs'), txt = ((el && el.value) || '').trim(); if (!txt) return cpErr('Escreva a observação antes de salvar.');
+      act('Observação registrada para ' + of + '.', () => { S.facFUObs = S.facFUObs || {}; (S.facFUObs[of] = S.facFUObs[of] || []).push({ txt, em: agora(), por: S.user }); }); return; }
+    if (a === 'funa') { const g = (i) => document.getElementById(i); let d = addDays(parse(HOJE), 1); while (d.getDay() === 0 || d.getDay() === 6) d = addDays(d, 1);
+      view.facpFUNa = { canal: g('ffu_canal').value, obs: (g('ffu_obs').value || '').trim(), prox: iso(d) }; view.modal = 'facpFUNa'; render(); return; }
+    if (a === 'funano') { view.facpFUDraft = view.facpFUNa; view.facpFUNa = null; view.modal = 'facpFU'; render(); return; }
+    if (a === 'funaok') { const of = view.facpFUOf, N = view.facpFUNa || {}, canal = N.canal || 'WhatsApp', obs = N.obs || '', prox = N.prox; view.facpFUNa = null; view.facpFUDraft = null;
+      act(of + ' não atendeu. Próximo follow-up em ' + dm(prox) + '.', () => { S.facFU = S.facFU || {}; (S.facFU[of] = S.facFU[of] || []).push({ data: HOJE, prox, por: S.user, canal, obs, naoAtendeu: 1, em: agora() });
+        facpFUProds(of).forEach((p) => cpLog(p, 'Follow-up: assessoria não atendeu (' + canal + ', ' + dmy(HOJE) + ')' + (obs ? '. ' + obs : '') + '. Nova tentativa em ' + dmy(prox) + '.')); view.modal = null; }); return; }
+    if (a === 'fuok') { const of = view.facpFUOf, g = (i) => document.getElementById(i), d = g('ffu_data').value, obs = (g('ffu_obs').value || (view.facpFUDraft && view.facpFUDraft.obs) || '').trim(), obsReal = obs.split('\n').map((l) => l.replace(/^\s*OS\s+\S+(\s+-\s+[^:]*)?:\s*/i, '').trim()).join(''), canal = g('ffu_canal').value, prox = g('ffu_prox').value;
+      if (!d) return cpErr('Preencha a data do follow-up.'); if (d > HOJE) return cpErr('A data não pode ser no futuro.'); if (!obsReal) return cpErr(obs ? 'Escreva o que a assessoria respondeu em pelo menos uma OS.' : 'Escreva o que a assessoria respondeu.'); if (!prox) return cpErr('Informe a data do próximo follow-up.'); if (prox <= d) return cpErr('O próximo follow-up precisa ser depois da data deste.');
+      act('Follow-up com ' + of + ' registrado.', () => { view.facpFUDraft = null; S.facFU = S.facFU || {}; (S.facFU[of] = S.facFU[of] || []).push({ data: d, prox, por: S.user, canal, obs, em: agora() });
+        facpFUProds(of).forEach((p) => cpLog(p, 'Follow-up com a assessoria (' + canal + ', ' + dmy(d) + '): ' + obs + ' Próximo: ' + dmy(prox) + '.')); view.modal = null; }); return; }
+    if (a === 'ofnova') { view.facpCapOf = ''; view.facpCapNovo = true; view.modal = 'facpCap'; render(); setTimeout(() => { const n = document.getElementById('fcap_nome'); if (n) n.focus(); }, 0); return; }
+    if (a === 'capok') { const g = (i) => document.getElementById(i), novo = !!view.facpCapNovo, of = novo ? String(g('fcap_nome').value || '').trim().toUpperCase().replace(/\s+/g, ' ') : view.facpCapOf, maqQ = {};
+      if (novo && !of) return cpErr('Informe o nome da assessoria.'); if (novo && facpOfs().some((o) => cpNorm(o) === cpNorm(of))) return cpErr('Já existe uma assessoria com esse nome.');
+      for (const el of document.querySelectorAll('[data-fcapmaq]:checked')) { const m = el.dataset.fcapmaq, q = cpParseQ(el.closest('.fa-maq').querySelector('.fa-maqq').value); if (isNaN(q) || q <= 0) return cpErr('Informe a quantidade de ' + m + '.'); maqQ[m] = Math.round(q); }
+      const maq = Object.values(maqQ).reduce((a, b) => a + b, 0), cap = cpParseQ(g('fcap_cap').value);
+      if (String(g('fcap_cap').value).trim() && (isNaN(cap) || cap <= 0)) return cpErr('Capacidade inválida. Use só números, ex.: 800.');
+      const pref = [...document.querySelectorAll('[data-fcappref]:checked')].map((x) => x.dataset.fcappref);
+      act(novo ? 'Assessoria ' + of + ' cadastrada.' : 'Capacidade de ' + of + ' salva.', () => { S.facCap = S.facCap || {}; S.facCap[of] = Object.assign({ maq: maq || null, maqQ, maqs: facpMaqTxt({ maqQ }), cap: isNaN(cap) ? null : cap, pref }, novo || (S.facCap[of] || {}).novo ? { novo: 1 } : {}); view.modal = null; view.facpCapNovo = false; }); return; }
+    if (a === 'alet') { const A = facpAlF(); A.st = A.st.length === 1 && A.st[0] === arg ? [] : [arg]; render(); return; }
+    if (a === 'mvok') { facpMvLer(); const M = view.facpMv, p = S.facp.find((x) => x.id === M.id); if (!p) return;
+      const confAct = (msg, fn) => cpConfirma('Confirmar registro', 'Posso salvar esta informação? ' + msg, 'Sim, registrar', () => act(msg, fn), M.tipo === 'chg' ? 'fa-pnavy' : M.tipo === 'aca' ? 'y' : 'fa-btnok');
+      if (!M.data) return cpErr('Preencha a data.'); if (M.data > HOJE) return cpErr('A data não pode ser no futuro.');
+      if (M.tipo === 'chg' && !p.acordada && !M.acord) return cpErr('Informe a data acordada com a assessoria. Sem ela não dá para registrar a chegada.');
+      if (M.tipo === 'chg' && !p.acordada && M.acord < M.data) return cpErr('A data acordada não pode ser antes da chegada na assessoria.');
+      if (M.tipo === 'chg') { confAct('OS ' + p.os + ': chegou na assessoria ' + p.oficina + ' em ' + dm(M.data) + '.', () => { p.saida = M.data; if (!p.acordada && M.acord) p.acordada = M.acord; cpLog(p, 'Chegou na assessoria ' + p.oficina + ' em ' + dmy(M.data) + (M.acord ? ' · data acordada ' + dmy(p.acordada) : '')); facpObsJunta(p, M.obs); facpMvFim(p); }); return; }
+      if (M.tipo === 'aca') { if (p.saida && M.data < p.saida) return cpErr('A chegada no acabamento não pode ser antes da chegada na assessoria (' + dmy(p.saida) + ').');
+        const rest = Math.max(0, (p.qtd || 0) - facpRecebido(p)), qt = cpParseQ(M.qt == null ? '' : M.qt);
+        if (isNaN(qt) || qt <= 0) return cpErr('Informe quantas peças chegaram.');
+        // quantidade diferente do que falta chegar: alerta de entrega parcial (confirma ou corrige)
+        const jaCh = facpRecebido(p), base = 'Você informou ' + int(qt) + ' peças, mas a produção é de ' + int(p.qtd) + ' peças' + (jaCh ? ' e já chegaram ' + int(jaCh) : '') + '. ';
+        const parcAct = (msg, fn) => cpConfirma('Entrega parcial?', base + 'Então, faltam ' + int(rest - qt) + ' peças para completar a produção. Você quer seguir mesmo assim ou corrigir a quantidade?', 'Seguir mesmo assim', () => act(msg, fn), 'y', 'Corrigir quantidade', '!');
+        // chegou mais do que faltava: avisa e deixa seguir mesmo assim ou corrigir
+        const maisAct = (msg, fn) => cpConfirma('Quantidade acima da produção', base + 'Então, ' + (qt - rest === 1 ? 'fica 1 peça' : 'ficam ' + int(qt - rest) + ' peças') + ' a mais que a produção. Você quer seguir mesmo assim ou corrigir a quantidade?', 'Seguir mesmo assim', () => act(msg, fn), 'y', 'Corrigir quantidade', '!');
+        (qt < rest ? parcAct : qt > rest ? maisAct : confAct)('OS ' + p.os + ': chegaram ' + int(qt) + ' pç no acabamento' + (qt < rest ? ' (parcial)' : '') + '.', () => { if (!Array.isArray(p.chegadas)) p.chegadas = facpLotes(p).map((l) => Object.assign({}, l)); p.chegadas.push({ data: M.data, qtd: qt });
+          if (facpRecebido(p) >= (p.qtd || 0)) { p.entrega = M.data; p.entregaX = false; }
+          cpLog(p, 'Chegaram no acabamento (SP) ' + int(qt) + ' de ' + int(p.qtd) + ' peças em ' + dmy(M.data) + (facpRecebido(p) < (p.qtd || 0) ? ' · chegada parcial, faltam ' + int((p.qtd || 0) - facpRecebido(p)) : ' · produção completa') + (qt > rest ? ' · ' + int(qt - rest) + ' pç a mais que o esperado' : ''));
+          facpObsJunta(p, M.obs); facpMvFim(p); }); return; }
+      const pendL = facpPendConf(p); if (!pendL.length) return cpErr('Não há peças para conferir.'); const lote = { qtd: pendL.reduce((a2, l) => a2 + (+l.qtd || 0), 0) };
+      const rt = String(M.rt || '').trim() ? cpParseQ(M.rt) : 0; if (isNaN(rt) || rt < 0) return cpErr('Peças com retrabalho inválidas. Use só números.'); if (rt > lote.qtd) return cpErr('As peças com retrabalho não podem passar de ' + int(lote.qtd) + '.');
+      const av = {}, NP = facpProdNotas(p, rt); FACP_AV.forEach(([k]) => { if (NP[k] != null) av[k] = NP[k]; });
+      confAct('OS ' + p.os + ': conferência registrada' + (rt ? ' · ' + int(rt) + ' pç com retrabalho' : '') + '.', () => { pendL.forEach((l, i) => { l.conf = { data: HOJE, rt: i === pendL.length - 1 ? rt : 0, por: S.user }; });
+        p.retrab = facpLotes(p).reduce((a2, l) => a2 + (l.conf ? +l.conf.rt || 0 : 0), 0); if (Object.keys(av).length) p.av = Object.assign({}, p.av, av);
+
+        cpLog(p, 'Conferência pós revisão do acabamento: ' + int(lote.qtd) + ' pç · ' + (rt ? int(rt) + ' com retrabalho (' + facpPctTxt(rt, +lote.qtd) + ')' : 'sem retrabalho') + (Object.keys(av).length ? ' · notas: ' + FACP_NOTAS().filter(([k]) => av[k]).map(([k, n]) => n + ' ' + av[k]).join(', ') : ''));
+        facpObsJunta(p, M.obs); facpMvFim(p); }); return; }
+    if (a === 'allimpar') { F.al = null; render(); return; }
+    if (a === 'acpg') { F.acPg = +arg || 1; render(); return; }
+    if (a === 'alclr') { const A = facpAlF(); A[arg] = []; render(); return; }
+    if (a === 'ofg') { view.modal = null; Object.assign(F, { of: arg, vis: 'acomp', acv: 'gantt', sit: 'aberto' }); render(); window.scrollTo(0, 0); return; }
+    if (a === 'hist') { view.facpRes = { k: 'hist', of: arg }; view.modal = 'facpRes'; render(); return; }
+    if (a === 'histgo') { view.modal = null; Object.assign(F, { vis: 'hist', hOf: arg, of: arg }); render(); window.scrollTo(0, 0); return; }
+    if (a === 'hof') { F.hOf = arg; render(); return; }
+    if (a === 'atrm') { view.facpAtrOf = arg; view.modal = 'facpAtr'; render(); return; }
+    if (a === 'hord') { if ((F.hOrd || 'n') === arg) F.hDir = (F.hDir || 'desc') === 'desc' ? 'asc' : 'desc'; else { F.hOrd = arg; F.hDir = arg === 'of' ? 'asc' : 'desc'; } render(); return; }
+    if (a === 'av') { const [k, v] = arg.split(':'), of = F.hOf, nm = (FACP_AV.find((x) => x[0] === k) || [])[1];
+      act('Nota de ' + (nm || '').toLowerCase() + ' de ' + of + ': ' + v + '.', () => { S.facAval = S.facAval || {}; const o = S.facAval[of] = S.facAval[of] || {}; o[k] = +v; if (o.teste) delete o.teste[k]; }); return; }
+    if (a === 'alof') { facpAlLer(); const A = view.facpAl; A.of = arg; render(); return; }
+    if (a === 'aledit') { const p = S.facp.find((x) => x.id === view.facpAl.id); view.facpEd = JSON.parse(JSON.stringify(p)); view.facpDel = false; view.facpAl = null; view.modal = 'facp'; render(); return; }
+    if (a === 'alsalvar') { facpAlLer(); const A = view.facpAl, alvo = S.facp.find((x) => x.id === A.id), mo = parseVal(A.mo || ''), bg = !!A.bg, dest = bg ? 'BRAGANÇA' : A.of, tot = alvo.qtd || 0, qt = cpParseQ(A.qt == null ? String(tot) : A.qt);
+      if (isNaN(qt) || qt <= 0) return cpErr('Informe a quantidade a alocar.'); if (qt > tot) return cpErr('A quantidade a alocar não pode passar de ' + int(tot) + ' peças.');
+      const parcial = qt < tot, gr = {}; if (parcial || facpDividida(alvo)) { let sm = 0; facpGrade(alvo).forEach((t) => { const v = cpParseQ((A.grade || {})[t] || ''); if (v > 0) { gr[t] = v; sm += v; } }); if (!sm) return cpErr('Preencha a grade que vai para a assessoria' + (facpDividida(alvo) && !parcial ? ': parte desta OS já foi alocada para outra assessoria, então a grade é obrigatória.' : '.')); if (sm !== qt) return cpErr('A grade precisa somar ' + int(qt) + ' peças (está somando ' + int(sm) + ').'); }
+      if (!bg && (!A.of || FACP_ALOCAR.test(A.of))) return cpErr('Escolha a assessoria (pode clicar numa das sugestões) ou marque Costurar em Bragança.');
+      if (!A.acordada) return cpErr('Preencha a data acordada.');
+      if (!bg && String(A.mo || '').trim() && isNaN(mo)) return cpErr('Mão de obra inválida. Use só números, ex.: 32,50.');
+      const gTxt = Object.keys(gr).map((t) => t + ': ' + gr[t]).join(' · ');
+      act('OS ' + alvo.os + ': ' + int(qt) + ' pç alocadas para ' + dest + (parcial ? ' (restam ' + int(tot - qt) + ' para alocar)' : '') + '.', () => {
+        const alvoN = parcial ? JSON.parse(JSON.stringify(alvo)) : alvo;
+        if (parcial) { alvoN.id = 'f' + Date.now() + Math.random().toString(36).slice(2, 6); alvoN.qtd = qt; alvoN.grade = gr; alvoN.qtdCort = alvo.qtdCort || tot; alvo.qtdCort = alvo.qtdCort || tot; alvo.qtd = tot - qt; S.facp.push(alvoN);
+          cpLog(alvo, 'Alocação parcial: ' + int(qt) + ' pç para ' + dest + ' (' + gTxt + ') · restam ' + int(tot - qt) + ' para alocar'); }
+        alvoN.oficina = dest; alvoN.bg = bg ? 1 : 0; if (!bg && !isNaN(mo)) alvoN.mo = mo; alvoN.acordada = A.acordada;
+        cpLog(alvoN, 'Alocado para ' + dest + (bg ? ' (PCP BG)' : '') + ' · ' + int(qt) + ' pç' + (gTxt ? ' (' + gTxt + ')' : '') + ' · acordada ' + dmy(A.acordada) + (bg || isNaN(mo) ? '' : ' · mão de obra ' + num(mo) + '/pç'));
+        view.modal = null; view.facpAl = null; }); return; }
+    if (a === 'del') { view.facpDel = false; view.modal = 'facpDel'; render(); return; }
+    if (a === 'delno') { view.facpDel = false; view.modal = view.facpEd ? 'facp' : null; render(); return; }
+    if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído de Facções.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
+    if (a === 'obsok') { const p = view.facpEd, alvo = p && S.facp.find((x) => x.id === p.id), el = document.getElementById('fpeObs'), obs = ((el && el.value) || '').trim();
+      if (!alvo) return; if (!obs) return cpErr('Escreva a observação antes de salvar.');
+      act('Observação registrada na OS ' + alvo.os + '.', () => { cpLog(alvo, 'Obs: ' + obs); view.facpEd = JSON.parse(JSON.stringify(alvo)); }); return; }
+    if (a === 'salvar') {
+      const p = view.facpEd, obs = (document.getElementById('fpeObs').value || '').trim();
+      if (p.id) { const alvo = S.facp.find((x) => x.id === p.id); if (!obs) { view.modal = null; render(); return; } act('OS ' + alvo.os + ': observação registrada.', () => { cpLog(alvo, 'Obs: ' + obs); view.modal = null; }); return; }
+      const nv = facpLer();
+      if (!nv.os || !nv.cli || !nv.desc || !(nv.qtd > 0)) return cpErr('Preencha OS, cliente, descrição e quantidade.');
+      if (nv.pagoEm && nv.pagoEm > HOJE) return cpErr('“Pago em” não pode ser no futuro.');
+      if (nv.entrega && nv.entrega > HOJE) return cpErr('A data de entrega não pode ser no futuro.');
+      if (nv.entrega) nv.entregaX = false;
+      if (nv.retrab > nv.qtd) return cpErr('As peças com retrabalho não podem passar da quantidade do pedido.');
+      if (!p.id) { act('Pedido OS ' + nv.os + ' adicionado em Facções.', () => { const n = Object.assign({ id: 'fp' + Date.now(), vSemIcm: null, vPedido: null, obsPlan: '', log: [] }, nv); cpLog(n, 'Pedido criado' + (n.oficina && !FACP_ALOCAR.test(n.oficina) ? ' · assessoria ' + n.oficina : '')); if (obs) cpLog(n, 'Obs: ' + obs); S.facp.push(n); view.modal = null; }); return; }
+      const alvo = S.facp.find((x) => x.id === p.id), mud = [];
+      Object.keys(nv).forEach((k) => { const de = alvo[k] == null ? '' : alvo[k], para = nv[k] == null ? '' : nv[k]; if (String(de) !== String(para)) mud.push([k, de, para]); });
+      if (!mud.length && !obs) { view.modal = null; render(); return; }
+      act('OS ' + alvo.os + ': ' + (mud.length ? mud.map((m) => FACP_ROT[m[0]]).join(', ') + ' alterado' + (mud.length > 1 ? 's' : '') : 'observação') + '.', () => {
+        mud.forEach(([k, de, para]) => { if ((k === 'qtd' || k === 'vPeca') && alvo.vPedido != null) alvo.vPedido = null; alvo[k] = nv[k];
+          const fmt = (x) => x === true ? 'sim' : x === false ? 'não' : /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? dmy(x) : (x === '' ? 'vazio' : String(x));
+          cpLog(alvo, FACP_ROT[k].replace(/^./, (c) => c.toUpperCase()) + ': ' + fmt(de) + ' → ' + fmt(para)); });
+        if (obs) cpLog(alvo, 'Obs: ' + obs);
+        view.modal = null;
+      });
+    }
+  }, true);
+  document.addEventListener('input', (e) => { if (e.target.id === 'facpQ') { facpF().q = e.target.value; cpRerender('facpQ'); } });
+  document.addEventListener('change', (e) => { const t = e.target, F = view.facpF; if (!F) return;
+    const alk = { alSt: 'st', alOf: 'of', alOs: 'os', alTipo: 'tipo', alCli: 'cli' }[t.id]; if (alk) { (F.al = F.al || {})[alk] = t.value; render(); return; }
+    if (t.id === 'facpSit') { F.sit = t.value; render(); } else if (t.id === 'facpOf') { F.of = t.value; render(); } else if (t.id === 'facpCli') { F.cli = t.value; render(); } });
+
+
+  // =====================================================================
+  // Produção: dados (abas PcpPedidos e PcpFollowups, Configs pcpCap e pcpAval) e o funil Produção do Ploomes
+  // =====================================================================
+  // follow-ups e observações: linhas da aba -> S.facFU / S.facFUObs (por assessoria), como o protótipo usa
+  function prepara(){
+    const s = ctx.getS(); if (!s.pcp) return;
+    if (!Array.isArray(s.facp)) s.facp = [];
+    s.facFU = {}; s.facFUObs = {};
+    (s.pcpFU || []).forEach((r) => { const m = r.tipo === 'obs' ? s.facFUObs : s.facFU; (m[r.of] = m[r.of] || []).push(r); });
+    Object.values(s.facFU).forEach((L) => L.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || String(a.em || '').localeCompare(String(b.em || ''))));
+    Object.values(s.facFUObs).forEach((L) => L.sort((a, b) => String(a.em || '').localeCompare(String(b.em || ''))));
+    if (!s.facCap || typeof s.facCap !== 'object') s.facCap = {};
+    if (!s.facAval || typeof s.facAval !== 'object') s.facAval = {};
+    // fichas técnicas e capacidade da antiga aba Carga vinham do PCP antigo (não estão em produção)
+    if (!s.px) s.px = { cap: {}, fichas: [], prod: [] };
+  }
+  // antes de gravar: S.facFU / S.facFUObs -> linhas da aba (cada registro ganha id, assessoria e tipo)
+  function antesDeSalvar(){
+    const s = ctx.getS(); if (!s.pcp) return;
+    const rows = [];
+    [['fu', s.facFU || {}], ['obs', s.facFUObs || {}]].forEach(([tipo, m]) => Object.keys(m).forEach((of) => (m[of] || []).forEach((x) => {
+      if (!x || typeof x !== 'object') return;
+      if (!x.id) x.id = tipo + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      x.of = of; x.tipo = tipo; if (!x.data) x.data = String(x.em || '').slice(0, 10) || HOJE;
+      rows.push(x);
+    })));
+    s.pcpFU = rows;
+  }
+  // Cards do funil Produção -> pedidos. Card novo vira pedido (a alocar, se no Ploomes está ALOCAR); o que já existe no
+  // sistema não muda de assessoria nem de data acordada pelo Ploomes. Card que chegou em Acabamento/Faturados com o
+  // pedido ainda aberto vira "voltou da assessoria".
+  const PLO_RET = 18;
+  function ploSincroniza(){
+    const s = ctx.getS(); if (!s.pcp || !Array.isArray(s.pcpPlo)) return 0;
+    ensureFacp(); let n = 0;
+    s.pcpPlo.forEach((d) => {
+      if (!d || !d.deal || !d.os) return;
+      const of = String(d.oficina || '').trim().toUpperCase(), alocar = !of || FACP_ALOCAR.test(of), bg = /^BRAGAN/.test(cpNorm(of));
+      const its = s.facp.filter((p) => String(p.deal || '') === String(d.deal));
+      if (!its.length) {
+        const p = { id: 'pl' + d.deal, deal: String(d.deal), os: String(d.os), cli: d.cli || '', canal: '', refStoffa: d.ref || '', refCli: '', desc: d.desc || '', qtd: +d.qtd || 0,
+          vPeca: null, vSemIcm: null, vPedido: d.valor == null || d.valor === '' ? null : +d.valor, saida: alocar ? '' : (d.inicio || ''), acordada: alocar ? '' : (d.acordada || ''),
+          entrega: '', oficina: alocar ? 'ALOCAR' : bg ? 'BRAGANÇA' : of, bg: bg ? 1 : 0, mo: null, vp: false, ficha: false, nf: '', pagoEm: '', obsPlan: '', log: [] };
+        if (!alocar && +d.etapaOrd >= PLO_RET) p.entregaX = true;
+        cpLog(p, 'Veio do Ploomes (' + (d.etapa || 'funil Produção') + ')' + (alocar ? ': a alocar' : ': assessoria ' + p.oficina + (p.acordada ? ', acordada ' + dmy(p.acordada) : '')));
+        s.facp.push(p); n++; return;
+      }
+      // pedido inteiro ainda a alocar: acompanha o corte do Ploomes
+      if (its.length === 1 && FACP_ALOCAR.test(its[0].oficina || '') && +d.qtd > 0 && +its[0].qtd !== +d.qtd && !its[0].qtdCort) {
+        cpLog(its[0], 'Ploomes: corte real ' + int(its[0].qtd) + ' → ' + int(+d.qtd) + ' peças'); its[0].qtd = +d.qtd; n++;
+      }
+      if (+d.etapaOrd >= PLO_RET) its.forEach((p) => {
+        if (FACP_ALOCAR.test(p.oficina || '') || p.entrega || p.entregaX) return;
+        p.entregaX = true; cpLog(p, 'Ploomes: card em ' + (d.etapa || 'Acabamento') + ' (voltou da assessoria)'); n++;
+      });
+    });
+    return n;
+  }
+  let ploLendo = false;
+  function ploAtualizar(forcar){
+    const s = ctx.getS(); if (!s.pcp || ploLendo) return;
+    ploLendo = true; if (forcar) render();
+    ctx.api.chamar('pcp.ploomes', { forcar: !!forcar }).then((r) => {
+      const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; ploLendo = false;
+      const n = ploSincroniza();
+      if (n) ctx.salvarCom('PCP SP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
+      if (forcar) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
+      if (view.tela === 'facp') render();
+    }).catch((err) => { ploLendo = false; if (forcar || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar) render(); });
+  }
+  function facpPloBtn(){
+    const u = S.pcpPloSync;
+    return '<button type="button" class="btn sm fa-plo" data-facp="plo"' + (ploLendo ? ' disabled' : '') + ' title="' + (u && u.em ? 'Última leitura do funil Produção: ' + esc(dmy(u.em.slice(0, 10)) + ' ' + u.em.slice(11, 16)) : 'O funil Produção ainda não foi lido') + '">' + (ploLendo ? 'Lendo o Ploomes…' : 'Atualizar do Ploomes') + '</button>';
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facp="plo"]'); if (!b) return; e.stopPropagation(); e.preventDefault(); ploAtualizar(true); }, true);
+
+  const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
+    facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),
+    facpDel: () => facpDelModal(), facpAtr: () => facpAtrModal(), facpFx: () => facpFxModal(), facpKpi: () => facpKpiModal(), facpPg: () => facpPgModal() };
+
+  // filtros com busca das tabelas (mesma lista da Diretoria): fk = quadros do topo, fa = Alocação/Acompanhamento
+  function msfDef(key){
+    const p = String(key || '').split(':');
+    if (p[0] === 'fk') { const A = view.facpKF || (view.facpKF = {}), k = p[1]; if (!Array.isArray(A[k])) A[k] = []; return { get: () => A[k], set: (a) => { A[k] = a; }, opts: () => { const o = (view.facpKOpc || {})[k] || []; return A.ord && A.ord.k === k && A.ord.d === 'desc' ? o.slice().reverse() : o; },
+      sort: { get: () => A.ord && A.ord.k === k ? A.ord.d : '', set: (d) => { A.ord = A.ord && A.ord.k === k && A.ord.d === d ? null : { k, d }; } } }; }
+    if (p[0] === 'fa') { const A = facpAlF(), k = p[1]; return { get: () => A[k], set: (a) => { A[k] = a; }, opts: () => { const o = (view.facpAlOpc || {})[k] || []; return A.ord && A.ord.k === k && A.ord.d === 'desc' ? o.slice().reverse() : o; },
+      sort: { get: () => A.ord && A.ord.k === k ? A.ord.d : '', set: (d) => { A.ord = A.ord && A.ord.k === k && A.ord.d === d ? null : { k, d }; } } }; }
+    return null;
+  }
+  return {
+    telas: PCPSP_TELAS, msfDef,
+    prepara, antesDeSalvar, ploSincroniza,
+    // primeira carga: cria os pedidos que faltam com o que o servidor já mandou e pede uma leitura nova (se passou de 15 min)
+    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) ctx.salvarCom('PCP SP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
+    render(){
+      const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP SP</h1></div><p>Sem acesso ao PCP SP.</p>'; return; }
+      const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
+      renderFacp();
+    },
+    ehModal: (m) => Object.prototype.hasOwnProperty.call(MODAIS, m || ''),
+    modal(){ const f = MODAIS[view.modal]; return f ? f() : ''; },
+    // menu: os três itens apontam para a mesma tela, cada um numa visão
+    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
+    pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
+    // número no menu: produtos para alocar
+    badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
+      nb.hidden = !n; nb.textContent = n ? String(n) : ''; nb.title = n ? n + (n === 1 ? ' produto para alocar' : ' produtos para alocar') : ''; nb.parentElement.setAttribute('aria-label', 'Alocação' + (n ? ', ' + n + ' para alocar' : '')); },
+    depois(){ try { facpPvRows(); } catch (e) {} }
+  };
+}

@@ -1,9 +1,9 @@
 // Níveis de acesso: cada perfil libera módulos inteiros; um usuário pode ser personalizado (módulos só dele).
 // Guardado na Config "acesso" = { perfis: [{ id, nome, mods }], usuarios: { nome: { perfil, mods|null } } }.
 // "cfg" é o módulo de administração: quem tem cfg é administrador também no servidor (Sync.admins).
-export const AC_MODS = [['dir', 'Diretoria'], ['fin', 'Financeiro'], ['rh', 'RH'], ['cfg', 'Configurações (admin)']];
-export const AC_TELAS = { dir: ['dirr', 'dird', 'dirk', 'rel'], fin: ['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'], rh: ['rho', 'rhc', 'rhp'], cfg: ['cfg'] };
-export const AC_ORDEM = ['dirr', 'dird', 'dirk', 'pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'rho', 'rhc', 'rhp', 'cfg'];
+export const AC_MODS = [['dir', 'Diretoria'], ['fin', 'Financeiro'], ['pcpsp', 'PCP SP'], ['rh', 'RH'], ['cfg', 'Configurações (admin)']];
+export const AC_TELAS = { dir: ['dirr', 'dird', 'dirk', 'rel'], fin: ['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'], pcpsp: ['facp'], rh: ['rho', 'rhc', 'rhp'], cfg: ['cfg'] };
+export const AC_ORDEM = ['dirr', 'dird', 'dirk', 'pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'facp', 'rho', 'rhc', 'rhp', 'cfg'];
 
 export const acModNome = (k) => (AC_MODS.find((m) => m[0] === k) || [k, k])[1];
 
@@ -11,10 +11,11 @@ export const acModNome = (k) => (AC_MODS.find((m) => m[0] === k) || [k, k])[1];
 export function acessoPadrao(usuarios, admins) {
   const A = {
     perfis: [
-      { id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'rh', 'cfg'] },
+      { id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'pcpsp', 'rh', 'cfg'] },
       { id: 'fin', nome: 'Financeiro', mods: ['fin'] },
       { id: 'dir', nome: 'Diretoria', mods: ['dir'] },
       { id: 'rh', nome: 'RH', mods: ['rh'] },
+      { id: 'pcpsp', nome: 'PCP SP', mods: ['pcpsp'] },
     ],
     usuarios: {},
   };
@@ -48,5 +49,15 @@ export function comRh(A) {
   const adm = A.perfis.find((p) => p.id === 'adm');
   if (adm && Array.isArray(adm.mods) && !adm.mods.includes('rh')) adm.mods.splice(Math.max(0, adm.mods.indexOf('cfg')), 0, 'rh');
   if (!A.perfis.some((p) => p.id === 'rh')) A.perfis.push({ id: 'rh', nome: 'RH', mods: ['rh'] });
+  return A;
+}
+
+// Acessos salvos antes do PCP SP (03/12/2026): o perfil Administrador ganha o PCP SP e passa a existir o perfil PCP SP.
+// Só muda a cópia em memória; fica gravado quando um administrador salvar os acessos.
+export function comPcp(A) {
+  if (!acessoValido(A)) return A;
+  const adm = A.perfis.find((p) => p.id === 'adm');
+  if (adm && Array.isArray(adm.mods) && !adm.mods.includes('pcpsp')) { const i = adm.mods.indexOf('fin'); adm.mods.splice(i < 0 ? 0 : i + 1, 0, 'pcpsp'); }
+  if (!A.perfis.some((p) => p.id === 'pcpsp')) A.perfis.push({ id: 'pcpsp', nome: 'PCP SP', mods: ['pcpsp'] });
   return A;
 }

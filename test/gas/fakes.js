@@ -86,6 +86,7 @@ export function criarFakes({ agora = () => Date.now() } = {}) {
       Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, txt) => Array.from(crypto.createHash(alg).update(txt, 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b)),
       getUuid: () => crypto.randomUUID(),
+      sleep: () => {},
       formatDate: (d, tz, fmt) => {
         const p = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
         return fmt === "yyyy-MM-dd'T'HH:mm" ? p.replace(' ', 'T') : p.slice(0, 10);

@@ -4,7 +4,7 @@ import { acessoPadrao, modsDe, telasDe, comCfg } from '../../src/app/acessos.js'
 describe('níveis de acesso', () => {
   const A = acessoPadrao(['Lucca', 'Viviane', 'Cris'], ['Lucca']);
   it('antes de salvar: administrador com tudo, os demais com Financeiro', () => {
-    expect(modsDe(A, 'Lucca')).toEqual(['dir', 'fin', 'rh', 'cfg']);
+    expect(modsDe(A, 'Lucca')).toEqual(['dir', 'fin', 'pcpsp', 'rh', 'cfg']);
     expect(modsDe(A, 'Viviane')).toEqual(['fin']);
     expect(modsDe(A, 'Ninguém')).toEqual([]);
   });
@@ -32,5 +32,21 @@ describe('módulo RH', () => {
     expect(antigo.perfis[0].mods).toEqual(['dir', 'fin', 'rh', 'cfg']);
     expect(antigo.perfis.map((p) => p.id)).toEqual(['adm', 'fin', 'rh']);
     expect(telasDe(antigo, 'Lucca')).toContain('rhp');
+  });
+});
+
+describe('módulo PCP SP', () => {
+  it('perfil PCP SP vê a tela das assessorias; acessos antigos ganham o PCP SP no administrador', async () => {
+    const { comPcp, comRh } = await import('../../src/app/acessos.js');
+    const A = acessoPadrao(['Lucca', 'Bia'], ['Lucca']);
+    A.usuarios.Bia = { perfil: 'pcpsp', mods: null };
+    expect(telasDe(A, 'Bia')).toEqual(['facp', 'cfg']);
+    expect(telasDe(A, 'Lucca')).toContain('facp');
+    const antigo = { perfis: [{ id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'rh', 'cfg'] }, { id: 'fin', nome: 'Financeiro', mods: ['fin'] }], usuarios: { Lucca: { perfil: 'adm', mods: null } } };
+    comPcp(comRh(antigo));
+    expect(antigo.perfis[0].mods).toEqual(['dir', 'fin', 'pcpsp', 'rh', 'cfg']);
+    expect(antigo.perfis.map((p) => p.id)).toEqual(['adm', 'fin', 'rh', 'pcpsp']);
+    comPcp(antigo);
+    expect(antigo.perfis[0].mods.filter((m) => m === 'pcpsp')).toHaveLength(1);
   });
 });

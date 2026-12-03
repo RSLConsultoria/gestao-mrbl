@@ -684,14 +684,16 @@ export function criarDiretoria(ctx){
   // ---------- filtro com busca + selecionar todos ----------
   // Cada filtro guarda uma lista de valores escolhidos; lista vazia = sem filtro.
   let msf = null;
-  const msfDef = (key) => dirMsfDef(key);
+  // filtros de outras telas (PCP SP) usam a mesma lista: ctx.msfExtra devolve a definição deles
+  const msfDef = (key) => dirMsfDef(key) || (ctx.msfExtra ? ctx.msfExtra(key) : null);
   function msfHostEl(){
     let h = document.getElementById('msfHost'); if (h) return h;
     h = document.createElement('div'); h.id = 'msfHost'; document.body.appendChild(h);
     const stop = (e) => e.stopPropagation();
     h.addEventListener('click', (e) => { stop(e); const b = e.target.closest('[data-msfa]'); if (!b || !msf) return; const d = msfDef(msf.key); if (!d) return;
       if (b.dataset.msfa === 'limpar') { d.set([]); msf.q = ''; const i = h.querySelector('.msfq'); if (i) { i.value = ''; i.focus(); } render(); msfLista(); }
-      if (b.dataset.msfa === 'ok') msfClose(); });
+      if (b.dataset.msfa === 'ok') msfClose();
+      if ((b.dataset.msfa === 'asc' || b.dataset.msfa === 'desc') && d.sort) { d.sort.set(b.dataset.msfa); render(); msfLista(); msfPos(); } });
     h.addEventListener('mousedown', stop);
     h.addEventListener('input', (e) => { stop(e); if (e.target.classList.contains('msfq') && msf) { msf.q = e.target.value; msfLista(); } });
     h.addEventListener('change', (e) => { stop(e); const t = e.target; if (!msf || t.type !== 'checkbox') return; const d = msfDef(msf.key); if (!d) return;
@@ -715,6 +717,7 @@ export function criarDiretoria(ctx){
     const all = box.querySelector('[data-msfall]'); if (all) all.indeterminate = nSel > 0 && nSel < vis.length;
     const n = h.querySelector('.msfn'); if (n) n.textContent = sel.size ? sel.size + (sel.size === 1 ? ' selecionado' : ' selecionados') : 'Sem filtro (mostra tudo)';
     const lp = h.querySelector('[data-msfa="limpar"]'); if (lp) lp.disabled = !sel.size;
+    if (d.sort) { const od = d.sort.get(); h.querySelectorAll('.msfo [data-msfa]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.msfa === od))); }
   }
   function msfOpen(btn){
     const key = btn.dataset.msf, d = msfDef(key); if (!d) return;
@@ -723,6 +726,7 @@ export function criarDiretoria(ctx){
     const h = msfHostEl();
     h.innerHTML = '<div class="msf" role="dialog" aria-label="Filtro">' +
       '<div class="msfs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" class="msfq" placeholder="Digite para buscar" autocomplete="off" aria-label="Buscar opção"></div>' +
+      (d.sort ? '<div class="msfo"><span>Ordenar</span><button type="button" data-msfa="asc" title="Ordem crescente">▲ A→Z</button><button type="button" data-msfa="desc" title="Ordem decrescente">▼ Z→A</button></div>' : '') +
       '<div class="msfl"></div><div class="msff"><span class="msfn"></span><span class="grow"></span><button type="button" class="lnk" data-msfa="limpar">Limpar</button><button type="button" class="btn sm" data-msfa="ok">Fechar</button></div></div>';
     msfLista();
     // a lista abre com altura para mostrar todas as opções, sem rolagem
