@@ -1315,7 +1315,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       'table{width:100%;border-collapse:collapse;margin:0 0 .55em;table-layout:auto}td,th{border:1px solid #555;padding:.3em .5em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.25}' +
       'th{color:#000;font-weight:700;text-transform:uppercase;font-size:.84em;letter-spacing:.02em}th.lb{background:var(--cor);width:9.6em;min-width:9.6em;max-width:9.6em;font-size:.92em;letter-spacing:.03em;overflow-wrap:normal;word-break:normal;hyphens:manual}' +
       '.nw{white-space:nowrap}' +
-      'table.wrap{height:1px;margin:0 0 .55em}td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none;height:100%}td.wr+td.wr,td.wr+th.wr{padding-left:.55em}td.wr>table{height:100%;margin:0}' +
+      // blocos lado a lado (Componentes | Linha e fio | Etiquetas): mesma altura; o que não cabe desce para a linha de baixo
+      'table.wrap{display:block;margin:0 0 .55em}table.wrap>tbody{display:flex;flex-direction:column;gap:.55em}table.wrap>tbody>tr{display:flex;flex-wrap:wrap;gap:.55em;align-items:stretch}' +
+      'td.wr,th.wr{display:flex;flex:1 1 auto;min-width:0;border:0;padding:0;background:none}td.wr>table{flex:1 1 auto;margin:0}.mat{min-width:0}' +
       'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
       '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.12em;padding:.3em;margin:0 0 .55em;font-size:1.2em}' +
       '.corpo{display:grid;grid-template-columns:minmax(0,1fr) 24%;gap:.55em;align-items:start}.mat>table:last-child{margin-bottom:0}' +
