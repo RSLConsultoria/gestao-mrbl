@@ -132,6 +132,21 @@ var PloomesFicha = {
     if (r.getResponseCode() >= 300) return null;
     return 'data:' + (a.ContentType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(r.getContent());
   },
+  // campo de imagem (ex.: "Foto da Piloto - Frente"): o valor é o endereço da imagem no armazenamento do Ploomes
+  imagemUrl_: function (url) {
+    if (!/^https:\/\//i.test(url || '')) return null;
+    var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) return null;
+    var b = r.getBlob(), bytes = r.getContent();
+    if (bytes.length > 6e6) return null;
+    return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(bytes);
+  },
+  // valor de foto de um campo: imagem (endereço) ou anexo
+  foto_: function (p, chave) {
+    if (p.StringValue && /^https:\/\//i.test(p.StringValue)) return PloomesFicha.imagemUrl_(p.StringValue);
+    if (p.AttachmentValueId) return PloomesFicha.imagem_(p.AttachmentValueId, chave);
+    return null;
+  },
   montar: function (d, sess) {
     if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode gerar a ficha.');
     var chave = Ploomes.chave_(), dealId = parseInt(d && d.deal, 10);
@@ -162,13 +177,26 @@ var PloomesFicha = {
       .map(function (pg) { return { nome: pg.Name, html: pg.BodySourceCode || '' }; });
     if (!paginas.length) throw Auth.erro('ficha_sem_paginas', 'A proposta ' + (q.QuoteNumber || q.Id) + ' não tem as páginas Matéria prima, PROD - CORTE e Ficha de Produção.');
     // negócio da proposta (os campos do cabeçalho e as listas do negócio vêm dele) e as fotos
-    var dq = PloomesFicha.um_('Deals?$filter=Id eq ' + q.DealId + '&$select=Id,Title,ContactName&$expand=' + encodeURIComponent('Stage($select=Name),OtherProperties($select=' + vals + ')'), chave) || {};
+    var dq = PloomesFicha.um_('Deals?$filter=Id eq ' + q.DealId + '&$select=Id,Title,ContactName,OriginDealId&$expand=' + encodeURIComponent('Stage($select=Name),OtherProperties($select=' + vals + ')'), chave) || {};
     var chavesImg = {};
-    paginas.forEach(function (pg) { (pg.html.match(/field-key="(deal_[^"]+)"/g) || []).forEach(function (x) { chavesImg[x.slice(11, -1)] = 1; }); });
+    paginas.forEach(function (pg) { (pg.html.match(/<img\b[^>]*\sfield-key="deal_[^"]+"/g) || []).forEach(function (x) { chavesImg[x.match(/field-key="(deal_[^"]+)"/)[1]] = 1; }); });
     var imgs = {};
-    (dq.OtherProperties || []).forEach(function (p) {
-      if (!chavesImg[p.FieldKey] || !p.AttachmentValueId || imgs[p.FieldKey]) return;
-      try { var u = PloomesFicha.imagem_(p.AttachmentValueId, chave); if (u) imgs[p.FieldKey] = u; } catch (e) { /* sem a foto, a ficha sai do mesmo jeito */ }
+    dq.OtherProperties = dq.OtherProperties || [];
+    var pegaFotos = function (props, copiar) {
+      (props || []).forEach(function (p) {
+        if (!chavesImg[p.FieldKey] || imgs[p.FieldKey] || !(p.AttachmentValueId || /^https:\/\//i.test(p.StringValue || ''))) return;
+        try { var u = PloomesFicha.foto_(p, chave); if (u) { imgs[p.FieldKey] = u; if (copiar) dq.OtherProperties.push({ FieldKey: p.FieldKey, StringValue: p.StringValue, AttachmentValueId: p.AttachmentValueId }); } } catch (e) { /* sem a foto, a ficha sai do mesmo jeito */ }
+      });
+    };
+    pegaFotos(dq.OtherProperties, false);
+    // foto que falta no card da proposta: procura no card da OS e no card de origem (desenvolvimento)
+    var faltam = Object.keys(chavesImg).filter(function (k) { return !imgs[k]; });
+    [dealId, dq.OriginDealId].forEach(function (outro) {
+      if (!faltam.length || !outro || String(outro) === String(dq.Id)) return;
+      var f = faltam.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
+      var o = null; try { o = PloomesFicha.um_('Deals?$filter=Id eq ' + outro + '&$select=Id&$expand=' + encodeURIComponent('OtherProperties($filter=' + f + ';$select=FieldKey,StringValue,AttachmentValueId)'), chave); } catch (e) { o = null; }
+      if (o) pegaFotos(o.OtherProperties, true);
+      faltam = Object.keys(chavesImg).filter(function (k) { return !imgs[k]; });
     });
     delete q.Pages;
     return { proposta: { id: q.Id, numero: q.QuoteNumber, revisao: q.ReviewNumber, card: card.Id }, quote: q, deal: { Id: dq.Id, Title: dq.Title, ContactName: dq.ContactName, Stage: dq.Stage, OtherProperties: dq.OtherProperties || [] }, paginas: paginas, imgs: imgs };

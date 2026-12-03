@@ -79,7 +79,7 @@ export function criarFakes({ agora = () => Date.now() } = {}) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => props.set(k, v) }) },
     // UrlFetchApp e ScriptApp: os testes trocam fetches.responder para simular GitHub e Apps Script API.
     fetches,
-    UrlFetchApp: { fetch(url, o) { const f = fetches; f.feitos.push({ url, o: o || {} }); const r = f.responder(url, o || {}); return { getResponseCode: () => r.code, getContentText: () => r.body }; } },
+    UrlFetchApp: { fetch(url, o) { const f = fetches; f.feitos.push({ url, o: o || {} }); const r = f.responder(url, o || {}); return { getResponseCode: () => r.code, getContentText: () => r.body, getContent: () => Array.from(Buffer.from(String(r.body || ''))), getBlob: () => ({ getContentType: () => r.type || 'image/jpeg' }) }; } },
     ScriptApp: { getScriptId: () => 'SCRIPT123', getOAuthToken: () => 'tok', requireScopes: () => {}, AuthMode: { FULL: 'FULL' } },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' },
@@ -87,6 +87,7 @@ export function criarFakes({ agora = () => Date.now() } = {}) {
       computeDigest: (alg, txt) => Array.from(crypto.createHash(alg).update(txt, 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b)),
       getUuid: () => crypto.randomUUID(),
       sleep: () => {},
+      base64Encode: (bytes) => Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString('base64'),
       formatDate: (d, tz, fmt) => {
         const p = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
         return fmt === "yyyy-MM-dd'T'HH:mm" ? p.replace(' ', 'T') : p.slice(0, 10);

@@ -1147,6 +1147,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // Ficha técnica: páginas Matéria prima, PROD - CORTE e Ficha de Produção da proposta do Ploomes
   // (card do campo IdCardProposta), preenchidas com os produtos da proposta e repaginadas.
   // =====================================================================
+  const FOTO_LAB = { 'deal_1D216763-D28F-4AF0-B53A-0572ED3B7651': 'Frente', 'deal_11634D98-8A42-44A5-BE95-727314BFCE4F': 'Costas' };
   const FICHA_TIT = { 'MATERIA PRIMA': 'MATÉRIA PRIMA', 'PROD - CORTE': 'PRODUÇÃO CORTE', 'FICHA DE PRODUCAO': 'PRODUÇÃO' };
   const fichaCache = {};
   function fichaCarregar(id){
@@ -1259,7 +1260,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = fVals(f.getAttribute('key'), f.getAttribute('format'), ctxDe(f), D).join(' / '); });
     // escondidos pelo Ploomes (condição falsa, campos auxiliares)
     root.querySelectorAll('[style]').forEach((x) => { if (/display\s*:\s*none/i.test(x.getAttribute('style') || '')) x.remove(); });
-    root.querySelectorAll('img').forEach((im) => { const k = im.getAttribute('field-key'), u = k && D.imgs && D.imgs[k]; if (u) { im.setAttribute('src', u); im.className = 'ft'; } else im.remove(); });
+    // fotos da peça (frente e costas): saem do meio das tabelas e vão para a coluna de fotos da página
+    const fotos = [];
+    root.querySelectorAll('img').forEach((im) => { const k = im.getAttribute('field-key'), u = k && D.imgs && D.imgs[k];
+      if (u && !fotos.some((f) => f.k === k)) fotos.push({ k, src: u, lab: FOTO_LAB[k] || 'Foto' }); im.remove(); });
     root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = ''; });
     // cores do modelo (amarelo na Matéria prima, rosa na Produção, cinza nos títulos das colunas) ficam; o resto do visual sai
     const cores = {};
@@ -1289,27 +1293,38 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (vazio(t)) t.remove(); });
     root.querySelectorAll('[data-bg]').forEach((x) => { x.style.backgroundColor = x.getAttribute('data-bg'); x.removeAttribute('data-bg'); });
     const cor = Object.entries(cores).sort((a, b) => b[1] - a[1])[0];
-    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f' };
+    // célula curta não quebra no meio ("LINHA 120", "PRETO - 125")
+    root.querySelectorAll('td,th').forEach((c) => { const t = c.textContent.replace(/\u00a0/g, ' ').trim(); if (t && t.length <= 12 && !c.classList.contains('lb') && !c.classList.contains('wr')) c.classList.add('nw'); });
+    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', fotos };
   }
   function fichaDoc(D, p){
     const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
-    const pags = D.paginas.map((pg) => { let h = '', cor = '#ffff8f'; try { const r = fPagina(pg, D); h = r.html; cor = r.cor; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
-      // faixa com o nome da página depois do cabeçalho (primeira tabela)
-      const i = h.indexOf('</table>'); const band = '<div class="band">' + esc(nome(pg)) + '</div>';
-      return '<section class="pg" style="--cor:' + esc(cor) + '"><div class="in">' + (i > 0 ? h.slice(0, i + 8) + band + h.slice(i + 8) : band + h) + '</div></section>'; }).join('');
+    const pags = D.paginas.map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+      // cabeçalho, faixa com o nome da página, descrição; depois o corpo (com a coluna das fotos, se houver)
+      const box = new DOMParser().parseFromString('<div id="r">' + h + '</div>', 'text/html').getElementById('r');
+      const filhos = [...box.children], tabs = filhos.filter((x) => x.tagName === 'TABLE'), cab = tabs[0] || null, desc = tabs[1] || null;
+      const resto = filhos.filter((x) => x !== cab && x !== desc).map((x) => x.outerHTML).join('');
+      const band = '<div class="band">' + esc(nome(pg)) + '</div>';
+      const figs = fotos.map((f) => '<figure><figcaption>' + esc(f.lab) + '</figcaption><img src="' + f.src + '" alt="' + esc('Foto da peça · ' + f.lab) + '"></figure>').join('');
+      const corpo = fotos.length ? '<div class="corpo"><div class="mat">' + resto + '</div><aside class="fotos">' + figs + '</aside></div>' : resto;
+      return '<section class="pg" style="--cor:' + esc(cor) + '"><div class="in">' + (cab ? cab.outerHTML : '') + band + (desc ? desc.outerHTML : '') + corpo + '</div></section>'; }).join('');
     const css = '@page{size:A4 landscape;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
       'body{font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.pg{width:287mm;height:200mm;overflow:hidden;page-break-after:always;break-after:page;margin:0 auto}.pg:last-child{page-break-after:auto;break-after:auto}' +
+      '.pg{width:287mm;height:200mm;overflow:hidden;page-break-after:always;break-after:page;margin:0 auto;padding:1.5mm}.pg:last-child{page-break-after:auto;break-after:auto}' +
       '.in{font-size:calc(9.5px * var(--fs,1));transform-origin:top left}' +
-      'table{width:100%;border-collapse:collapse;margin:0 0 .35em;table-layout:auto}td,th{border:1px solid #555;padding:.18em .35em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.2}' +
-      'th{color:#000;font-weight:700;text-transform:uppercase;font-size:.84em}th.lb{background:var(--cor);width:9%;min-width:7.5em;font-size:.95em;letter-spacing:.02em;overflow-wrap:normal;word-break:normal;hyphens:manual}' +
-      'td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none}td.wr+td.wr{padding-left:.4em}table.wrap{margin:0}td.wr>table:last-child,th.wr>table:last-child{margin-bottom:0}' +
+      'table{width:100%;border-collapse:collapse;margin:0 0 .55em;table-layout:auto}td,th{border:1px solid #555;padding:.3em .5em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.25}' +
+      'th{color:#000;font-weight:700;text-transform:uppercase;font-size:.84em;letter-spacing:.02em}th.lb{background:var(--cor);width:9.6em;min-width:9.6em;max-width:9.6em;font-size:.92em;letter-spacing:.03em;overflow-wrap:normal;word-break:normal;hyphens:manual}' +
+      '.nw{white-space:nowrap}' +
+      'table.wrap{height:1px;margin:0 0 .55em}td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none;height:100%}td.wr+td.wr,td.wr+th.wr{padding-left:.55em}td.wr>table{height:100%;margin:0}' +
       'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
-      '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.08em;padding:.25em;margin:.15em 0 .45em;font-size:1.15em}' +
-      'img.ft{max-width:100%;max-height:62mm;object-fit:contain;display:block;margin:0 auto}.av{color:#b42318;font-weight:700}' +
+      '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.12em;padding:.3em;margin:0 0 .55em;font-size:1.2em}' +
+      '.corpo{display:grid;grid-template-columns:minmax(0,1fr) 24%;gap:.55em;align-items:start}.mat>table:last-child{margin-bottom:0}' +
+      '.fotos{display:flex;flex-direction:column;gap:.55em}.fotos figure{margin:0;border:1px solid #555;background:#fff;break-inside:avoid}' +
+      '.fotos figcaption{background:var(--cor);border-bottom:1px solid #555;font-weight:700;text-align:center;text-transform:uppercase;font-size:.84em;letter-spacing:.12em;padding:.3em}' +
+      '.fotos img{display:block;width:100%;height:68mm;object-fit:contain;padding:2mm}.av{color:#b42318;font-weight:700}' +
       '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
-    const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight;function h(){return i.scrollHeight;}' +
+    const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
       'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha OS ' + esc(p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';

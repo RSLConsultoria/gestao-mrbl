@@ -182,3 +182,28 @@ describe('PCP SP: tipo de produto e comentários no Ploomes', () => {
     expect(chamar(g, 'pcp.interacao', { itens: [{ deal: '1', texto: 'x' }] }, tok.Viviane).codigo).toBe('sem_permissao');
   });
 });
+
+describe('PCP SP: fotos da peça na ficha', () => {
+  it('foto frente/costas vem do campo de imagem; o que falta no card da proposta é buscado no card de origem', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const ID = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F', FR = 'deal_1D216763-D28F-4AF0-B53A-0572ED3B7651', CO = 'deal_11634D98-8A42-44A5-BE95-727314BFCE4F';
+    const pag = '<p><img field-key="' + FR + '" src="x"><img field-key="' + CO + '" src="x"></p><span condition-field-key="deal_OUTRO" condition-value="0">a</span>';
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url);
+      if (u.startsWith('https://imagens.ficticias/')) return { code: 200, body: 'IMG:' + u.slice(-6) };
+      if (u.includes('Deals?$filter=Id eq 5000') && u.includes(ID)) return { code: 200, body: JSON.stringify({ value: [{ Id: 5000, OtherProperties: [{ FieldKey: ID, StringValue: '777777' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777&$select=Id,LastQuoteId')) return { code: 200, body: JSON.stringify({ value: [{ Id: 777777, LastQuoteId: 42 }] }) };
+      if (u.includes('Quotes?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 42, DealId: 777777, OtherProperties: [], Sections: [], Pages: [{ Name: 'Matéria prima', BodySourceCode: pag }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777')) return { code: 200, body: JSON.stringify({ value: [{ Id: 777777, OriginDealId: 888, OtherProperties: [{ FieldKey: FR, StringValue: 'https://imagens.ficticias/frente' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 5000')) return { code: 200, body: JSON.stringify({ value: [{ Id: 5000, OtherProperties: [] }] }) };
+      if (u.includes('Deals?$filter=Id eq 888')) { expect(u).not.toContain('deal_OUTRO'); return { code: 200, body: JSON.stringify({ value: [{ Id: 888, OtherProperties: [{ FieldKey: CO, StringValue: 'https://imagens.ficticias/costas' }] }] }) }; }
+      return { code: 200, body: '{"value":[]}' };
+    };
+    const r = chamar(g, 'pcp.ficha', { deal: '5000' }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(Object.keys(r.dados.imgs).sort()).toEqual([CO, FR].sort());
+    expect(Buffer.from(r.dados.imgs[CO].split(',')[1], 'base64').toString()).toBe('IMG:costas');
+    expect(r.dados.deal.OtherProperties.map((p) => p.FieldKey)).toContain(CO);
+  });
+});
