@@ -126,6 +126,7 @@ var Db = (function () {
   // Troca todo o conteúdo de uma aba (carga inicial). Não entra no diário.
   function substituir(nome, objs) {
     var cols = SCHEMA[nome], sh = aba_(nome), n = sh.getLastRow();
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]);   // coluna nova do esquema entra no cabeçalho
     if (n > 1) sh.getRange(2, 1, n - 1, cols.length).clearContent();
     garantirLinhas_(sh, objs.length + 1);
     if (objs.length) sh.getRange(2, 1, objs.length, cols.length).setValues(objs.map(function (o) { return linha_(cols, o); }));

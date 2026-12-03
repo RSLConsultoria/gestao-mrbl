@@ -24,7 +24,7 @@ var SCHEMA = {
   // follow-ups e observações das assessorias (tipo fu ou obs)
   PcpFollowups: ['id', 'of', 'tipo', 'data', 'extra', 'criadoEm'],
   // cards do funil Produção do Ploomes (Corte a Faturados), regravados pelo servidor a cada leitura (Ploomes.js)
-  PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado'],
+  PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado', 'tipo', 'contato', 'vpeca'],
   Clientes: ['nome'],
   Config: ['chave', 'valor'],
   Logs: ['em', 'por', 'tela', 'txt']

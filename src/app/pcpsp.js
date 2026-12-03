@@ -255,7 +255,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   // ---------- Pedidos · Facções: alocação, sugestões e histórico das assessorias ----------
   const FACP_TIPOMAP = { SHORTS: 'SHORT', MACAQUINHO: 'MACACÃO', CASAQUETO: 'CASACO', TRENCH: 'TRENCH COAT', BIKER: 'SHORT' };
-  function facpTipo(p){ const w = String((p && p.desc) || '').trim().toUpperCase().split(/\s+/); let t = w[0] || ''; if (t === 'MINI' && w[1]) t = w[1]; t = FACP_TIPOMAP[t] || t; return t || 'OUTROS'; }
+  function facpTipo(p){ return facpTipoPlo(p); }
   const facpTipoN = (t) => t.charAt(0) + t.slice(1).toLowerCase();
   const facpAberto = (p) => ['oficina', 'atrasada'].includes(facpSit(p)[0]);
   const facpHash = (x) => { let h = 7; for (const c of String(x)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
@@ -517,7 +517,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   function facpCapModal(){
     if (view.facpCapVer && !view.facpCapNovo) return facpCapVerModal();
-    const novo = !!view.facpCapNovo, of = view.facpCapOf, x = facpCapInfo(of), c = novo ? {} : x.c, tipos = [...new Set(S.facp.map(facpTipo))].sort((a, b) => facpTipoN(a).localeCompare(facpTipoN(b)));
+    const novo = !!view.facpCapNovo, of = view.facpCapOf, x = facpCapInfo(of), c = novo ? {} : x.c, tipos = (tiposLista().length ? tiposLista() : [...new Set(S.facp.map(facpTipo))]).slice().sort((a, b) => facpTipoN(a).localeCompare(facpTipoN(b), 'pt-BR'));
     const mq = c.maqQ || {}, maqL = FACP_MAQL.concat(Object.keys(mq).filter((k) => !FACP_MAQL.includes(k)));
     const b = (novo ? '<label class="ff"><span>Nome da assessoria *</span><input id="fcap_nome" autocomplete="off" placeholder="Ex.: JOANA COSTURAS"></label>' : pxInfo([['Em produção agora', int(x.pcs) + ' pç em ' + x.ab.length + ' pedidos'], ['Ocupação', x.pct == null ? '—' : x.pct + '%'], ['Dias de carga', x.diasCarga ? x.diasCarga + (x.diasCarga === 1 ? ' dia' : ' dias') : '—'], ['Desabastece', x.desab ? dmy(x.desab) : x.ab.length ? '—' : 'Livre agora']])) +
       '<div class="fa-capl"><label class="ffv"><span>Capacidade de produção (peças por dia)</span><input id="fcap_cap" inputmode="numeric" class="r num" placeholder="Ex.: 120" value="' + (c.cap != null ? esc(String(c.cap)) : '') + '"></label></div>' +
@@ -645,7 +645,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '<div class="fa-algr" id="falGrade"' + (parcial ? '' : ' hidden') + '><span>Grade desta alocação * ' + (() => { const gi = facpGradeInfo(p); return '<em class="fa-grsrc' + (gi.src === 'est' ? ' est' : '') + '">' + ({ plo: 'Grade ' + gi.t[0] + (gi.t.length > 1 ? '–' + gi.t[gi.t.length - 1] : '') + ' do Ploomes', ficha: 'Grade da ficha técnica', est: 'Sem grade no Ploomes · estimada pelo tipo' })[gi.src] + '</em>'; })() + '</span><div>' + facpGrade(p).map((t) => '<label><i>' + t + '</i><input data-falg="' + t + '" inputmode="numeric" class="r num" placeholder="0" value="' + esc(gr[t] || '') + '"></label>').join('') + '</div><small class="fa-moint" id="falGradeSum"></small></div>' +
       '<label class="fa-albg"><input type="checkbox" id="fal_bg"' + (A.bg ? ' checked' : '') + '> Costurar em Bragança (vai para o PCP BG)</label>' +
       '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Assessoria *</span><span class="fa-ofw"><input id="fal_of" data-cbx="falOfL" data-novo="1" value="' + esc(A.of || '') + '" placeholder="Escolha ou escreva" autocomplete="off"><button type="button" class="pfclr" data-facp="ofclr" aria-label="Limpar assessoria" title="Limpar">×</button></span><datalist id="falOfL">' + ofs.sort().map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist></label>' +
-      '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Mão de obra (R$/peça)</span><input id="fal_mo" value="' + esc(A.mo || '') + '" inputmode="decimal" class="r num" placeholder="0,00">' + (p.vPeca ? '<small class="fa-moint">Intervalo sugerido: <b class="num">' + money(r2(p.vPeca * 0.15)) + ' a ' + money(r2(p.vPeca * 0.25)) + '</b> por peça</small>' : '') + '</label>' +
+      '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Mão de obra (R$/peça)</span><input id="fal_mo" value="' + esc(A.mo || '') + '" inputmode="decimal" class="r num" placeholder="0,00">' + (facpVPeca(p) ? '<small class="fa-moint">Intervalo sugerido (15% a 25% de ' + money(facpVPeca(p)) + '): <b class="num">' + money(r2(facpVPeca(p) * 0.15)) + ' a ' + money(r2(facpVPeca(p) * 0.25)) + '</b> por peça</small>' : '<small class="fa-moint">Sem o valor por peça no card do Ploomes: não dá para sugerir o intervalo.</small>') + '</label>' +
       '<label class="ffv"><span>Data acordada *</span><input type="date" id="fal_acord" value="' + esc(A.acordada || '') + '"></label></div>' +
       (A.of && facpCapInfo(A.of).cheia ? '<div class="cpalert red"><b>⚠️ ' + esc(A.of) + ' está com a carga cheia (' + facpCapInfo(A.of).pct + '%)</b><span>' + (facpCapInfo(A.of).desab ? 'Desabastece em ' + dmy(facpCapInfo(A.of).desab) + '. ' : '') + 'Cuidado ao alocar mais produção aqui.</span></div>' : '') +
       '</section>';
@@ -1070,7 +1070,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     Object.values(s.facFUObs).forEach((L) => L.sort((a, b) => String(a.em || '').localeCompare(String(b.em || ''))));
     if (!s.facCap || typeof s.facCap !== 'object') s.facCap = {};
     if (!s.facAval || typeof s.facAval !== 'object') s.facAval = {};
-    domAnt = fDom();
+    domAnt = fDom(); comentFoto();
     // fichas técnicas e capacidade da antiga aba Carga vinham do PCP antigo (não estão em produção)
     if (!s.px) s.px = { cap: {}, fichas: [], prod: [] };
   }
@@ -1086,6 +1086,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     })));
     s.pcpFU = rows;
     ofPloomesEnvia();
+    comentEnvia();
   }
   // Cards do funil Produção -> pedidos. Card novo vira pedido (a alocar, se no Ploomes está ALOCAR); o que já existe no
   // sistema não muda de assessoria nem de data acordada pelo Ploomes. Card que chegou em Acabamento/Faturados com o
@@ -1128,7 +1129,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const s = ctx.getS(); if (!s.pcp || ploLendo) return;
     ploLendo = true; if (forcar) render();
     ctx.api.chamar('pcp.ploomes', { forcar: !!forcar }).then((r) => {
-      const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; ploLendo = false;
+      const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; if (Array.isArray(r.tipos) && r.tipos.length) s2.pcpTipos = r.tipos; ploLendo = false;
       const n = ploSincroniza();
       if (n) ctx.salvarCom('PCP SP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       if (forcar) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
@@ -1260,14 +1261,18 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     root.querySelectorAll('[style]').forEach((x) => { if (/display\s*:\s*none/i.test(x.getAttribute('style') || '')) x.remove(); });
     root.querySelectorAll('img').forEach((im) => { const k = im.getAttribute('field-key'), u = k && D.imgs && D.imgs[k]; if (u) { im.setAttribute('src', u); im.className = 'ft'; } else im.remove(); });
     root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = ''; });
-    // limpa o visual do Ploomes: o estilo é o da ficha repaginada
+    // cores do modelo (amarelo na Matéria prima, rosa na Produção, cinza nos títulos das colunas) ficam; o resto do visual sai
+    const cores = {};
+    root.querySelectorAll('[style*="background"],[bgcolor]').forEach((x) => { const m = (x.getAttribute('style') || '').match(/background(?:-color)?\s*:\s*(rgb\([^)]*\)|#[0-9a-f]{3,6})/i), c = m ? m[1] : x.getAttribute('bgcolor');
+      if (!c) return; const v = c.replace(/\s+/g, '').toLowerCase(); if (/^(#fff(fff)?|rgb\(255,255,255\))$/.test(v)) return; x.setAttribute('data-bg', v);
+      if (!/^(rgb\((\d+),\2,\2\)|#ccc(ccc)?)$/.test(v)) cores[v] = (cores[v] || 0) + 1; });
     root.querySelectorAll('*').forEach((x) => { ['style', 'width', 'height', 'border', 'cellpadding', 'cellspacing', 'align', 'bgcolor'].forEach((a) => x.removeAttribute(a)); });
     root.querySelectorAll('table').forEach((t) => {
       const rs = [...t.rows]; if (!rs.length) return;
       const r0 = rs[0], c0 = r0.cells;
       // título da seção (linha com uma célula só) vira a célula lateral, como na ficha do almoxarifado
       if (rs.length > 1 && c0.length === 1 && /^TH$/i.test(c0[0].tagName) && (+c0[0].getAttribute('colspan') || 1) > 1) {
-        const th = doc.createElement('th'); th.className = 'lb'; th.textContent = c0[0].textContent.trim(); th.setAttribute('rowspan', String(rs.length - 1)); r0.remove(); rs[1].insertBefore(th, rs[1].firstChild); t.classList.add('sec');
+        const th = doc.createElement('th'); th.className = 'lb'; th.textContent = c0[0].textContent.trim(); if (c0[0].getAttribute('data-bg')) th.setAttribute('data-bg', c0[0].getAttribute('data-bg')); th.setAttribute('rowspan', String(rs.length - 1)); r0.remove(); rs[1].insertBefore(th, rs[1].firstChild); t.classList.add('sec');
       }
       [...t.querySelectorAll('td,th')].forEach((c) => { if (!c.textContent.replace(/ /g, ' ').trim() && !c.querySelector('img')) c.classList.add('vz'); });
     });
@@ -1282,22 +1287,25 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     [...root.querySelectorAll('table')].forEach((t) => { const cs = [...t.querySelectorAll('td,th')].filter((c) => c.closest('table') === t);
       if (cs.length && cs.every((c) => c.classList.contains('wr'))) t.classList.add('wrap');
       if (vazio(t)) t.remove(); });
-    return root.innerHTML;
+    root.querySelectorAll('[data-bg]').forEach((x) => { x.style.backgroundColor = x.getAttribute('data-bg'); x.removeAttribute('data-bg'); });
+    const cor = Object.entries(cores).sort((a, b) => b[1] - a[1])[0];
+    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f' };
   }
   function fichaDoc(D, p){
     const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
-    const pags = D.paginas.map((pg) => { let h = ''; try { h = fPagina(pg, D); } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+    const pags = D.paginas.map((pg) => { let h = '', cor = '#ffff8f'; try { const r = fPagina(pg, D); h = r.html; cor = r.cor; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
       // faixa com o nome da página depois do cabeçalho (primeira tabela)
       const i = h.indexOf('</table>'); const band = '<div class="band">' + esc(nome(pg)) + '</div>';
-      return '<section class="pg"><div class="in">' + (i > 0 ? h.slice(0, i + 8) + band + h.slice(i + 8) : band + h) + '</div></section>'; }).join('');
+      return '<section class="pg" style="--cor:' + esc(cor) + '"><div class="in">' + (i > 0 ? h.slice(0, i + 8) + band + h.slice(i + 8) : band + h) + '</div></section>'; }).join('');
     const css = '@page{size:A4 landscape;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
-      'body{font-family:Arial,Helvetica,sans-serif;color:#1d1d1d;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body{font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       '.pg{width:287mm;height:200mm;overflow:hidden;page-break-after:always;break-after:page;margin:0 auto}.pg:last-child{page-break-after:auto;break-after:auto}' +
       '.in{font-size:calc(9.5px * var(--fs,1));transform-origin:top left}' +
-      'table{width:100%;border-collapse:collapse;margin:0 0 .35em;table-layout:auto}td,th{border:1px solid #c79a9a;padding:.18em .35em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.2}' +
-      'th{background:#f7e3e3;color:#7a1f1f;font-weight:700;text-transform:uppercase;font-size:.84em}th.lb{background:#f3d6d6;color:#8f1f1f;width:9%;min-width:7.5em;font-size:.95em;letter-spacing:.02em;overflow-wrap:normal;word-break:normal;hyphens:manual}td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none}td.wr+td.wr{padding-left:.4em}table.wrap{margin:0}td.wr>table:last-child,th.wr>table:last-child{margin-bottom:0}' +
-      'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#c9a9a9}strong{font-weight:700}p{margin:0}' +
-      '.band{background:#a52a2a;color:#fff;font-weight:700;text-align:center;letter-spacing:.08em;padding:.25em;margin:.15em 0 .45em;font-size:1.15em}' +
+      'table{width:100%;border-collapse:collapse;margin:0 0 .35em;table-layout:auto}td,th{border:1px solid #555;padding:.18em .35em;text-align:center;vertical-align:middle;overflow-wrap:break-word;line-height:1.2}' +
+      'th{color:#000;font-weight:700;text-transform:uppercase;font-size:.84em}th.lb{background:var(--cor);width:9%;min-width:7.5em;font-size:.95em;letter-spacing:.02em;overflow-wrap:normal;word-break:normal;hyphens:manual}' +
+      'td.wr,th.wr{border:0;padding:0;vertical-align:top;background:none}td.wr+td.wr{padding-left:.4em}table.wrap{margin:0}td.wr>table:last-child,th.wr>table:last-child{margin-bottom:0}' +
+      'table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
+      '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.08em;padding:.25em;margin:.15em 0 .45em;font-size:1.15em}' +
       'img.ft{max-width:100%;max-height:62mm;object-fit:contain;display:block;margin:0 auto}.av{color:#b42318;font-weight:700}' +
       '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
@@ -1340,6 +1348,62 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (ruins.length) toast('Não consegui mudar no Ploomes: ' + ruins.map((x) => { const p = (ctx.getS().facp || []).find((y) => String(y.deal) === x.deal); return 'OS ' + (p ? p.os : x.deal) + ' (' + x.erro + ')'; }).join('; '), false);
     }).catch((err) => toast('Não consegui mudar a assessoria no Ploomes: ' + ((err && err.message) || err), false)), 0);
   }
+
+  // =====================================================================
+  // Comentários feitos no sistema -> registro de interação no card do Ploomes (pedido do Lucca, 03/12)
+  // Vão os registros da linha do tempo que têm texto escrito por alguém (observação, follow-up, motivo de alteração de
+  // data e de realocação) e as observações de follow-up da assessoria (vão para os cards das OS abertas nela).
+  // =====================================================================
+  let logAnt = null, obsAnt = null;
+  const COMENT = /(^|\n)Obs: |^Follow-up/;
+  function comentFoto(){ const s = ctx.getS(); logAnt = {}; (s.facp || []).forEach((p) => { logAnt[p.id] = (p.log || []).length; });
+    obsAnt = {}; Object.keys(s.facFUObs || {}).forEach((of) => { obsAnt[of] = (s.facFUObs[of] || []).length; }); }
+  const osN = (v) => String(v == null ? '' : v).replace(/^0+/, '');
+  // follow-up com uma linha por OS: cada card recebe só a linha dele (e as linhas gerais)
+  function comentTxt(p, txt){
+    if (!/^Follow-up/.test(txt)) return txt;
+    const m = txt.match(/^(Follow-up[^:]*:\s*)([\s\S]*)$/); if (!m) return txt;
+    const linhas = m[2].split('\n').filter((l) => { const o = l.match(/^\s*OS\s+(\S+)/i); return !o || osN(o[1]) === osN(p.os); });
+    return m[1] + linhas.join('\n').trim();
+  }
+  function comentEnvia(){
+    const s = ctx.getS(); if (!s.pcp) return; if (!logAnt) { comentFoto(); return; }
+    const itens = [], visto = new Set();
+    const add = (deal, texto, por) => { const k = deal + '|' + texto; if (!deal || visto.has(k)) return; visto.add(k); itens.push({ deal: String(deal), texto, por: por || '' }); };
+    (s.facp || []).forEach((p) => { const L = p.log || [], n0 = logAnt[p.id] == null ? 0 : logAnt[p.id];
+      L.slice(n0).forEach((l) => { if (l && COMENT.test(l.txt || '')) add(p.deal, 'PCP SP · OS ' + p.os + (p.oficina && !FACP_ALOCAR.test(p.oficina) ? ' · ' + p.oficina : '') + '\n' + comentTxt(p, l.txt), l.por); }); });
+    Object.keys(s.facFUObs || {}).forEach((of) => { const L = s.facFUObs[of] || [], n0 = obsAnt[of] || 0;
+      L.slice(n0).forEach((o) => { if (!o || !String(o.txt || '').trim()) return; facpFUProds(of).forEach((p) => add(p.deal, 'PCP SP · OS ' + p.os + ' · ' + of + '\nObservação do follow-up da assessoria: ' + o.txt, o.por)); }); });
+    comentFoto();
+    if (!itens.length) return;
+    const lotes = []; for (let i = 0; i < itens.length; i += 40) lotes.push(itens.slice(i, i + 40));
+    setTimeout(() => lotes.reduce((pr, lote) => pr.then(() => ctx.api.chamar('pcp.interacao', { itens: lote }).then((r) => {
+      const ruins = (r.itens || []).filter((x) => !x.ok);
+      if (ruins.length) toast('Não consegui registrar no Ploomes o comentário de ' + ruins.length + (ruins.length === 1 ? ' card' : ' cards') + ': ' + ruins.map((x) => x.erro).filter(Boolean).slice(0, 2).join('; '), false);
+    })), Promise.resolve()).catch((err) => toast('Não consegui registrar o comentário no Ploomes: ' + ((err && err.message) || err), false)), 0);
+  }
+
+  // =====================================================================
+  // Tipo de produto: campo "Produto" do card do Ploomes (produtos do grupo Modelo Roupas: "02 - CALÇA" -> CALÇA)
+  // =====================================================================
+  const tipoNome = (v) => String(v == null ? '' : v).replace(/^\s*\d+\s*-\s*/, '').trim().toUpperCase();
+  let tipoCache = null, tipoArr = null;
+  function tiposLista(){ const L = (ctx.getS().pcpTipos || []).map(tipoNome).filter(Boolean); return [...new Set(L)]; }
+  function facpTipoPlo(p){
+    const s = ctx.getS();
+    if (tipoArr !== s.pcpPlo) { tipoArr = s.pcpPlo; tipoCache = new Map((s.pcpPlo || []).map((d) => [String(d.deal), tipoNome(d.tipo)])); }
+    const t = p && p.deal ? tipoCache.get(String(p.deal)) : ''; if (t) return t;
+    // sem o campo no card: tenta pela primeira palavra da descrição, só se for um tipo da lista
+    const w = String((p && p.desc) || '').trim().toUpperCase().split(/\s+/); let x = w[0] || ''; if (x === 'MINI' && w[1]) x = w[1];
+    const sx = fSem(x), L = tiposLista();
+    return L.find((k) => { const sk = fSem(k); return sk === sx || sk === sx + 'S' || sk + 'S' === sx; }) || 'OUTROS';
+  }
+
+  // valor da peça: campo "Valor por peça" do card do Ploomes (base do intervalo da mão de obra)
+  let vpArr = null, vpCache = null;
+  function facpVPeca(p){ if (p && +p.vPeca > 0) return +p.vPeca; const s = ctx.getS();
+    if (vpArr !== s.pcpPlo) { vpArr = s.pcpPlo; vpCache = new Map((s.pcpPlo || []).map((d) => [String(d.deal), +d.vpeca || 0])); }
+    return (p && p.deal && vpCache.get(String(p.deal))) || 0; }
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
     facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),

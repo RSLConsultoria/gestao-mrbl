@@ -144,3 +144,41 @@ describe('PCP SP: alocação grava a assessoria no Ploomes', () => {
     expect(r.dados.proposta).toMatchObject({ id: 42, numero: 9, revisao: 2, card: 777777 });
   });
 });
+
+describe('PCP SP: tipo de produto e comentários no Ploomes', () => {
+  it('tipo de produto vem do campo "Produto" do card e a lista vem do grupo Modelo Roupas', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const TIPO = 'deal_AE5FF153-734F-4E32-984F-F75F984A8E87';
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url);
+      if (u.includes('Products?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 1, Name: '01 - BLAZER' }, { Id: 2, Name: '02 - CALÇA' }] }) };
+      return { code: 200, body: JSON.stringify({ value: /skip=0/.test(u) ? [card(7001, '14. Corte', '000777', 'ALOCAR', { ContactId: 55, OtherProperties: [...card(1, '14. Corte', '000777', 'ALOCAR').OtherProperties, { FieldKey: TIPO, ProductValueName: '02 - CALÇA' }] })] : [] }) };
+    };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.plo[0]).toMatchObject({ deal: '7001', tipo: '02 - CALÇA', contato: 55 });
+    expect(r.dados.tipos).toEqual(['01 - BLAZER', '02 - CALÇA']);
+    expect(chamar(g, 'dados.carregar', {}, tok.Lucca).dados.config.pcpTipos).toEqual(['01 - BLAZER', '02 - CALÇA']);
+  });
+  it('comentário vira registro de interação no card, com o cliente do card e quem escreveu', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    g.Db.substituir('PcpPloomes', [{ deal: '7001', os: '000777', contato: 55 }]);
+    const posts = [];
+    g.fetches.responder = (url, o) => {
+      if ((o.method || '').toLowerCase() === 'post') { posts.push({ url, corpo: JSON.parse(o.payload) }); return { code: 200, body: JSON.stringify({ value: [{ Id: 900 + posts.length }] }) }; }
+      if (decodeURIComponent(url).includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 7002, ContactId: 66 }] }) };
+      return { code: 404, body: '' };
+    };
+    const r = chamar(g, 'pcp.interacao', { itens: [{ deal: '7001', texto: 'PCP SP · OS 000777\nObs: costura começa segunda', por: 'Bia' }, { deal: '7002', texto: 'Follow-up ok' }] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(posts.map((p) => p.url)).toEqual([expect.stringContaining('InteractionRecords'), expect.stringContaining('InteractionRecords')]);
+    expect(posts[0].corpo).toMatchObject({ DealId: 7001, ContactId: 55 });
+    expect(posts[0].corpo.Content).toContain('costura começa segunda');
+    expect(posts[0].corpo.Content).toContain('Bia, pelo sistema MRBL');
+    expect(posts[1].corpo).toMatchObject({ DealId: 7002, ContactId: 66 });
+    expect(r.dados.itens.every((x) => x.ok)).toBe(true);
+    expect(chamar(g, 'pcp.interacao', { itens: [{ deal: '1', texto: 'x' }] }, tok.Viviane).codigo).toBe('sem_permissao');
+  });
+});

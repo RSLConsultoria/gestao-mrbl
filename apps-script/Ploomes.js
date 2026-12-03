@@ -1,9 +1,9 @@
 // PCP SP: leitura do funil Produção do Ploomes (Corte até Faturados).
 // A chave da API fica na propriedade do script PLOOMES_USER_KEY (o administrador coloca pelo editor do Apps Script;
-// ela nunca vai para o código nem para a planilha). O servidor só lê do Ploomes: alocação, follow-ups e o resto do
-// PCP SP ficam no sistema e não voltam para o Ploomes.
+// ela nunca vai para o código nem para a planilha).
 // Os cards lidos ficam na aba PcpPloomes (uma linha por card), que o app usa para criar e atualizar os pedidos das
-// assessorias (aba PcpPedidos). A leitura acontece quando alguém abre o PCP SP e a última tem mais de 15 minutos,
+// assessorias (aba PcpPedidos). Do sistema voltam para o Ploomes só a assessoria alocada ("Será produzido por") e os
+// comentários (como registro de interação no card). A leitura acontece quando alguém abre o PCP SP e a última tem mais de 15 minutos,
 // ou pelo botão "Atualizar do Ploomes".
 var PLOOMES_API = 'https://public-api2.ploomes.com/';
 var PLOOMES_FUNIL_PRODUCAO = 60015827;
@@ -17,8 +17,11 @@ var PLOOMES_CAMPOS = {
   qtd: 'deal_9990FF2B-430A-4A4A-9C82-02E953AE9BAD',       // peças do corte real
   desc: 'deal_B53149A5-FDAB-49C4-85E6-46CC6FB3F0B7',
   ref: 'deal_BDA9B977-176D-48FD-9F4D-6E8869D8286D',
-  valor: 'deal_A974EF64-47C5-4E6A-B7BD-30B7B15A437C'      // "Valor Total - Corte Real"
+  valor: 'deal_A974EF64-47C5-4E6A-B7BD-30B7B15A437C',     // "Valor Total - Corte Real"
+  tipo: 'deal_AE5FF153-734F-4E32-984F-F75F984A8E87',      // "Produto" (produto do grupo Modelo Roupas: "02 - CALÇA")
+  vpeca: 'deal_D27D3AFA-BB42-4AFC-9498-63CEA33C5A71'      // "Valor por peça" (base do intervalo da mão de obra: 15% a 25%)
 };
+var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
 var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só os mexidos nos últimos 180 dias
 var PLOOMES_INTERVALO_MIN = 15;
@@ -42,7 +45,7 @@ var Ploomes = {
     var ps = Array.isArray(deal.OtherProperties) ? deal.OtherProperties : [];
     var p = ps.filter(function (x) { return x && x.FieldKey === campo; })[0];
     if (!p) return '';
-    var cs = [p.StringValue, p.BigStringValue, p.UserValueName, p.ObjectValueName, p.IntegerValue, p.DecimalValue, p.DateTimeValue];
+    var cs = [p.StringValue, p.BigStringValue, p.UserValueName, p.ObjectValueName, p.ProductValueName, p.IntegerValue, p.DecimalValue, p.DateTimeValue];
     for (var i = 0; i < cs.length; i++) if (cs[i] !== null && cs[i] !== undefined && String(cs[i]).trim() !== '') return cs[i];
     return '';
   },
@@ -65,7 +68,8 @@ var Ploomes = {
       qtd: Ploomes.num_(V(d, C.qtd)), valor: Ploomes.num_(V(d, C.valor)),
       etapa: String(st.Name || '').trim(), etapaOrd: Ploomes.etapaNum_(st.Name),
       oficina: of, acordada: Ploomes.data_(V(d, C.acordada)), inicio: Ploomes.data_(V(d, C.inicio)), lead: String(V(d, C.lead) || ''),
-      status: d.StatusId == null ? null : +d.StatusId, atualizado: String(d.LastUpdateDate || '').slice(0, 19)
+      status: d.StatusId == null ? null : +d.StatusId, atualizado: String(d.LastUpdateDate || '').slice(0, 19),
+      tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca))
     };
   },
   buscar_: function (chave) {
@@ -73,7 +77,7 @@ var Ploomes = {
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
     var filtro = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00)';
     var base = 'Deals?$filter=' + encodeURIComponent(filtro) + '&$expand=' + encodeURIComponent('OtherProperties($filter=' + campos + '),Stage($select=Id,Name)') +
-      '&$select=Id,Title,ContactName,StageId,StatusId,LastUpdateDate&$orderby=Id&$top=300';
+      '&$select=Id,Title,ContactId,ContactName,StageId,StatusId,LastUpdateDate&$orderby=Id&$top=300';
     var out = [], skip = 0;
     for (var pg = 0; pg < 40; pg++) {
       var L = Ploomes.get_(base + '&$skip=' + skip, chave);
@@ -89,11 +93,16 @@ var Ploomes = {
     var chave = Ploomes.chave_();
     var linhas = Ploomes.buscar_(chave).map(Ploomes.linha).filter(function (l) { return PLOOMES_ETAPAS.indexOf(l.etapaOrd) >= 0 && l.os; });
     var em = Utilities.formatDate(new Date(), 'America/Sao_Paulo', "yyyy-MM-dd'T'HH:mm");
+    // tipos de produto (lista da preferência das assessorias): produtos do grupo Modelo Roupas
+    var tipos = null;
+    try { tipos = Ploomes.get_('Products?$filter=' + encodeURIComponent("Group/Name eq '" + PLOOMES_GRUPO_TIPOS + "'") + '&$select=Id,Name&$orderby=Name&$top=300', chave).map(function (x) { return String(x.Name || '').trim(); }).filter(Boolean); } catch (e) { tipos = null; }
     var trava = LockService.getScriptLock();
     trava.waitLock(20000);
     try {
       Db.substituir('PcpPloomes', linhas);
-      Db.gravarLote('Config', [{ chave: 'pcpPloSync', valor: JSON.stringify({ em: em, n: linhas.length, por: sess ? sess.usuario : 'Sistema' }) }], []);
+      var cfg = [{ chave: 'pcpPloSync', valor: JSON.stringify({ em: em, n: linhas.length, por: sess ? sess.usuario : 'Sistema' }) }];
+      if (tipos && tipos.length) cfg.push({ chave: 'pcpTipos', valor: JSON.stringify(tipos) });
+      Db.gravarLote('Config', cfg, []);
     } finally { trava.releaseLock(); }
     return { em: em, n: linhas.length };
   },
@@ -104,7 +113,7 @@ var Ploomes = {
     var u = Ploomes.ultima_(), velha = !u || !u.em || (Date.now() - new Date(u.em + ':00-03:00').getTime()) > PLOOMES_INTERVALO_MIN * 60000;
     var lida = null;
     if (d && d.forcar || velha) lida = Ploomes.sincronizar(sess);
-    return { lida: !!lida, sync: lida || u, plo: Db.todos('PcpPloomes') };
+    return { lida: !!lida, sync: lida || u, plo: Db.todos('PcpPloomes'), tipos: Sync.config().pcpTipos || [] };
   }
 };
 
@@ -205,5 +214,33 @@ var PloomesOficina = {
   }
 };
 acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s); });
+
+// ---------- comentários do sistema -> registro de interação no card do Ploomes ----------
+var PloomesInteracao = {
+  // itens: [{ deal, texto, por }]
+  registrar: function (d, sess) {
+    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode registrar no Ploomes.');
+    var chave = Ploomes.chave_(), out = [], contatos = {};
+    try { Db.todos('PcpPloomes').forEach(function (r) { if (r.contato) contatos[String(r.deal)] = r.contato; }); } catch (e) { /* lê do card */ }
+    (d.itens || []).slice(0, 50).forEach(function (it) {
+      var dealId = parseInt(it.deal, 10), txt = String(it.texto || '').trim();
+      if (!dealId || !txt) return;
+      var por = String(it.por || sess.usuario || '').trim();
+      var contato = contatos[String(dealId)];
+      if (!contato) { try { var dl = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,ContactId', chave)[0]; contato = dl && dl.ContactId; } catch (e) { contato = null; } }
+      var corpo = { DealId: dealId, Content: txt + '\n\n— ' + por + ', pelo sistema MRBL', Date: Utilities.formatDate(new Date(), 'America/Sao_Paulo', "yyyy-MM-dd'T'HH:mm:ssXXX") };
+      if (contato) corpo.ContactId = +contato;
+      var r = UrlFetchApp.fetch(PLOOMES_API + 'InteractionRecords', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: JSON.stringify(corpo) });
+      var cod = r.getResponseCode(), id = null;
+      if (cod < 300) { try { var j = JSON.parse(r.getContentText() || '{}'); id = j.Id || (j.value && j.value[0] && j.value[0].Id) || null; } catch (e) { id = null; } }
+      out.push({ deal: String(dealId), ok: cod < 300, id: id, erro: cod < 300 ? '' : 'Ploomes respondeu ' + cod + ': ' + String(r.getContentText() || '').slice(0, 160) });
+      Utilities.sleep(250);
+    });
+    var feitos = out.filter(function (x) { return x.ok; });
+    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: ' + feitos.length + ' comentário(s) registrado(s) como interação (cards ' + feitos.map(function (x) { return x.deal; }).join(', ') + ')');
+    return { itens: out };
+  }
+};
+acao_('pcp.interacao', function (d, s) { return PloomesInteracao.registrar(d, s); });
 
 acao_('pcp.ploomes', function (d, s) { return Ploomes.atualizar(d, s); });
