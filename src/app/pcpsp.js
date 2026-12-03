@@ -1101,6 +1101,12 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (!d || !d.deal || !d.os) return;
       const of = String(d.oficina || '').trim().toUpperCase(), alocar = !of || FACP_ALOCAR.test(of), bg = /^BRAGAN/.test(cpNorm(of));
       const its = s.facp.filter((p) => String(p.deal || '') === String(d.deal));
+      // card que já passou da costura (Acabamento/Faturados) sem assessoria no Ploomes não tem o que alocar
+      if (alocar && +d.etapaOrd >= PLO_RET) {
+        const k = its.findIndex((p) => p.id === 'pl' + d.deal && FACP_ALOCAR.test(p.oficina || '') && (p.log || []).length === 1 && /^Veio do Ploomes/.test(p.log[0].txt || ''));
+        if (k >= 0 && its.length === 1) { s.facp.splice(s.facp.indexOf(its[k]), 1); n++; }
+        return;
+      }
       if (!its.length) {
         const p = { id: 'pl' + d.deal, deal: String(d.deal), os: String(d.os), cli: d.cli || '', canal: '', refStoffa: d.ref || '', refCli: '', desc: d.desc || '', qtd: +d.qtd || 0,
           vPeca: null, vSemIcm: null, vPedido: d.valor == null || d.valor === '' ? null : +d.valor, saida: alocar ? '' : (d.inicio || ''), acordada: alocar ? '' : (d.acordada || ''),
