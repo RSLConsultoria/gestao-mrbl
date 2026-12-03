@@ -135,8 +135,18 @@ var PloomesFicha = {
     if (!card) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não foi encontrado no Ploomes.');
     if (!card.LastQuoteId) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não tem proposta.');
     var vals = 'FieldKey,StringValue,BigStringValue,IntegerValue,DecimalValue,DateTimeValue,BoolValue,ObjectValueName,UserValueName,AttachmentValueId';
-    var q = PloomesFicha.um_('Quotes?$filter=Id eq ' + card.LastQuoteId + '&$select=Id,QuoteNumber,ReviewNumber,Date,DealId&$expand=' + encodeURIComponent(
-      'OtherProperties($select=' + vals + '),Sections($select=Id,Code;$expand=Products($select=Id,ProductName,Ordination,Quantity;$expand=OtherProperties($select=' + vals + '),Product($select=Id;$expand=Lists($select=ListId;$expand=List($select=Name))))),Pages($select=Id,Name,Ordination,BodySourceCode)'), chave);
+    // em partes: a proposta inteira (todas as páginas + produtos) passa do tempo do Ploomes e volta 500
+    var base = 'Quotes?$filter=Id eq ' + card.LastQuoteId + '&$select=Id,QuoteNumber,ReviewNumber,Date,DealId&$expand=';
+    var pgSel = 'Pages($select=Id,Name,Ordination,BodySourceCode;$filter=';
+    var q = PloomesFicha.um_(base + encodeURIComponent('OtherProperties($select=' + vals + '),' + pgSel + "Name eq 'Matéria prima' or Name eq 'PROD - CORTE' or Name eq 'Ficha de Produção')"), chave);
+    if (q && !(q.Pages || []).length) {
+      // nomes escritos de outro jeito no modelo: acha pelos nomes normalizados e busca só essas
+      var nomes = (PloomesFicha.um_(base + encodeURIComponent('Pages($select=Id,Name)'), chave) || {}).Pages || [];
+      var ids = nomes.filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) >= 0; }).map(function (pg) { return 'Id eq ' + pg.Id; });
+      if (ids.length) q.Pages = (PloomesFicha.um_(base + encodeURIComponent(pgSel + ids.join(' or ') + ')'), chave) || {}).Pages || [];
+    }
+    if (q) q.Sections = (PloomesFicha.um_('Quotes?$filter=Id eq ' + card.LastQuoteId + '&$select=Id&$expand=' + encodeURIComponent(
+      'Sections($select=Id,Code;$expand=Products($select=Id,ProductName,Ordination,Quantity;$expand=OtherProperties($select=' + vals + '),Product($select=Id;$expand=Lists($select=ListId;$expand=List($select=Name)))))'), chave) || {}).Sections || [];
     if (!q) throw Auth.erro('ficha_sem_proposta', 'Não achei a proposta ' + card.LastQuoteId + ' no Ploomes.');
     var paginas = (q.Pages || []).filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) >= 0; })
       .sort(function (a, b) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(a.Name)) - PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(b.Name)); })
