@@ -207,3 +207,20 @@ describe('PCP SP: fotos da peça na ficha', () => {
     expect(r.dados.deal.OtherProperties.map((p) => p.FieldKey)).toContain(CO);
   });
 });
+
+describe('PCP SP: data combinada e valor pago por peça voltam para o card', () => {
+  it('grava data combinada e R$/peça junto (sem mexer na assessoria) e confere lendo o card', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const AC = 'deal_E53BDEC3-F829-413D-9421-91D5D7411349', MO = 'deal_F44D67AA-0E4F-4DF4-BF29-F253A2679818';
+    let corpo = null;
+    g.fetches.responder = (url, o) => {
+      if ((o.method || '').toLowerCase() === 'patch') { corpo = JSON.parse(o.payload); return { code: 200, body: '{}' }; }
+      return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, OtherProperties: corpo ? [{ FieldKey: AC, DateTimeValue: '2026-12-20T00:00:00-03:00' }, { FieldKey: MO, DecimalValue: 12.5 }] : [] }] }) };
+    };
+    const r = chamar(g, 'pcp.oficinaPloomes', { itens: [{ deal: '9001', acordada: '2026-12-20', mo: 12.5 }] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(corpo).toEqual({ OtherProperties: [{ FieldKey: AC, DateTimeValue: '2026-12-20T00:00:00-03:00' }, { FieldKey: MO, DecimalValue: 12.5 }] });
+    expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, acordada: '2026-12-20', mo: 12.5 });
+  });
+});

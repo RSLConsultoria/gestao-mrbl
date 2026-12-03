@@ -1444,21 +1444,30 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // sistema: mudança feita direto no Ploomes não é sobrescrita.
   // =====================================================================
   let domAnt = null;
+  // por card: assessoria com mais peças e, da parte principal dessa assessoria, a data acordada e o R$/peça
   function fDom(){ const m = {}; (ctx.getS().facp || []).forEach((p) => { if (!p.deal) return; const k = String(p.deal), of = FACP_ALOCAR.test(p.oficina || '') ? '' : (p.bg ? 'BRAGANÇA' : String(p.oficina || '').trim().toUpperCase());
-      const o = m[k] || (m[k] = {}); if (of) o[of] = (o[of] || 0) + (+p.qtd || 0); });
-    const out = {}; Object.keys(m).forEach((k) => { const e = Object.entries(m[k]).sort((a, b) => b[1] - a[1]); out[k] = e.length ? e[0][0] : 'ALOCAR'; }); return out; }
+      const o = m[k] || (m[k] = {}); if (!of) return; const e = o[of] || (o[of] = { q: 0, p: null }); e.q += +p.qtd || 0; if (!e.p || (+p.qtd || 0) > (+e.p.qtd || 0)) e.p = p; });
+    const out = {}; Object.keys(m).forEach((k) => { const e = Object.entries(m[k]).sort((a, b) => b[1].q - a[1].q)[0];
+      out[k] = e ? { of: e[0], acordada: e[1].p.acordada || '', mo: +e[1].p.mo > 0 ? Math.round(+e[1].p.mo * 100) / 100 : null } : { of: 'ALOCAR', acordada: '', mo: null }; }); return out; }
+  // o que mudou no sistema vai para o card: "Será produzido por", "Previsão de entrega combinada da costura" e "Valor pago por peça"
   function ofPloomesEnvia(){
     const s = ctx.getS(); if (!s.pcp) return; const atual = fDom();
     if (!domAnt) { domAnt = atual; return; }
     const ret = new Set((s.pcpPlo || []).filter((d) => +d.etapaOrd >= PLO_RET).map((d) => String(d.deal)));
-    const itens = Object.keys(atual).filter((k) => domAnt[k] !== undefined && domAnt[k] !== atual[k] && !ret.has(k)).map((k) => ({ deal: k, oficina: atual[k] }));
+    const itens = [];
+    Object.keys(atual).forEach((k) => { const a = atual[k], v = domAnt[k]; if (!v || ret.has(k)) return; const it = { deal: k };
+      if (v.of !== a.of) it.oficina = a.of;
+      if (a.acordada && v.acordada !== a.acordada) it.acordada = a.acordada;
+      if (a.mo != null && v.mo !== a.mo) it.mo = a.mo;
+      if (Object.keys(it).length > 1) itens.push(it); });
     domAnt = atual; if (!itens.length) return;
     setTimeout(() => ctx.api.chamar('pcp.oficinaPloomes', { itens }).then((r) => {
       const ruins = (r.itens || []).filter((x) => !x.ok);
-      (r.itens || []).filter((x) => x.ok).forEach((x) => { const d = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === x.deal); if (d) d.oficina = x.oficina; });
+      (r.itens || []).filter((x) => x.ok).forEach((x) => { const d = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === x.deal); if (!d) return; if (x.oficina) d.oficina = x.oficina; if (x.acordada) d.acordada = x.acordada; });
       if (ruins.length) toast('Não consegui mudar no Ploomes: ' + ruins.map((x) => { const p = (ctx.getS().facp || []).find((y) => String(y.deal) === x.deal); return 'OS ' + (p ? p.os : x.deal) + ' (' + x.erro + ')'; }).join('; '), false);
-    }).catch((err) => toast('Não consegui mudar a assessoria no Ploomes: ' + ((err && err.message) || err), false)), 0);
+    }).catch((err) => toast('Não consegui atualizar o card no Ploomes: ' + ((err && err.message) || err), false)), 0);
   }
+
 
   // =====================================================================
   // Comentários feitos no sistema -> registro de interação no card do Ploomes (pedido do Lucca, 03/12)

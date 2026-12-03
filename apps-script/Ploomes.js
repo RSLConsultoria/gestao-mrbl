@@ -2,7 +2,7 @@
 // A chave da API fica na propriedade do script PLOOMES_USER_KEY (o administrador coloca pelo editor do Apps Script;
 // ela nunca vai para o código nem para a planilha).
 // Os cards lidos ficam na aba PcpPloomes (uma linha por card), que o app usa para criar e atualizar os pedidos das
-// assessorias (aba PcpPedidos). Do sistema voltam para o Ploomes só a assessoria alocada ("Será produzido por") e os
+// assessorias (aba PcpPedidos). Do sistema voltam para o Ploomes a alocação ("Será produzido por", data combinada e valor pago por peça) e os
 // comentários (como registro de interação no card). A leitura acontece quando alguém abre o PCP SP e a última tem mais de 1 hora,
 // e de hora em hora enquanto o sistema está aberto.
 var PLOOMES_API = 'https://public-api2.ploomes.com/';
@@ -19,7 +19,8 @@ var PLOOMES_CAMPOS = {
   ref: 'deal_BDA9B977-176D-48FD-9F4D-6E8869D8286D',
   valor: 'deal_A974EF64-47C5-4E6A-B7BD-30B7B15A437C',     // "Valor Total - Corte Real"
   tipo: 'deal_AE5FF153-734F-4E32-984F-F75F984A8E87',      // "Produto" (produto do grupo Modelo Roupas: "02 - CALÇA")
-  vpeca: 'deal_D27D3AFA-BB42-4AFC-9498-63CEA33C5A71'      // "Valor por peça" (base do intervalo da mão de obra: 15% a 25%)
+  vpeca: 'deal_D27D3AFA-BB42-4AFC-9498-63CEA33C5A71',     // "Valor por peça" (base do intervalo da mão de obra: 15% a 25%)
+  moPago: 'deal_F44D67AA-0E4F-4DF4-BF29-F253A2679818'     // "Valor pago por peça" (mão de obra da alocação; o sistema grava)
 };
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
@@ -220,7 +221,7 @@ var PloomesFicha = {
 };
 acao_('pcp.ficha', function (d, s) { return PloomesFicha.montar(d, s); });
 
-// ---------- alocação no sistema -> "Será produzido por" no card do Ploomes ----------
+// ---------- alocação no sistema -> card do Ploomes ("Será produzido por", data combinada, valor pago por peça) ----------
 var PloomesOficina = {
   usuarios_: function (chave, forcar) {
     var c = CacheService.getScriptCache(), k = 'ploomes:usuarios';
@@ -233,27 +234,37 @@ var PloomesOficina = {
     var alvo = PloomesFicha.sem_(nome), ach = function (L) { return L.filter(function (u) { return PloomesFicha.sem_(u.nome) === alvo; })[0]; };
     return ach(PloomesOficina.usuarios_(chave)) || ach(PloomesOficina.usuarios_(chave, true)) || null;
   },
-  // itens: [{ deal, oficina }]. Grava e confere lendo o card de novo.
+  // itens: [{ deal, oficina?, acordada? (aaaa-mm-dd), mo? (R$/peça) }]. Grava e confere lendo o card de novo.
   gravar: function (d, sess) {
     if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode alterar o Ploomes.');
-    var chave = Ploomes.chave_(), out = [];
+    var chave = Ploomes.chave_(), out = [], C = PLOOMES_CAMPOS;
     (d.itens || []).slice(0, 50).forEach(function (it) {
-      var dealId = parseInt(it.deal, 10), nome = String(it.oficina || '').trim();
-      if (!dealId || !nome) return;
-      var u = PloomesOficina.idDe_(nome, chave);
-      if (!u) { out.push({ deal: String(dealId), ok: false, erro: '"' + nome + '" não existe como usuário no Ploomes' }); return; }
+      var dealId = parseInt(it.deal, 10), nome = String(it.oficina || '').trim(), acord = /^\d{4}-\d{2}-\d{2}$/.test(it.acordada || '') ? it.acordada : '', mo = +it.mo > 0 ? Math.round(+it.mo * 100) / 100 : null;
+      if (!dealId || !(nome || acord || mo)) return;
+      var props = [], u = null;
+      if (nome) {
+        u = PloomesOficina.idDe_(nome, chave);
+        if (!u) { out.push({ deal: String(dealId), ok: false, erro: '"' + nome + '" não existe como usuário no Ploomes' }); return; }
+        props.push({ FieldKey: C.oficina, IntegerValue: u.id });
+      }
+      if (acord) props.push({ FieldKey: C.acordada, DateTimeValue: acord + 'T00:00:00-03:00' });
+      if (mo) props.push({ FieldKey: C.moPago, DecimalValue: mo });
       var r = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')', { method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave },
-        payload: JSON.stringify({ OtherProperties: [{ FieldKey: PLOOMES_CAMPOS.oficina, IntegerValue: u.id }] }) });
+        payload: JSON.stringify({ OtherProperties: props }) });
       if (r.getResponseCode() >= 300) { out.push({ deal: String(dealId), ok: false, erro: 'Ploomes respondeu ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 160) }); return; }
-      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPOS.oficina + "')"), chave)[0];
-      var agora = String(Ploomes.valor_(v || {}, PLOOMES_CAMPOS.oficina) || '').trim().toUpperCase();
-      var ok = PloomesFicha.sem_(agora) === PloomesFicha.sem_(u.nome);
-      if (ok) { try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { row.oficina = agora; Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ } }
-      out.push({ deal: String(dealId), ok: ok, oficina: agora, erro: ok ? '' : 'o Ploomes ficou com "' + agora + '"' });
+      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + C.oficina + "' or FieldKey eq '" + C.acordada + "' or FieldKey eq '" + C.moPago + "')"), chave)[0] || {};
+      var agora = String(Ploomes.valor_(v, C.oficina) || '').trim().toUpperCase(), dAg = Ploomes.data_(Ploomes.valor_(v, C.acordada)), mAg = Ploomes.num_(Ploomes.valor_(v, C.moPago));
+      var erros = [];
+      if (nome && PloomesFicha.sem_(agora) !== PloomesFicha.sem_(u.nome)) erros.push('assessoria ficou "' + agora + '"');
+      if (acord && dAg !== acord) erros.push('data combinada ficou "' + (dAg || 'vazia') + '"');
+      if (mo && (mAg == null || Math.abs(mAg - mo) > 0.005)) erros.push('valor pago por peça ficou "' + (mAg == null ? 'vazio' : mAg) + '"');
+      var ok = !erros.length;
+      if (ok) { try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { if (nome) row.oficina = agora; if (acord) row.acordada = acord; Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ } }
+      out.push({ deal: String(dealId), ok: ok, oficina: nome ? agora : '', acordada: acord, mo: mo, erro: ok ? '' : 'o Ploomes não ficou igual: ' + erros.join(', ') });
       Utilities.sleep(300);
     });
     var feitos = out.filter(function (x) { return x.ok; });
-    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: "Será produzido por" atualizado em ' + feitos.length + ' card(s) (' + feitos.map(function (x) { return x.deal + ' → ' + x.oficina; }).join(', ') + ')');
+    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: card atualizado pela alocação (' + feitos.map(function (x) { return x.deal + ': ' + [x.oficina && 'assessoria ' + x.oficina, x.acordada && 'data combinada ' + x.acordada, x.mo && 'R$/peça ' + x.mo].filter(Boolean).join(', '); }).join('; ') + ')');
     return { itens: out };
   }
 };
