@@ -280,7 +280,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const ent = ps.filter((p) => p.entrega && p.acordada).map((p) => Object.assign({ dd: pxDias(p.acordada, p.entrega) }, { p }));
     const late = ent.filter((x) => x.dd > 0), noPrazo = ent.length ? (ent.length - late.length) / ent.length : null;
     const comMO = ps.filter((p) => p.mo > 0 && p.qtd > 0), qMo = comMO.reduce((a, p) => a + p.qtd, 0);
-    const entQ = ps.filter((p) => p.entrega || p.entregaX), pcsEnt = entQ.reduce((a, p) => a + (p.qtd || 0), 0), rt = entQ.reduce((a, p) => a + (+p.retrab || 0), 0);
+    const entQ = ps.filter((p) => (p.entrega || p.entregaX) && p.retrab != null), pcsEnt = entQ.reduce((a, p) => a + (p.qtd || 0), 0), rt = entQ.reduce((a, p) => a + (+p.retrab || 0), 0);
     const tm = new Map(); ps.forEach((p) => { const t = facpTipo(p), o = tm.get(t) || { t, n: 0, q: 0, moQ: 0, qMo: 0, mos: [], mot: 0 }; o.n++; o.q += p.qtd || 0; if (p.mo > 0 && p.qtd > 0) { o.moQ += p.mo * p.qtd; o.qMo += p.qtd; o.mos.push(p.mo); o.mot += facpMO(p); } tm.set(t, o); });
     const tipos = [...tm.values()].map((o) => Object.assign(o, { mo: o.qMo ? o.moQ / o.qMo : 0, moPed: o.mos.length ? o.mot / o.mos.length : 0 })).sort((a, b) => b.q - a.q || b.n - a.n);
     const ab = ps.filter(facpAberto), av = {};
@@ -578,7 +578,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cheg = ls.map((l) => l.data).filter(Boolean).sort().pop() || p.entrega || '', PR = facpPrazoRef(p), ref = PR.ref, nOf = PR.nOf, atr = ref && cheg ? pxDias(ref, cheg) : null;
     const ini = p.saida || (p.acordada ? fuAdd(p.acordada, -30) : fuAdd(HOJE, -30)), fim = cheg || HOJE;
     facpFUSeed(); const fus = ((S.facFU || {})[p.oficina] || []).filter((x) => x.data >= ini && x.data <= fim), fuOk = fus.filter((x) => !x.naoAtendeu).length;
-    const qual = qtd ? facpNQual(pct) : null, prazo = facpNPrazo(atr, qual, nOf), fu = fus.length ? facpNPct(fuOk / fus.length) : null;
+    const semConf = p.retrab == null && isNaN(rtNovo) && ls.every((l) => l.legado), qual = qtd && !semConf ? facpNQual(pct) : null, prazo = facpNPrazo(atr, qual, nOf), fu = fus.length ? facpNPct(fuOk / fus.length) : null;
     const vs = [qual, prazo, fu].filter((v) => v != null);
     return { qual, prazo, fu, geral: vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null, pct, rt, qtd, cheg, atr, ref, nOf, fuN: fus.length, fuOk, ini, fim }; }
   // conferência: aqui a pessoa DÁ as notas desta produção (1 a 5) em cada tema; ao lado, os dados da produção como referência
