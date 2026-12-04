@@ -224,3 +224,23 @@ describe('PCP SP: data combinada e valor pago por peça voltam para o card', () 
     expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, acordada: '2026-12-20', mo: 12.5 });
   });
 });
+
+describe('PCP SP: grade do corte real vem do card', () => {
+  it('lê os campos "Nro Peças ... Corte Real" e guarda só os tamanhos com peça, com o rótulo do tipo de grade', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const G = ['deal_00B5E98B-3107-4C99-9E18-FC790AA7BDA3', 'deal_6426BE38-F637-473D-A8D3-1300BBBB3D95', 'deal_271B884E-8F37-4B75-8155-4DE0B5F1BAFD', 'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92'];
+    const base = card(1, '14. Corte', '000777', 'ALOCAR').OtherProperties;
+    const cards = [
+      card(7001, '14. Corte', '000777', 'ALOCAR', { OtherProperties: [...base, { FieldKey: G[0], IntegerValue: 0 }, { FieldKey: G[1], IntegerValue: 32 }, { FieldKey: G[2], IntegerValue: 30 }, { FieldKey: G[3], IntegerValue: 20 }] }),
+      card(7002, '14. Corte', '000778', 'ALOCAR', { OtherProperties: [...base, { FieldKey: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8', ObjectValueName: 'Alfa (PP a XG)' }, { FieldKey: G[1], IntegerValue: 5 }, { FieldKey: G[3], IntegerValue: 7 }] })
+    ];
+    let url = '';
+    g.fetches.responder = (u) => { if (/skip=0/.test(u)) url = decodeURIComponent(u); return { code: 200, body: JSON.stringify({ value: /skip=0/.test(u) && u.includes('Deals') ? cards : [] }) }; };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(url).toContain(G[0]);
+    const by = Object.fromEntries(r.dados.plo.map((x) => [x.deal, x.grade]));
+    expect(by['7001']).toBe('34=32;36=30;38=20');
+    expect(by['7002']).toBe('PP=5;M=7');
+  });
+});

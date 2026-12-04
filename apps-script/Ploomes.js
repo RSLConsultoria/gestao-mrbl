@@ -20,8 +20,15 @@ var PLOOMES_CAMPOS = {
   valor: 'deal_A974EF64-47C5-4E6A-B7BD-30B7B15A437C',     // "Valor Total - Corte Real"
   tipo: 'deal_AE5FF153-734F-4E32-984F-F75F984A8E87',      // "Produto" (produto do grupo Modelo Roupas: "02 - CALÇA")
   vpeca: 'deal_D27D3AFA-BB42-4AFC-9498-63CEA33C5A71',     // "Valor por peça" (base do intervalo da mão de obra: 15% a 25%)
-  moPago: 'deal_F44D67AA-0E4F-4DF4-BF29-F253A2679818'     // "Valor pago por peça" (mão de obra da alocação; o sistema grava)
+  moPago: 'deal_F44D67AA-0E4F-4DF4-BF29-F253A2679818',    // "Valor pago por peça" (mão de obra da alocação; o sistema grava)
+  tipoGrade: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8'  // tipo de grade (Numérica 34 a 48, Alfa PP a XG, 1 a 7)
 };
+// grade do corte real: campos "Nro Peças NN | X | n Corte Real" (32 a 46), na ordem
+var PLOOMES_GRADE = [
+  'deal_00B5E98B-3107-4C99-9E18-FC790AA7BDA3', 'deal_6426BE38-F637-473D-A8D3-1300BBBB3D95', 'deal_271B884E-8F37-4B75-8155-4DE0B5F1BAFD',
+  'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92', 'deal_55252740-3019-48E7-9C9A-1F13D464E176', 'deal_89CD83A9-03BE-44FA-9F44-B61D49B8750A',
+  'deal_96474CFD-7B1F-4035-9253-70127756DF0A', 'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'
+];
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
 var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só os mexidos nos últimos 180 dias
@@ -51,6 +58,12 @@ var Ploomes = {
     return '';
   },
   data_: function (v) { var m = String(v || '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : ''; },
+  // "34=32;36=30;..." (sem ":" para a planilha não ler como hora) só com os tamanhos que têm peça; o rótulo segue o tipo de grade do card
+  grade_: function (d) {
+    var tipo = PloomesFicha.sem_(Ploomes.valor_(d, PLOOMES_CAMPOS.tipoGrade) || ''), num = ['32', '34', '36', '38', '40', '42', '44', '46'];
+    var rot = /ALFA|PP/.test(tipo) ? ['', 'PP', 'P', 'M', 'G', 'GG', 'XG', ''] : /1 A 7/.test(tipo) ? ['', '1', '2', '3', '4', '5', '6', '7'] : num;
+    return PLOOMES_GRADE.map(function (k, i) { var q = Ploomes.num_(Ploomes.valor_(d, k)); return q > 0 ? (rot[i] || num[i]) + '=' + Math.round(q) : ''; }).filter(Boolean).join(';');
+  },
   num_: function (v) {
     if (v === '' || v === null || v === undefined) return null;
     if (typeof v === 'number') return isFinite(v) ? v : null;
@@ -70,11 +83,12 @@ var Ploomes = {
       etapa: String(st.Name || '').trim(), etapaOrd: Ploomes.etapaNum_(st.Name),
       oficina: of, acordada: Ploomes.data_(V(d, C.acordada)), inicio: Ploomes.data_(V(d, C.inicio)), lead: String(V(d, C.lead) || ''),
       status: d.StatusId == null ? null : +d.StatusId, atualizado: String(d.LastUpdateDate || '').slice(0, 19),
-      tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca))
+      tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca)),
+      grade: Ploomes.grade_(d)
     };
   },
   buscar_: function (chave) {
-    var C = PLOOMES_CAMPOS, campos = Object.keys(C).map(function (k) { return "FieldKey eq '" + C[k] + "'"; }).join(' or ');
+    var C = PLOOMES_CAMPOS, campos = Object.keys(C).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE).map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
     var filtro = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00)';
     var base = 'Deals?$filter=' + encodeURIComponent(filtro) + '&$expand=' + encodeURIComponent('OtherProperties($filter=' + campos + '),Stage($select=Id,Name)') +

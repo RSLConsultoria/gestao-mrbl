@@ -156,7 +156,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpGSit(p){ const s = facpSit(p)[0]; if (s === 'entregue' || s === 'pago') return 'ok'; if (s === 'alocar') return 'sem'; if (!p.acordada) return 'sem'; const d = pxDias(HOJE, p.acordada); return d < 0 ? 'atrasada' : d <= 3 ? 'breve' : 'prazo'; }
   // Produção no Ploomes (etapa, início da costura, lead time) pela OS, quando existir.
   const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
-    return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '' }; };
+    return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '', grade: facpGradePlo(x).map((g) => g[0]), gradeQ: facpGradePlo(x) }; };
   function facpFaltas(){ return []; }
   // na Alocação (pedido ainda sem assessoria) só importam as faltas da caixa de costura; depois de alocado, costura e acabamento
   const facpFaltasP = (p) => facpFaltas(p.os, FACP_ALOCAR.test((p && p.oficina) || ''));
@@ -642,7 +642,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const qtV = A.qt != null ? A.qt : String(p.qtd || ''), qtN = cpParseQ(qtV), parcial = !isNaN(qtN) && qtN > 0 && (qtN < (p.qtd || 0) || facpDividida(p)), gr = A.grade || (facpDividida(p) && p.grade && qtN === (p.qtd || 0) ? Object.assign({}, p.grade) : {});
     let d = '<section class="cpbox"><h3 class="cph3">Alocar para</h3><div class="fa-alf">' +
       '<label class="ffv"><span>Quantidade a alocar *</span><input id="fal_qt" inputmode="numeric" class="r num" value="' + esc(qtV) + '"><small class="fa-moint">' + (p.qtdCort ? 'Restam <b class="num">' + int(p.qtd) + '</b> de ' + int(p.qtdCort) + ' peças cortadas' : 'Qtd cortada: <b class="num">' + int(p.qtd) + '</b> peças') + '</small></label>' +
-      '<div class="fa-algr" id="falGrade"' + (parcial ? '' : ' hidden') + '><span>Grade desta alocação * ' + (() => { const gi = facpGradeInfo(p); return '<em class="fa-grsrc' + (gi.src === 'est' ? ' est' : '') + '">' + ({ plo: 'Grade ' + gi.t[0] + (gi.t.length > 1 ? '–' + gi.t[gi.t.length - 1] : '') + ' do Ploomes', ficha: 'Grade da ficha técnica', est: 'Sem grade no Ploomes · estimada pelo tipo' })[gi.src] + '</em>'; })() + '</span><div>' + facpGrade(p).map((t) => '<label><i>' + t + '</i><input data-falg="' + t + '" inputmode="numeric" class="r num" placeholder="0" value="' + esc(gr[t] || '') + '"></label>').join('') + '</div><small class="fa-moint" id="falGradeSum"></small></div>' +
+      '<div class="fa-algr" id="falGrade"' + (parcial ? '' : ' hidden') + '><span>Grade desta alocação * ' + (() => { const gi = facpGradeInfo(p); return '<em class="fa-grsrc' + (gi.src === 'est' ? ' est' : '') + '">' + ({ plo: 'Grade ' + gi.t[0] + (gi.t.length > 1 ? '–' + gi.t[gi.t.length - 1] : '') + ' do Ploomes', ficha: 'Grade da ficha técnica', est: 'Sem grade no Ploomes · estimada pelo tipo' })[gi.src] + '</em>'; })() + '</span><div>' + facpGrade(p).map((t) => '<label><i>' + t + '</i><input data-falg="' + t + '" inputmode="numeric" class="r num" placeholder="0" value="' + esc(gr[t] || '') + '"></label>').join('') + '</div>' + facpGradeHint(p) + '<small class="fa-moint" id="falGradeSum"></small></div>' +
       '<label class="fa-albg"><input type="checkbox" id="fal_bg"' + (A.bg ? ' checked' : '') + '> Costurar em Bragança (vai para o PCP BG)</label>' +
       '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Assessoria *</span><span class="fa-ofw"><input id="fal_of" data-cbx="falOfL" data-novo="1" value="' + esc(A.of || '') + '" placeholder="Escolha ou escreva" autocomplete="off"><button type="button" class="pfclr" data-facp="ofclr" aria-label="Limpar assessoria" title="Limpar">×</button></span><datalist id="falOfL">' + ofs.sort().map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist></label>' +
       '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Mão de obra (R$/peça)</span><input id="fal_mo" value="' + esc(A.mo || '') + '" inputmode="decimal" class="r num" placeholder="0,00">' + (facpVPeca(p) ? '<small class="fa-moint">Intervalo sugerido (15% a 25% de ' + money(facpVPeca(p)) + '): <b class="num">' + money(r2(facpVPeca(p) * 0.15)) + ' a ' + money(r2(facpVPeca(p) * 0.25)) + '</b> por peça</small>' : '<small class="fa-moint">Sem o valor por peça no card do Ploomes: não dá para sugerir o intervalo.</small>') + '</label>' +
@@ -1141,6 +1141,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   const PLO_HORA = 60 * 60000;
   function ploVelho(){ const u = ctx.getS().pcpPloSync; if (!u || !u.em) return true; const t = new Date(u.em + ':00-03:00').getTime(); return !isFinite(t) || Date.now() - t >= PLO_HORA; }
   setInterval(() => { try { const s = ctx.getS(); if (s && s.pcp && ploVelho()) ploAtualizar(false); } catch (e) {} }, 5 * 60000);
+  // leitura nova quando a aba PcpPloomes ainda não tem a grade do corte real (coluna nova de 04/12): uma vez por sessão
+  let gradeForcada = false;
+  setTimeout(function chk(){ try { const s = ctx.getS(); if (!s || !s.pcp) return setTimeout(chk, 3000); if (!gradeForcada && (s.pcpPlo || []).length && !(s.pcpPlo || []).some((d) => d.grade)) { gradeForcada = true; ploAtualizar(true); } } catch (e) {} }, 4000);
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facp="plo"]'); if (!b) return; e.stopPropagation(); e.preventDefault(); ploAtualizar(true); }, true);
 
 
@@ -1524,6 +1527,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpVPeca(p){ if (p && +p.vPeca > 0) return +p.vPeca; const s = ctx.getS();
     if (vpArr !== s.pcpPlo) { vpArr = s.pcpPlo; vpCache = new Map((s.pcpPlo || []).map((d) => [String(d.deal), +d.vpeca || 0])); }
     return (p && p.deal && vpCache.get(String(p.deal))) || 0; }
+
+  // grade do corte real que veio do Ploomes ("34=32;36=30;..." -> [['34', 32], ['36', 30]])
+  function facpGradePlo(x){ return String((x && x.grade) || '').split(';').map((t) => t.split('=')).filter((t) => t[0] && +t[1] > 0).map((t) => [t[0], +t[1]]); }
+  function facpGradeHint(p){ const pl = (ctx.getS().pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === String(p.os || '').replace(/^0+/, ''));
+    const g = facpGradePlo(pl); return g.length ? '<small class="fa-moint">Corte real no Ploomes: ' + g.map((t) => '<b class="num">' + esc(t[0]) + '</b> ' + t[1]).join(' · ') + '</small>' : ''; }
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
     facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),
