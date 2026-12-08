@@ -7,7 +7,7 @@ var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
 // PCP SP (assessorias): só para quem tem o módulo PCP SP (ou é administrador).
 var ABAS_PCP = ['PcpPedidos', 'PcpFollowups'];
 var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos'];
-var CONFIG_EDITAVEL = ['prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval'];
+var CONFIG_EDITAVEL = ['prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval'];
 // Configurações que só administrador grava.
 var CONFIG_ADMIN = ['acesso'];
 

@@ -513,3 +513,7 @@ tr.wkhead td .s{float:right;font-family:var(--mono);font-weight:500;color:var(--
 .wkbar .wkq input{flex:1;min-width:0;border:0;outline:none;background:none;font:inherit;font-size:13.5px;color:var(--ink);padding:0;min-height:30px}
 
 .pg table.ls tfoot td{font-weight:800;background:#EEF1F9}
+
+/* Fluxo de Caixa: linha Faturamento digitada */
+table.dre tr.dfcfat td{background:var(--gold-soft)}table.dre tr.dfcfat td:first-child{background:var(--gold-soft);font-weight:700}table.dre tr.dfcfat td small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+table.dre input.dfi{width:112px;min-height:28px;border:1px solid var(--line);border-radius:0;background:#fff;text-align:right;padding:0 6px;font-size:13px}table.dre input.dfi:focus{outline:none;border-color:var(--navy)}

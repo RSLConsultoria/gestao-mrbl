@@ -52,6 +52,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     dirMetas: CFG.dirMetas && typeof CFG.dirMetas === 'object' ? CFG.dirMetas : null, dirMetaFat: CFG.dirMetaFat == null || CFG.dirMetaFat === '' ? null : +CFG.dirMetaFat,
     // faturamento da DRE por mês digitado em Configurações › Diretoria ({ 'aaaa-mm': valor })
     dirFatDre: CFG.dirFatDre && typeof CFG.dirFatDre === 'object' ? CFG.dirFatDre : null,
+    // faturamento do Fluxo de Caixa por mês, da planilha do faturamento, digitado na própria tela ({ 'aaaa-mm': valor })
+    dfcFat: CFG.dfcFat && typeof CFG.dfcFat === 'object' ? CFG.dfcFat : null,
     // RH: o servidor só manda para quem tem o módulo RH (dados.rh)
     colaboradores: dados.rh ? (dados.colaboradores || []) : undefined,
     rhCfg: dados.rh && CFG.rhCfg && typeof CFG.rhCfg === 'object' ? CFG.rhCfg : null,
@@ -1814,6 +1816,17 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     }, (err) => toast('Não gravou: ' + err.message, false));
   }
 
+  // faturamento do Fluxo de Caixa: o que foi digitado mês a mês (não é recebimento de cliente)
+  function dfcFatMeses(){ const c = S.dfcFat || {}; return DRE_MESES.map((k) => +c[k] > 0 ? +c[k] : 0); }
+  document.addEventListener('change', (e) => {
+    const i = e.target.closest && e.target.closest('[data-dfcfat]'); if (!i) return;
+    const mk = i.dataset.dfcfat, t0 = String(i.value || '').trim(), ant = +(S.dfcFat || {})[mk] || 0;
+    let x = 0;
+    if (t0) { x = parseFloat(t0.replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.')); if (!isFinite(x) || x < 0) { toast('O faturamento de ' + mesNome(mk) + ' não está certo.', false); i.value = ant ? num(ant) : ''; return; } x = Math.round(x * 100) / 100; }
+    if (x === ant) { i.value = x ? num(x) : ''; return; }
+    act(x ? 'Faturamento de ' + mesNome(mk) + '/' + mk.slice(2, 4) + ' salvo: ' + money(x) : 'Faturamento de ' + mesNome(mk) + '/' + mk.slice(2, 4) + ' apagado', () => { const o = Object.assign({}, S.dfcFat || {}); if (x) o[mk] = x; else delete o[mk]; S.dfcFat = o; });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-dfcfat]')) e.target.blur(); });
   function renderDre(){
     const app = document.getElementById('app');
     const D = dreData();
@@ -1831,7 +1844,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const selK = DRE_MESES.filter((k) => !view.dreSel.length || view.dreSel.includes(k)), IX = selK.map((k) => DRE_MESES.indexOf(k)), todos = selK.length === DRE_MESES.length;
     const pk = (a) => IX.map((i) => a[i]);
     const per = todos ? '2026' : selK.length === 1 ? lab(selK[0]) : (IX[IX.length - 1] - IX[0] === IX.length - 1 ? lab(selK[0]) + ' a ' + lab(selK[selK.length - 1]) : selK.map(lab).join(', '));
-    const fatT = D.recCat['RECEBIMENTO DE CLIENTE'] || DRE_MESES.map(() => 0), fat = pk(fatT);
+    const fatT = dfcFatMeses(), fat = pk(fatT);
     const fm = Math.max(1, ...fat);
     const acc = []; fat.reduce((t, v, i) => (acc[i] = t + v), 0);
     const despA = sumA(pk(D.cmv)) + sumA(pk(D.frete)) + sumA(pk(D.opex)), lucA = sumA(pk(D.lucro));
@@ -1840,14 +1853,15 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       '<button type="button" class="dresel-todos" data-dre="sel:todos" aria-pressed="' + todos + '">Ano todo</button><small>' + (todos ? 'Clique nos meses para ver só eles. Shift + clique escolhe um intervalo.' : 'Mostrando ' + per + '.') + '</small></div>';
     h += '<div class="kpis" style="padding:12px 16px 4px">' +
       '<div class="kpi"><span>Faturamento ' + (todos ? 'acumulado 2026' : '· ' + per) + '</span><b class="num">' + money(sumA(fat)) + '</b><small>' + (todos ? 'janeiro a ' + mesNome(HOJE.slice(0,7)) : selK.length + (selK.length === 1 ? ' mês' : ' meses')) + ' · média ' + money(comDado ? sumA(fat) / comDado : 0) + '/mês</small></div>' +
-      '<div class="kpi"><span>Recebimentos' + (todos ? ' acumulados' : ' · ' + per) + '</span><b class="num">' + money(sumA(pk(D.rec))) + '</b><small>faturamento + devoluções e outras entradas</small></div>' +
+      '<div class="kpi"><span>Recebimentos' + (todos ? ' acumulados' : ' · ' + per) + '</span><b class="num">' + money(sumA(pk(D.rec))) + '</b><small>clientes, devoluções e outras entradas</small></div>' +
       '<div class="kpi"><span>Despesas' + (todos ? ' acumuladas' : ' · ' + per) + '</span><b class="num">' + money(despA) + '</b><small>CMV, frete e operacionais</small></div>' +
       '<div class="kpi ' + (lucA < 0 ? 'd' : 'g') + '"><span>Lucro líquido' + (todos ? ' acumulado' : ' · ' + per) + '</span><b class="num"' + (lucA < 0 ? ' style="color:var(--danger-ink)"' : '') + '>' + (lucA < 0 ? '−' : '') + money(Math.abs(lucA)) + '</b><small>recebimentos menos despesas</small></div></div>';
-    h += '<div style="padding:12px 16px 0;border-top:1px solid var(--line)"><h3 style="margin:0;font-size:15px">Faturamento mês a mês · ' + per + '</h3><span style="color:var(--muted);font-size:13px">Recebimento de cliente. Embaixo de cada mês: comparação com o mês anterior e o acumulado ' + (todos ? 'do ano' : 'dos meses escolhidos') + '. * mês em andamento, ainda parcial.</span></div>';
+    h += '<div style="padding:12px 16px 0;border-top:1px solid var(--line)"><h3 style="margin:0;font-size:15px">Faturamento mês a mês · ' + per + '</h3><span style="color:var(--muted);font-size:13px">Faturamento da planilha do faturamento, digitado na linha Faturamento da tabela abaixo. Embaixo de cada mês: comparação com o mês anterior e o acumulado ' + (todos ? 'do ano' : 'dos meses escolhidos') + '. * mês em andamento, ainda parcial.</span></div>';
     h += '<div class="chart" style="height:180px">' + selK.map((k, j) => '<div class="bar" style="cursor:default" title="' + lab(k) + parcial(k) + ': ' + money(fat[j]) + ' · acumulado ' + money(acc[j]) + '"><span class="val num">' + (fat[j] ? short(fat[j]) : '—') + '</span><span class="stack"><span style="display:block;height:' + (fat[j] ? Math.max(3, fat[j] / fm * 130).toFixed(1) : 0) + 'px;background:var(--navy);border-radius:3px 3px 0 0"></span></span></div>').join('') + '</div>';
     h += '<div class="xlabels">' + selK.map((k, j) => { const i = IX[j], pv = i ? fatT[i-1] : 0; const pc = pv && fatT[i] ? (fatT[i] / pv - 1) * 100 : null; return '<span>' + lab(k) + (parcial(k) ? '*' : '') + '<br>' + (pc == null ? '<small style="color:var(--muted)">—</small>' : '<b class="num" style="color:' + (pc < 0 ? 'var(--danger-ink)' : 'var(--ok-ink)') + '">' + (pc < 0 ? '▼ ' : '▲ ') + Math.abs(pc).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%</b>') + '<br><small class="num" style="color:var(--muted)">' + (fat[j] ? 'acum. ' + short(acc[j]) : '') + '</small></span>'; }).join('') + '</div><div style="height:14px"></div></section>';
     // tabela: só as colunas dos meses escolhidos; o total soma só eles
     h += '<section class="panel"><div class="drescroll"><table class="rel dre"><thead><tr><th>Fluxo de Caixa</th>' + selK.map((k) => '<th class="r">' + lab(k) + '</th>').join('') + '<th class="r">' + (todos ? 'Acumulado 2026' : 'Total ' + per) + '</th></tr></thead><tbody>';
+    h += '<tr class="subrow dfcfat"><td>Faturamento <small>digite o mês</small></td>' + selK.map((k, j) => '<td class="r"><input class="dfi num" data-dfcfat="' + k + '" inputmode="decimal" value="' + (fat[j] ? num(fat[j]) : '') + '" placeholder="—" aria-label="Faturamento de ' + lab(k) + '"></td>').join('') + cell(sumA(fat)) + '</tr>';
     h += line('Saldo inicial', pk(D.ini), 'subrow', null, false);
     h += line('Recebimentos', pk(D.rec), 'catrow', 'rec');
     if (view.dreOpen.rec) Object.keys(D.recCat).filter((k) => pk(D.recCat[k]).some((v) => v)).forEach((k) => { h += '<tr class="subrow"><td style="padding-left:28px;color:var(--muted)">' + esc(k) + '</td>' + pk(D.recCat[k]).map((v) => cell(v)).join('') + cell(sumA(pk(D.recCat[k]))) + '</tr>'; });
@@ -2512,7 +2526,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       const wf = wb.addWorksheet('Faturamento 2026', { views: [{ state: 'frozen', ySplit: 1 }] });
       wf.columns = [{ header: 'Mês', width: 12 }, { header: 'Faturamento', width: 18 }, { header: 'vs mês anterior', width: 16 }, { header: 'Acumulado no ano', width: 20 }];
       wf.getRow(1).eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
-      const fat = D.recCat['RECEBIMENTO DE CLIENTE'] || DRE_MESES.map(() => 0);
+      const fat = dfcFatMeses();
       let ac = 0;
       DRE_MESES.forEach((k, i) => {
         ac = Math.round((ac + fat[i]) * 100) / 100; fat[i] = Math.round(fat[i] * 100) / 100;
