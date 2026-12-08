@@ -12,6 +12,7 @@
     "apps-script/Ploomes.js",
     "apps-script/Carga.js",
     "apps-script/Deploy.js",
-    "apps-script/DePara.js"
+    "apps-script/DePara.js",
+    "apps-script/Showroom.js"
   ]
 }

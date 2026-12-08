@@ -1,4 +1,4 @@
-/* Diretoria › HUB de peças (08/12/2026): mesmas regras do protótipo */
+/* Diretoria › Showroom (antigo HUB de Peças, 08/12/2026) */
 .hubw{--hpes:repeating-linear-gradient(90deg,var(--yellow) 0 7px,transparent 7px 12px)}
 .hubw .hubtool{margin:10px 0 12px}
 .hubw .hubbusca{flex:0 1 420px;min-width:220px;height:38px;padding:0 12px;border:1px solid var(--ctrl);border-radius:8px;background:#fff}

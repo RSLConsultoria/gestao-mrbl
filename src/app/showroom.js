@@ -1,15 +1,16 @@
-// Diretoria › HUB de peças: o catálogo das peças já produzidas, dentro do sistema.
+// Diretoria › Showroom (antigo HUB de Peças): o catálogo das peças já produzidas.
 // A lógica (filtros, "Tem na peça", ficha, peças parecidas) é a do site hub-pecas-catalogo, copiada em ./hub/.
-// Os dados vêm do webhook do n8n com a senha do catálogo no cabeçalho; o CORS do webhook libera
-// https://rslconsultoria.github.io, que é o endereço deste sistema. Nenhum dado de peça fica neste repositório.
+// Os dados vêm do servidor (ação showroom.carregar, aba Showroom da planilha, gravada pelo n8n a partir do Ploomes).
+// Sem senha própria: o servidor só entrega o catálogo a quem tem o módulo Diretoria.
 import './hub/config.js';
 import './hub/filtros.js';
 import './hub/tela.js';
 
-export const HUB_TELAS = ['dirh'];
-export const HUB_TITULO = { dirh: 'HUB de peças' };
+export const SHOW_TELAS = ['dirh'];
+export const SHOW_TITULO = { dirh: 'Showroom' };
 
 const CHAVE_FOTO = 'hubPecasSoFoto';
+ls('hubPecasSenha', null);   // senha do catálogo antigo: não é mais usada
 
 function ls(k, v) {
   try {
@@ -19,42 +20,22 @@ function ls(k, v) {
   return null;
 }
 
-// Busca o catálogo. Erro com .tipo = 'senha' | 'rede' | 'servidor'.
-export async function buscarCatalogo(senha, fetcher) {
-  const C = globalThis.HubConfig, cab = {};
-  cab[C.CABECALHO_SENHA] = senha;
-  let r;
-  try { r = await (fetcher || fetch)(C.WEBHOOK_URL, { headers: cab, cache: 'no-store' }); }
-  catch (e) { throw Object.assign(new Error('Sem conexão com o servidor do catálogo.'), { tipo: 'rede' }); }
-  if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Senha incorreta.'), { tipo: 'senha' });
-  if (!r.ok) throw Object.assign(new Error('O servidor do catálogo respondeu ' + r.status + '.'), { tipo: 'servidor' });
-  try { return await r.json(); }
-  catch (e) { throw Object.assign(new Error('Resposta inválida do servidor do catálogo.'), { tipo: 'servidor' }); }
-}
-
-export function criarHub(ctx) {
-  const { view, esc, fetcher } = ctx;
-  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, soFoto: ls(CHAVE_FOTO) !== '0', ref: null, filAberto: false, pedeSenha: false,
-    ui: { abertos: { cliente: true }, verTodos: {}, busca: {} } };
-  const ehTela = () => HUB_TELAS.includes(view.tela);
+export function criarShowroom(ctx) {
+  const { view, esc, api } = ctx;
+  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, soFoto: ls(CHAVE_FOTO) !== '0', ref: null, filAberto: false,     ui: { abertos: { cliente: true }, verTodos: {}, busca: {} } };
+  const ehTela = () => SHOW_TELAS.includes(view.tela);
   const $ = (id) => document.getElementById(id);
 
-  function carregar(senha) {
-    H.carregando = true; H.erro = ''; H.pedeSenha = false; desenhar();
-    return buscarCatalogo(senha, fetcher)
-      .then((cat) => { H.cat = cat; H.ref = null; ls(globalThis.HubConfig.CHAVE_SENHA_LOCAL, senha); })
-      .catch((e) => {
-        if (e.tipo === 'senha') { ls(globalThis.HubConfig.CHAVE_SENHA_LOCAL, null); H.pedeSenha = true; }
-        H.erro = e.tipo === 'rede' ? e.message + ' Confira a internet e tente de novo.' : e.message;
-      })
+  function carregar() {
+    H.carregando = true; H.erro = ''; desenhar();
+    return api.chamar('showroom.carregar')
+      .then((cat) => { H.cat = cat; if (H.ref && !(cat.pecas || []).some((p) => p.ref_mrbl === H.ref)) H.ref = null; })
+      .catch((e) => { if (e.codigo !== 'sessao_expirada') H.erro = e.message || 'Não consegui carregar o Showroom.'; })
       .then(() => { H.carregando = false; if (ehTela()) desenhar(); });
   }
 
   function render(app) {
-    if (!H.cat && !H.carregando && !H.pedeSenha && !H.erro) {
-      const s = ls(globalThis.HubConfig.CHAVE_SENHA_LOCAL);
-      if (s) carregar(s); else H.pedeSenha = true;
-    }
+    if (!H.cat && !H.carregando && !H.erro) carregar();
     // a tela já está montada: só atualiza (não perde o texto da busca nem a rolagem)
     if (app.firstElementChild && app.firstElementChild.classList.contains('hubw')) { desenhar(); return; }
     app.innerHTML = '<div class="hubw">' +
@@ -80,13 +61,11 @@ export function criarHub(ctx) {
     $('hubFilBtn').addEventListener('click', () => { H.filAberto = !H.filAberto; desenhar(); });
     $('hubLimpar').addEventListener('click', limpar);
     $('hubFundo').addEventListener('click', () => { H.ref = null; desenhar(); });
-    $('hubFonte').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-hubf]'); if (!b) return;
-      if (b.dataset.hubf === 'atualizar') { const s = ls(globalThis.HubConfig.CHAVE_SENHA_LOCAL); if (s) carregar(s); else { H.pedeSenha = true; desenhar(); } }
-      if (b.dataset.hubf === 'senha') { H.pedeSenha = true; desenhar(); const i = $('hubSenha'); if (i) i.focus(); }
+    $('hubFonte').addEventListener('click', (e) => { if (e.target.closest('[data-hubf="atualizar"]')) carregar(); });
+    $('hubAviso').addEventListener('click', (e) => {
+      if (e.target.closest('[data-hubtentar]')) carregar();
+      else if (e.target.closest('[data-hubx]')) { H.erro = ''; desenhar(); }
     });
-    $('hubAviso').addEventListener('submit', (e) => { e.preventDefault(); const s = ($('hubSenha') || {}).value; if (s && s.trim()) carregar(s.trim()); });
-    $('hubAviso').addEventListener('click', (e) => { if (e.target.closest('[data-hubx]')) { H.erro = ''; if (H.cat) H.pedeSenha = false; desenhar(); } });
     desenhar();
   }
 
@@ -117,25 +96,17 @@ export function criarHub(ctx) {
     $('hubFil').classList.toggle('aberto', H.filAberto);
     $('hubLimpar').hidden = !at && !H.termo;
     const q = H.cat ? T.quando(H.cat.atualizado_em) : '';
-    $('hubFonte').innerHTML = H.cat
-      ? (q ? '<span>' + esc(q) + '</span> ' : '') + '<button type="button" class="hublink" data-hubf="atualizar">Atualizar</button> <button type="button" class="hublink" data-hubf="senha">Trocar senha</button>'
-      : '';
+    $('hubFonte').innerHTML = H.cat ? (q ? '<span>' + esc(q) + '</span> ' : '') + '<button type="button" class="hublink" data-hubf="atualizar">Atualizar</button>' : '';
     const av = $('hubAviso');
-    if (H.pedeSenha) {
-      av.innerHTML = '<form class="hubsenha"><label for="hubSenha">Senha do catálogo</label><input id="hubSenha" type="password" autocomplete="current-password"><button type="submit" class="btn pri sm">Carregar</button>' +
-        (H.cat ? '<button type="button" class="hublink" data-hubx>Cancelar</button>' : '') +
-        (H.erro ? '<b class="hubaviso-err">' + esc(H.erro) + '</b>' : '') +
-        '<small>A mesma senha do site do HUB. Fica guardada neste navegador.</small></form>';
-      av.className = 'hubaviso'; av.hidden = false;
-    } else if (H.erro) {
-      av.innerHTML = '<span>' + esc(H.erro) + '</span><button type="button" class="hublink" data-hubf-tentar>Tentar de novo</button><button type="button" class="hublink" data-hubx>Fechar</button>';
+    if (H.erro) {
+      av.innerHTML = '<span>' + esc(H.erro) + '</span><button type="button" class="hublink" data-hubtentar>Tentar de novo</button><button type="button" class="hublink" data-hubx>Fechar</button>';
       av.className = 'hubaviso err'; av.hidden = false;
-      av.querySelector('[data-hubf-tentar]').addEventListener('click', () => { const s = ls(globalThis.HubConfig.CHAVE_SENHA_LOCAL); if (s) carregar(s); else { H.erro = ''; H.pedeSenha = true; desenhar(); } });
     } else { av.hidden = true; av.innerHTML = ''; }
     T.filtros($('hubFiltros'), base, H.sel, C.FILTROS, H.ui, acoes);
     T.grade($('hubGrade'), vis, abrir);
     const es = $('hubEstado'); es.hidden = true;
-    if (H.cat && !todas.length) T.estado(es, 'Ainda não há peças no catálogo', 'Assim que o sincronismo com o Ploomes rodar, elas aparecem aqui.');
+    if (H.carregando && !H.cat) T.estado(es, 'Carregando o Showroom…', '');
+    else if (H.cat && !todas.length) T.estado(es, 'Ainda não há peças no Showroom', 'Assim que o sincronismo com o Ploomes rodar, elas aparecem aqui.');
     else if (todas.length && !vis.length) T.estado(es, 'Nenhuma peça com esses filtros',
       H.soFoto ? 'Desligue "Só com foto" ou tire algum filtro para ver mais peças.' : 'Tente outra busca ou tire algum filtro.',
       H.soFoto ? 'Mostrar todas as peças' : 'Limpar filtros e busca',
@@ -152,5 +123,5 @@ export function criarHub(ctx) {
     if (H.ref) { H.ref = null; desenhar(); e.stopPropagation(); } else if (H.filAberto) { H.filAberto = false; desenhar(); }
   }, true);
 
-  return { telas: HUB_TELAS, ehTela, render, estado: H };
+  return { telas: SHOW_TELAS, ehTela, render, estado: H };
 }
