@@ -1,17 +1,18 @@
 // Diretoria › Showroom (antigo HUB de Peças): o catálogo das peças já produzidas.
-// A lógica (filtros, "Tem na peça", ficha, peças parecidas) é a do site hub-pecas-catalogo, copiada em ./hub/.
-// Os dados vêm do servidor (ação showroom.carregar, aba Showroom da planilha, gravada pelo n8n a partir do Ploomes).
+// Os dados vêm do servidor (ação showroom.carregar: aba Showroom da planilha, gravada pelo n8n a partir do Ploomes).
 // Sem senha própria: o servidor só entrega o catálogo a quem tem o módulo Diretoria.
+// Visual e peças de tela do sistema: filtros "Rótulo: valor" com a lista de busca da Diretoria (msfDef), cards de
+// indicadores, painel, e a ficha da peça no modal do sistema (view.modal = 'show:peca').
+// A lógica de filtro, "Tem na peça" e peças parecidas é a do site hub-pecas-catalogo, em ./hub/.
 import './hub/config.js';
 import './hub/filtros.js';
 import './hub/tela.js';
 
 export const SHOW_TELAS = ['dirh'];
 export const SHOW_TITULO = { dirh: 'Showroom' };
+export const SHOW_MODAL = 'show:peca';
 
 const CHAVE_FOTO = 'hubPecasSoFoto';
-ls('hubPecasSenha', null);   // senha do catálogo antigo: não é mais usada
-
 function ls(k, v) {
   try {
     if (v === undefined) return localStorage.getItem(k);
@@ -19,109 +20,268 @@ function ls(k, v) {
   } catch (e) { /* aba privada: vale só para esta visita */ }
   return null;
 }
+ls('hubPecasSenha', null);   // senha do catálogo antigo: não é mais usada
+
+// Filtros de lista, na ordem dos botões. Os 6 primeiros ficam sempre à vista; o resto abre em "Mais filtros".
+const FILTROS = [
+  { k: 'cliente', lab: 'Cliente', tipo: 'texto' },
+  { k: 'produto', lab: 'Produto', tipo: 'texto' },
+  { k: 'colecao', lab: 'Coleção', tipo: 'texto' },
+  { k: 'detalhes', lab: 'Tem na peça', tipo: 'detalhes' },
+  { k: 'valor', lab: 'Valor por peça', tipo: 'valor' },
+  { k: 'tecidos', lab: 'Tecido', tipo: 'lista' },
+  { k: 'composicoes', lab: 'Composição', tipo: 'lista' },
+  { k: 'tipos_tecido', lab: 'Tipo de tecido', tipo: 'lista' },
+  { k: 'marcas_ziper', lab: 'Marca do zíper', tipo: 'lista' },
+  { k: 'tipo_demanda', lab: 'Tipo de demanda', tipo: 'texto' },
+  { k: 'modelista', lab: 'Modelista', tipo: 'texto' },
+  { k: 'produzido_por', lab: 'Será produzido por', tipo: 'texto' },
+];
+const VISIVEIS = 6;
+// Faixas de valor por peça (o filtro da lista é de escolha, não de digitar).
+export const FAIXAS = [
+  ['ate100', 'Até R$ 100', (v) => v < 100], ['100a200', 'R$ 100 a 200', (v) => v >= 100 && v < 200],
+  ['200a300', 'R$ 200 a 300', (v) => v >= 200 && v < 300], ['300a500', 'R$ 300 a 500', (v) => v >= 300 && v < 500],
+  ['500mais', 'R$ 500 ou mais', (v) => v >= 500], ['sem', 'Sem valor', null],
+];
+const ORDENS = [['nova', 'Mais novas'], ['maior', 'Maior valor'], ['menor', 'Menor valor'], ['az', 'A a Z']];
+
+const SVG_CABIDE = '<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M24 10.5V9c1.8-1 3-1.9 3-3.6a3 3 0 1 0-6 0M24 10.5 3.5 26.5h41z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const SVG_X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const SVG_SAIR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
 export function criarShowroom(ctx) {
   const { view, esc, api } = ctx;
-  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, soFoto: ls(CHAVE_FOTO) !== '0', ref: null, filAberto: false,     ui: { abertos: { cliente: true }, verTodos: {}, busca: {} } };
+  const reRender = () => (ctx.render ? ctx.render() : desenhar());
+  let raiz = null;   // o que esta tela desenhou (os cliques da página só valem dentro dele)
+  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '' };
   const ehTela = () => SHOW_TELAS.includes(view.tela);
   const $ = (id) => document.getElementById(id);
+  const C = () => globalThis.HubConfig, F = () => globalThis.HubFiltros, T = () => globalThis.HubTela;
+  const moeda = (v) => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const todas = () => (H.cat && H.cat.pecas) || [];
 
   function carregar() {
     H.carregando = true; H.erro = ''; desenhar();
     return api.chamar('showroom.carregar')
-      .then((cat) => { H.cat = cat; if (H.ref && !(cat.pecas || []).some((p) => p.ref_mrbl === H.ref)) H.ref = null; })
+      .then((cat) => { H.cat = cat; })
       .catch((e) => { if (e.codigo !== 'sessao_expirada') H.erro = e.message || 'Não consegui carregar o Showroom.'; })
-      .then(() => { H.carregando = false; if (ehTela()) desenhar(); });
+      .then(() => { H.carregando = false; if (ehTela()) desenhar(); if (view.modal === SHOW_MODAL) reRender(); });
   }
 
+  // ---------- filtros ----------
+  const famDe = () => C().DETALHES;
+  // seleção no formato do HubFiltros (Set por filtro, detalhes com faixa de quantidade), menos o filtro "ignorar"
+  function selHub(ignorar) {
+    const s = {};
+    FILTROS.forEach((f) => {
+      const v = H.sel[f.k]; if (!v || !v.length || f.k === ignorar || f.tipo === 'valor') return;
+      if (f.tipo === 'detalhes') { const fam = {}; v.forEach((k) => { fam[k] = H.qtd[k] || {}; }); s.detalhes = { familias: fam }; }
+      else s[f.k] = new Set(v);
+    });
+    return s;
+  }
+  const filtrosHub = () => C().FILTROS.filter((f) => f.tipo !== 'faixa');
+  function passaValor(p, ignorar) {
+    const v = H.sel.valor; if (ignorar === 'valor' || !v || !v.length) return true;
+    return v.some((id) => { const fx = FAIXAS.find((x) => x[0] === id); if (!fx) return false; return fx[2] ? typeof p.valor_peca === 'number' && fx[2](p.valor_peca) : typeof p.valor_peca !== 'number'; });
+  }
+  function base() {
+    const L = H.foto === 'so' ? F().soComFoto(todas()) : todas();
+    return F().buscar(L, H.termo);
+  }
+  function aplicar(ignorar) {
+    return F().aplicar(base(), selHub(ignorar), filtrosHub()).filter((p) => passaValor(p, ignorar));
+  }
+  function opcoes(f) {
+    const L = aplicar(f.k), cont = {};
+    const soma = (v) => { cont[v] = (cont[v] || 0) + 1; };
+    if (f.tipo === 'detalhes') L.forEach((p) => Object.keys(F().detalhesDaPeca(p, famDe())).forEach(soma));
+    else if (f.tipo === 'valor') L.forEach((p) => { const fx = FAIXAS.find((x) => (x[2] ? typeof p.valor_peca === 'number' && x[2](p.valor_peca) : typeof p.valor_peca !== 'number')); if (fx) soma(fx[0]); });
+    else L.forEach((p) => { const v = p[f.k]; (Array.isArray(v) ? [...new Set(v)] : (v ? [v] : [])).forEach(soma); });
+    const sel = H.sel[f.k] || [];
+    let ops;
+    if (f.tipo === 'detalhes') ops = famDe().map((x) => [x.chave, x.rotulo]).filter((o) => cont[o[0]] || sel.includes(o[0]));
+    else if (f.tipo === 'valor') ops = FAIXAS.map((x) => [x[0], x[1]]).filter((o) => cont[o[0]] || sel.includes(o[0]));
+    else {
+      ops = Object.keys(cont).map((v) => [v, v]);
+      sel.forEach((v) => { if (!cont[v]) ops.push([v, v]); });
+      ops.sort((a, b) => (cont[b[0]] || 0) - (cont[a[0]] || 0) || a[1].localeCompare(b[1], 'pt-BR'));
+    }
+    if (f.tipo === 'detalhes') ops.sort((a, b) => (cont[b[0]] || 0) - (cont[a[0]] || 0));
+    return ops.map((o) => [o[0], o[1] + ' (' + (cont[o[0]] || 0) + ')']);
+  }
+  function msfDef(key) {
+    if (!/^show:/.test(key)) return null;
+    const f = FILTROS.find((x) => 'show:' + x.k === key); if (!f) return null;
+    return { get: () => H.sel[f.k] || [], set: (a) => { H.sel[f.k] = a; if (f.k === 'detalhes') Object.keys(H.qtd).forEach((k) => { if (!a.includes(k)) delete H.qtd[k]; }); }, opts: () => opcoes(f) };
+  }
+  function txtBotao(f) {
+    const s = H.sel[f.k] || []; if (!s.length) return 'Todos';
+    if (s.length === 1) {
+      if (f.tipo === 'detalhes') return (famDe().find((x) => x.chave === s[0]) || { rotulo: s[0] }).rotulo;
+      if (f.tipo === 'valor') return (FAIXAS.find((x) => x[0] === s[0]) || [0, s[0]])[1];
+      return s[0];
+    }
+    return s.length + ' escolhidos';
+  }
+  const botao = (f) => '<button type="button" class="cpmbtn msfb' + ((H.sel[f.k] || []).length ? ' on' : '') + '" id="shf-' + f.k + '" data-msf="show:' + f.k + '" aria-haspopup="dialog" aria-expanded="false"><span>' + esc(f.lab) + '</span><b>' + esc(txtBotao(f)) + '</b></button>';
+  const nAtivos = () => FILTROS.filter((f) => (H.sel[f.k] || []).length).length;
+  function limpar() { H.sel = {}; H.qtd = {}; H.termo = ''; const b = $('shBusca'); if (b) b.value = ''; desenhar(); }
+
+  // ---------- montagem da tela ----------
   function render(app) {
     if (!H.cat && !H.carregando && !H.erro) carregar();
     // a tela já está montada: só atualiza (não perde o texto da busca nem a rolagem)
-    if (app.firstElementChild && app.firstElementChild.classList.contains('hubw')) { desenhar(); return; }
-    app.innerHTML = '<div class="hubw">' +
-      '<div class="cptool dtool hubtool">' +
-        '<input type="search" id="hubBusca" class="hubbusca" placeholder="Buscar por referência, descrição ou ref. do cliente" autocomplete="off" aria-label="Buscar peça">' +
-        '<button type="button" id="hubFoto" class="hubtog" aria-pressed="true">Só com foto</button>' +
-        '<button type="button" id="hubFilBtn" class="hubtog hubfilbtn" aria-expanded="false">Filtros</button>' +
-        '<span class="dper" id="hubCont"></span>' +
-        '<span class="hubfonte" id="hubFonte"></span>' +
+    if (raiz && app.firstElementChild === raiz) { desenhar(); return; }
+    app.innerHTML = '<div class="dirw shw">' +
+      '<div class="cptool dtool shtool">' +
+        '<label class="shbusca"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+          '<input type="search" id="shBusca" placeholder="Referência, descrição ou ref. do cliente" autocomplete="off" aria-label="Buscar peça"></label>' +
+        '<span class="grow"></span>' +
+        '<div class="seg dseg" role="tablist" aria-label="Fotos" id="shFotoSeg"></div>' +
       '</div>' +
-      '<div class="hubaviso" id="hubAviso" hidden></div>' +
-      '<div class="hubcorpo">' +
-        '<aside class="hubfil" id="hubFil" aria-label="Filtros"><div class="hubfilt"><b>Filtros</b><button type="button" class="hublink" id="hubLimpar" hidden>Limpar filtros</button></div><div id="hubFiltros"></div></aside>' +
-        '<div class="hubcont"><div class="estado hubestado" id="hubEstado" hidden></div><ul class="grade" id="hubGrade" aria-label="Peças"></ul></div>' +
-      '</div>' +
-      '<div class="fundo-painel" id="hubFundo" hidden></div>' +
-      '<article class="painel" id="hubPainel" aria-labelledby="painel-titulo" hidden tabindex="-1"></article>' +
+      '<div id="shFil" class="cptool dtool shtool shfil"></div>' +
+      '<div id="shMais" class="cptool dtool shtool shmais" hidden></div>' +
+      '<div id="shQtd" class="shqtd" hidden></div>' +
+      '<div id="shAviso" class="shaviso" hidden></div>' +
+      '<div id="shKpis" class="kpis dk4"></div>' +
+      '<section class="panel dpan shpan"><div class="ph"><h2 id="shTit">Peças</h2><span class="dsub" id="shSub"></span><div class="seg dseg sm" role="tablist" aria-label="Ordenar" id="shOrdem"></div></div>' +
+        '<div id="shEstado" class="shestado" hidden></div><ul class="shgrade" id="shGrade" aria-label="Peças"></ul></section>' +
       '</div>';
+    raiz = app.firstElementChild;
     let espera = null;
-    $('hubBusca').value = H.termo;
-    $('hubBusca').addEventListener('input', (e) => { clearTimeout(espera); espera = setTimeout(() => { H.termo = e.target.value; desenhar(); }, 120); });
-    $('hubFoto').addEventListener('click', () => { H.soFoto = !H.soFoto; ls(CHAVE_FOTO, H.soFoto ? '1' : '0'); desenhar(); });
-    $('hubFilBtn').addEventListener('click', () => { H.filAberto = !H.filAberto; desenhar(); });
-    $('hubLimpar').addEventListener('click', limpar);
-    $('hubFundo').addEventListener('click', () => { H.ref = null; desenhar(); });
-    $('hubFonte').addEventListener('click', (e) => { if (e.target.closest('[data-hubf="atualizar"]')) carregar(); });
-    $('hubAviso').addEventListener('click', (e) => {
-      if (e.target.closest('[data-hubtentar]')) carregar();
-      else if (e.target.closest('[data-hubx]')) { H.erro = ''; desenhar(); }
+    $('shBusca').value = H.termo;
+    $('shBusca').addEventListener('input', (e) => { clearTimeout(espera); espera = setTimeout(() => { H.termo = e.target.value; desenhar(); }, 120); });
+    $('shQtd').addEventListener('change', (e) => {
+      const t = e.target; if (!t.dataset.shq) return; const [k, lado] = t.dataset.shq.split(':'), n = parseFloat(String(t.value).replace(',', '.'));
+      const q = H.qtd[k] = H.qtd[k] || {}; if (isFinite(n)) q[lado] = n; else delete q[lado]; desenhar();
     });
     desenhar();
   }
 
-  function limpar() { H.sel = {}; H.termo = ''; const b = $('hubBusca'); if (b) b.value = ''; desenhar(); }
-  const numero = (t) => { const n = parseFloat(String(t).replace(',', '.')); return isFinite(n) ? n : undefined; };
-  const ativos = () => Object.keys(H.sel).reduce((n, k) => { const s = H.sel[k];
-    if (s instanceof Set) return n + (s.size ? 1 : 0); if (s && s.familias) return n + Object.keys(s.familias).length;
-    return n + (s && (typeof s.min === 'number' || typeof s.max === 'number') ? 1 : 0); }, 0);
-  const familias = () => (H.sel.detalhes = H.sel.detalhes || { familias: {} }).familias;
-  const acoes = {
-    marcar: (k, v, on) => { const s = H.sel[k] || new Set(); if (on) s.add(v); else s.delete(v); H.sel[k] = s; desenhar(); },
-    faixa: (k, a, b) => { H.sel[k] = { min: numero(a), max: numero(b) }; desenhar(); },
-    detalhe: (k, on) => { const f = familias(); if (on) f[k] = f[k] || {}; else delete f[k]; desenhar(); },
-    qtdDetalhe: (k, a, b) => { familias()[k] = { min: numero(a), max: numero(b) }; desenhar(); },
-  };
-  function abrir(ref) { H.ref = ref; desenhar(); const p = $('hubPainel'); if (p) { p.scrollTop = 0; p.focus(); } }
+  function card(p, mini) {
+    const foto = p.foto_frente || p.foto_costas;
+    return '<li><button type="button" class="shcard' + (mini ? ' mini' : '') + '" data-shref="' + esc(p.ref_mrbl) + '">' +
+      '<span class="shfoto">' + (foto ? '<img data-shimg src="' + esc(foto) + '" alt="" loading="lazy" decoding="async">' : semFoto()) + '</span>' +
+      '<span class="shet"><span class="shref num">' + esc(p.ref_mrbl) + '</span><span class="shdesc">' + esc(p.descricao || 'Sem descrição') + '</span>' +
+      '<span class="shrod"><span class="shcli">' + esc(p.cliente || '') + '</span>' + (typeof p.valor_peca === 'number' ? '<b class="num">' + moeda(p.valor_peca) + '</b>' : '<i>sem valor</i>') + '</span></span></button></li>';
+  }
+  const semFoto = () => '<span class="shsem">' + SVG_CABIDE + '<small>Sem foto</small></span>';
+  const kpi = (lab, val, small, cls) => '<div class="kpi' + (cls ? ' ' + cls : '') + '"><span>' + lab + '</span><b class="num">' + val + '</b><small>' + (small || '&nbsp;') + '</small></div>';
 
-  function desenhar() {
-    if (!$('hubGrade')) return;
-    const C = globalThis.HubConfig, F = globalThis.HubFiltros, T = globalThis.HubTela;
-    const todas = (H.cat && H.cat.pecas) || [];
-    const base = F.buscar(H.soFoto ? F.soComFoto(todas) : todas, H.termo);
-    const vis = F.aplicar(base, H.sel, C.FILTROS), at = ativos();
-    $('hubCont').innerHTML = H.carregando ? 'Carregando o catálogo…' : H.cat ? '<b>' + vis.length + '</b> de ' + todas.length + ' peças' : '';
-    $('hubFoto').setAttribute('aria-pressed', String(H.soFoto));
-    $('hubFilBtn').textContent = at ? 'Filtros (' + at + ')' : 'Filtros';
-    $('hubFilBtn').setAttribute('aria-expanded', String(H.filAberto));
-    $('hubFil').classList.toggle('aberto', H.filAberto);
-    $('hubLimpar').hidden = !at && !H.termo;
-    const q = H.cat ? T.quando(H.cat.atualizado_em) : '';
-    $('hubFonte').innerHTML = H.cat ? (q ? '<span>' + esc(q) + '</span> ' : '') + '<button type="button" class="hublink" data-hubf="atualizar">Atualizar</button>' : '';
-    const av = $('hubAviso');
-    if (H.erro) {
-      av.innerHTML = '<span>' + esc(H.erro) + '</span><button type="button" class="hublink" data-hubtentar>Tentar de novo</button><button type="button" class="hublink" data-hubx>Fechar</button>';
-      av.className = 'hubaviso err'; av.hidden = false;
-    } else { av.hidden = true; av.innerHTML = ''; }
-    T.filtros($('hubFiltros'), base, H.sel, C.FILTROS, H.ui, acoes);
-    T.grade($('hubGrade'), vis, abrir);
-    const es = $('hubEstado'); es.hidden = true;
-    if (H.carregando && !H.cat) T.estado(es, 'Carregando o Showroom…', '');
-    else if (H.cat && !todas.length) T.estado(es, 'Ainda não há peças no Showroom', 'Assim que o sincronismo com o Ploomes rodar, elas aparecem aqui.');
-    else if (todas.length && !vis.length) T.estado(es, 'Nenhuma peça com esses filtros',
-      H.soFoto ? 'Desligue "Só com foto" ou tire algum filtro para ver mais peças.' : 'Tente outra busca ou tire algum filtro.',
-      H.soFoto ? 'Mostrar todas as peças' : 'Limpar filtros e busca',
-      H.soFoto ? () => { H.soFoto = false; ls(CHAVE_FOTO, '0'); desenhar(); } : limpar);
-    const pn = $('hubPainel'), p = H.ref && todas.find((x) => x.ref_mrbl === H.ref);
-    if (p) {
-      T.painel(pn, p, () => { H.ref = null; desenhar(); }, { familias: C.DETALHES, detalhes: F.detalhesDaPeca(p, C.DETALHES), parecidas: F.parecidas(p, todas, C.DETALHES, 8), aoAbrir: abrir });
-      pn.hidden = false; $('hubFundo').hidden = false;
-    } else { H.ref = null; pn.hidden = true; $('hubFundo').hidden = true; }
+  function ordenar(L) {
+    const v = (p) => (typeof p.valor_peca === 'number' ? p.valor_peca : null);
+    const r = L.slice();
+    if (H.ordem === 'maior') r.sort((a, b) => (v(b) ?? -1) - (v(a) ?? -1));
+    else if (H.ordem === 'menor') r.sort((a, b) => (v(a) ?? Infinity) - (v(b) ?? Infinity));
+    else if (H.ordem === 'az') r.sort((a, b) => String(a.descricao).localeCompare(String(b.descricao), 'pt-BR'));
+    return r;   // 'nova': já vem do servidor com a referência maior primeiro
   }
 
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !ehTela()) return;
-    if (H.ref) { H.ref = null; desenhar(); e.stopPropagation(); } else if (H.filAberto) { H.filAberto = false; desenhar(); }
+  function desenhar() {
+    if (!raiz || !raiz.isConnected) return;
+    const tot = todas(), vis = ordenar(aplicar()), at = nAtivos();
+    // filtros
+    $('shFil').innerHTML = FILTROS.slice(0, VISIVEIS).map(botao).join('') +
+      '<button type="button" class="cpmbtn shmaisb' + (FILTROS.slice(VISIVEIS).some((f) => (H.sel[f.k] || []).length) ? ' on' : '') + '" data-sha="mais" aria-expanded="' + H.mais + '">' + (H.mais ? 'Menos filtros' : 'Mais filtros') + '</button>' +
+      (at || H.termo ? '<button type="button" class="lnk" data-sha="limpar">Limpar filtros</button>' : '');
+    $('shMais').hidden = !H.mais; $('shMais').innerHTML = H.mais ? FILTROS.slice(VISIVEIS).map(botao).join('') : '';
+    $('shFotoSeg').innerHTML = [['so', 'Só com foto'], ['todas', 'Todas']].map(([k, n]) => '<button type="button" role="tab" data-shfoto="' + k + '" aria-selected="' + (H.foto === k) + '">' + n + '</button>').join('');
+    // quantidade em "Tem na peça"
+    const fam = H.sel.detalhes || [];
+    $('shQtd').hidden = !fam.length;
+    $('shQtd').innerHTML = fam.length ? '<span class="shqlab">Quantidade na peça</span>' + fam.map((k) => {
+      const r = (famDe().find((x) => x.chave === k) || { rotulo: k }).rotulo, q = H.qtd[k] || {};
+      return '<span class="shqi"><b>' + esc(r) + '</b> de <input type="number" min="0" step="1" inputmode="numeric" data-shq="' + k + ':min" value="' + (q.min ?? '') + '" aria-label="Mínimo de ' + esc(r.toLowerCase()) + '"> a <input type="number" min="0" step="1" inputmode="numeric" data-shq="' + k + ':max" value="' + (q.max ?? '') + '" aria-label="Máximo de ' + esc(r.toLowerCase()) + '"></span>';
+    }).join('') : '';
+    // aviso
+    const av = $('shAviso');
+    if (H.erro) { av.hidden = false; av.innerHTML = '<span>' + esc(H.erro) + '</span><button type="button" class="lnk" data-sha="carregar">Tentar de novo</button>'; } else { av.hidden = true; av.innerHTML = ''; }
+    // indicadores (do recorte)
+    const semFiltroFoto = H.foto === 'so' ? F().aplicar(F().buscar(todas(), H.termo), selHub(), filtrosHub()).filter((p) => passaValor(p)) : vis;
+    const comFoto = semFiltroFoto.filter((p) => p.foto_frente || p.foto_costas).length;
+    const cli = {}; vis.forEach((p) => { if (p.cliente) cli[p.cliente] = (cli[p.cliente] || 0) + 1; });
+    const topCli = Object.keys(cli).sort((a, b) => cli[b] - cli[a])[0];
+    const vals = vis.map((p) => p.valor_peca).filter((v) => typeof v === 'number' && v > 0);
+    const media = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    const q = H.cat ? T().quando(H.cat.atualizado_em).replace(/^Atualizado /, '') : '';
+    $('shKpis').innerHTML = H.cat ? kpi('Peças', vis.length.toLocaleString('pt-BR'), at || H.termo || H.foto === 'so' ? 'de ' + tot.length.toLocaleString('pt-BR') + ' no Showroom' : 'no Showroom') +
+      kpi('Clientes', String(Object.keys(cli).length), topCli ? 'mais peças: ' + esc(topCli) + ' · ' + cli[topCli] : '') +
+      kpi('Valor médio por peça', media == null ? '—' : moeda(media), vals.length ? vals.length + ' peças com valor · ' + moeda(Math.min(...vals)) + ' a ' + moeda(Math.max(...vals)) : 'nenhuma peça com valor', 'g') +
+      kpi('Com foto', semFiltroFoto.length ? Math.round((comFoto / semFiltroFoto.length) * 100) + '%' : '—', comFoto + ' de ' + semFiltroFoto.length + ' peças' + (H.foto === 'so' ? ' (sem contar o filtro de foto)' : '')) : '';
+    // painel
+    $('shTit').textContent = H.carregando && !H.cat ? 'Carregando o Showroom…' : 'Peças · ' + vis.length.toLocaleString('pt-BR');
+    $('shSub').innerHTML = H.cat ? (q ? 'Ploomes atualizado ' + esc(q) + ' · ' : '') + '<button type="button" class="lnk" data-sha="carregar">' + (H.carregando ? 'Atualizando…' : 'Atualizar') + '</button>' : '';
+    $('shOrdem').innerHTML = ORDENS.map(([k, n]) => '<button type="button" role="tab" data-shordem="' + k + '" aria-selected="' + (H.ordem === k) + '">' + n + '</button>').join('');
+    $('shGrade').innerHTML = vis.map((p) => card(p)).join('');
+    const es = $('shEstado'); es.hidden = true;
+    if (H.cat && !tot.length) { es.hidden = false; es.innerHTML = '<b>Ainda não há peças no Showroom</b><span>Elas chegam do Ploomes toda hora, aos 10 minutos.</span>'; }
+    else if (tot.length && !vis.length) {
+      es.hidden = false;
+      es.innerHTML = '<b>Nenhuma peça com esses filtros</b><span>' + (H.foto === 'so' ? 'Mostre também as peças sem foto ou tire algum filtro.' : 'Tire algum filtro ou mude a busca.') + '</span>' +
+        (H.foto === 'so' ? '<button type="button" class="btn sm" data-shfoto="todas">Mostrar todas as peças</button>' : '<button type="button" class="btn sm" data-sha="limpar">Limpar filtros e busca</button>');
+    }
+  }
+
+  // ---------- ficha da peça (modal do sistema) ----------
+  const nomeLimpo = (n) => T().nomeLimpo(n);
+  function modal() {
+    const L = todas(), p = L.find((x) => x.ref_mrbl === H.ref);
+    if (!p) { view.modal = null; return ''; }
+    const det = F().detalhesDaPeca(p, famDe()), tem = famDe().filter((f) => det[f.chave]);
+    const mats = (p.materiais || []).filter((m) => m && (m.campos || []).length);
+    const par = F().parecidas(p, L, famDe(), 8), cards = p.cards || [];
+    const abas = [['tem', 'Tem na peça', tem.length], ['ficha', 'Ficha técnica', mats.length], ['par', 'Peças parecidas', par.length], ['plo', 'No Ploomes', cards.length]].filter((a) => a[2]);
+    if (!abas.some((a) => a[0] === H.aba)) H.aba = abas.length ? abas[0][0] : '';
+    const sobre = ['Showroom', p.cliente, p.ref_mrbl].filter(Boolean).join(' · ');
+    const fotos = [[p.foto_frente, 'Frente'], [p.foto_costas, 'Costas']].filter((f) => f[0]);
+    const blocoFotos = '<div class="shfotos' + (fotos.length === 2 ? ' dupla' : '') + '">' + (fotos.length ? fotos.map(([u, l]) => '<figure><a href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir a foto em tamanho real"><span class="shfoto"><img data-shimg src="' + esc(u) + '" alt="' + esc((p.descricao || 'Peça') + ', ' + l.toLowerCase()) + '"></span></a><figcaption>' + l + '</figcaption></figure>').join('') : '<figure><span class="shfoto">' + semFoto() + '</span></figure>') + '</div>';
+    const info = [['Produto', p.produto], ['Coleção', p.colecao], ['Ref. do cliente', p.ref_cliente], ['Tipo de demanda', p.tipo_demanda], ['Modelista', p.modelista], ['Será produzido por', p.produzido_por],
+      ['Tecido', (p.tecidos || []).join(' · ')], ['Composição', (p.composicoes || []).join(' · ')]].filter((x) => x[1]);
+    const val = (lab, v, cls) => '<div class="' + (cls || '') + '"><span>' + lab + '</span><b class="num">' + (typeof v === 'number' ? moeda(v) : '—') + '</b></div>';
+    let corpo = '';
+    if (H.aba === 'tem') corpo = '<ul class="shtem">' + tem.map((f) => '<li><span>' + esc(f.rotulo) + '</span>' + (typeof det[f.chave].qtd === 'number' ? '<b class="num">' + String(det[f.chave].qtd).replace('.', ',') + '</b>' : '<b class="sv">sem quantidade</b>') + '</li>').join('') + '</ul>';
+    else if (H.aba === 'ficha') corpo = mats.map((m) => {
+      const pri = m.campos.find((c) => /tecido$/i.test(nomeLimpo(c.nome)) || /^material/i.test(nomeLimpo(c.nome))) || m.campos[0];
+      return '<details class="shmat"><summary><b>' + esc(m.produto || 'Item') + '</b><span>' + esc(pri ? pri.valor : '') + '</span></summary><table class="shkv"><tbody>' +
+        m.campos.map((c) => '<tr><th>' + esc(nomeLimpo(c.nome)) + '</th><td>' + esc(c.valor) + '</td></tr>').join('') + '</tbody></table></details>';
+    }).join('');
+    else if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
+    else if (H.aba === 'plo') corpo = '<table class="shplo"><thead><tr><th>Funil</th><th>Etapa</th><th>Criado em</th><th></th></tr></thead><tbody>' + cards.map((c) => '<tr><td>' + esc(c.funil || '') + '</td><td>' + esc(c.etapa || '') + '</td><td class="num">' + (c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : '') + '</td><td class="r"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Abrir card ' + SVG_SAIR + '</a></td></tr>').join('') + '</tbody></table>';
+    const principal = cards[0];
+    return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
+      '<div class="mh"><small class="cpsobre">' + esc(sobre) + '</small><h2 id="shmt">' + esc(p.descricao || 'Sem descrição') + '</h2><button type="button" class="mx" data-modal-close aria-label="Fechar">' + SVG_X + '</button></div>' +
+      '<div class="ebody shcorpo">' + blocoFotos + '<div class="shdados">' +
+        (info.length ? '<div class="cpinfo">' + info.map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
+        '<div class="shvals">' + val('Total por peça', p.valor_peca, 'tot') + val('Mão de obra', p.valor_mo) + val('Aviamentos da Stoffa', p.valor_aviamentos) + '</div>' +
+        (abas.length ? '<div class="pxtabs" role="tablist">' + abas.map(([k, n, c]) => '<button type="button" role="tab" data-shaba="' + k + '" aria-selected="' + (H.aba === k) + '">' + n + ' <span class="num">' + c + '</span></button>').join('') + '</div><div class="shaba">' + corpo + '</div>' : '') +
+      '</div></div>' +
+      '<div class="efoot"><span class="shatu">' + (p.atualizado_em ? esc(T().quando(p.atualizado_em)) : '') + '</span><div class="fact">' +
+        (principal ? '<a class="btn y" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</div></div>' +
+      '</div></div>';
+  }
+
+  // ---------- eventos ----------
+  function abrir(ref) { H.ref = ref; H.aba = ''; view.modal = SHOW_MODAL; reRender(); const m = document.querySelector('.shm'); if (m) m.scrollTop = 0; }
+  document.addEventListener('click', (e) => {
+    const t = e.target; if (!t.closest) return;
+    const naTela = ehTela() && raiz && raiz.contains(t), noModal = view.modal === SHOW_MODAL && t.closest('.shm');
+    if (!naTela && !noModal) return;
+    const c = t.closest('[data-shref]'); if (c) { e.preventDefault(); abrir(c.dataset.shref); return; }
+    const ab = t.closest('[data-shaba]'); if (ab && noModal) { H.aba = ab.dataset.shaba; reRender(); return; }
+    const fo = t.closest('[data-shfoto]'); if (fo) { H.foto = fo.dataset.shfoto; ls(CHAVE_FOTO, H.foto === 'so' ? '1' : '0'); desenhar(); return; }
+    const od = t.closest('[data-shordem]'); if (od) { H.ordem = od.dataset.shordem; desenhar(); return; }
+    const a = t.closest('[data-sha]'); if (!a) return;
+    if (a.dataset.sha === 'mais') { H.mais = !H.mais; desenhar(); }
+    if (a.dataset.sha === 'limpar') limpar();
+    if (a.dataset.sha === 'carregar') carregar();
+  });
+  // foto que não abre (link do Ploomes expirado): troca pelo cabide
+  document.addEventListener('error', (e) => {
+    const i = e.target; if (!i || !i.matches || !i.matches('img[data-shimg]')) return;
+    const s = document.createElement('span'); s.className = 'shsem'; s.innerHTML = SVG_CABIDE + '<small>Foto indisponível</small>'; i.replaceWith(s);
   }, true);
 
-  return { telas: SHOW_TELAS, ehTela, render, estado: H };
+  return { telas: SHOW_TELAS, ehTela, render, modal, msfDef, estado: H, carregar };
 }
