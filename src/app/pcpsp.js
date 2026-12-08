@@ -1231,6 +1231,37 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (op === 'nc') return !vs.some((v) => fSem(v).includes(alvo));
     return true;
   }
+  // "GRADE REAL" da ficha: o PDF do Ploomes não traz, mas o card da OS tem o corte real por tamanho
+  // (campos "Nro Peças NN | X | n Corte Real"). Preenche as células vazias da linha, casando pela linha "TAMANHO".
+  const GR_CAMPOS = ['deal_00B5E98B-3107-4C99-9E18-FC790AA7BDA3', 'deal_6426BE38-F637-473D-A8D3-1300BBBB3D95', 'deal_271B884E-8F37-4B75-8155-4DE0B5F1BAFD',
+    'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92', 'deal_55252740-3019-48E7-9C9A-1F13D464E176', 'deal_89CD83A9-03BE-44FA-9F44-B61D49B8750A',
+    'deal_96474CFD-7B1F-4035-9253-70127756DF0A', 'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'];
+  const GR_ROT = [['32'], ['34', 'PP', '1'], ['36', 'P', '2'], ['38', 'M', '3'], ['40', 'G', '4'], ['42', 'GG', '5'], ['44', 'XG', '6'], ['46', '7']];
+  function fGradeRealMapa(D){
+    const props = (D.os && D.os.OtherProperties) || [], m = {}; let tem = false;
+    GR_CAMPOS.forEach((k, i) => { const x = props.find((y) => y.FieldKey === k); if (!x) return;
+      const q = x.IntegerValue != null ? +x.IntegerValue : x.DecimalValue != null ? +x.DecimalValue : fNumero(x.StringValue); if (!isFinite(q)) return;
+      tem = true; GR_ROT[i].forEach((r) => { m[r] = q; }); });
+    return tem ? m : null;
+  }
+  // grade da tabela: coluna de cada célula, contando colspan e rowspan
+  function fGrade(t){ const ocup = [], out = []; [...t.rows].forEach((r, ri) => { let c = 0; ocup[ri] = ocup[ri] || [];
+      [...r.cells].forEach((cel) => { while (ocup[ri][c]) c++; const cs = +cel.getAttribute('colspan') || 1, rs = +cel.getAttribute('rowspan') || 1;
+        for (let a = 0; a < rs; a++) { ocup[ri + a] = ocup[ri + a] || []; for (let b = 0; b < cs; b++) ocup[ri + a][c + b] = 1; }
+        out.push({ cel, r: ri, c, cs }); c += cs; }); }); return out; }
+  function fGradeReal(root, D){
+    const m = fGradeRealMapa(D); if (!m) return;
+    const tx = (x) => fSem(x.textContent).replace(/\s+/g, ' ').trim();
+    root.querySelectorAll('table').forEach((t) => {
+      const cels = fGrade(t), real = cels.find((x) => tx(x.cel) === 'GRADE REAL'), tam = cels.find((x) => tx(x.cel) === 'TAMANHO');
+      if (!real || !tam || real.cel.closest('table') !== t || tam.cel.closest('table') !== t) return;
+      cels.filter((x) => x.r === real.r && x.c > real.c).forEach((x) => {
+        if (tx(x.cel)) return;
+        const rot = cels.find((y) => y.r === tam.r && y.c <= x.c && x.c < y.c + y.cs); if (!rot) return;
+        const k = tx(rot.cel); if (k in m) x.cel.textContent = String(m[k]);
+      });
+    });
+  }
   const fOculto = (x) => /display\s*:\s*none/i.test(x.getAttribute('style') || '');
   function fPagina(pg, D){
     const doc = new DOMParser().parseFromString('<div id="r">' + pg.html + '</div>', 'text/html'), root = doc.getElementById('r');
@@ -1260,6 +1291,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     [...root.querySelectorAll('[condition-field-key]')].forEach((x) => { if (!x.isConnected) return;
       const ok = fCond(x, ctxDe(x), D); if (!ok) { x.remove(); return; }
       x.removeAttribute('condition-field-key'); x.style.removeProperty('display'); });
+    fGradeReal(root, D);
     // campos que o Ploomes deixou sem valor ([Produto da proposta.X]): preenche com o contexto
     root.querySelectorAll('field').forEach((f) => { if (fPlace(f.textContent)) f.textContent = fVals(f.getAttribute('key'), f.getAttribute('format'), ctxDe(f), D).join(' / '); });
     // escondidos pelo Ploomes (condição falsa, campos auxiliares)
