@@ -11,7 +11,7 @@ describe('níveis de acesso', () => {
   it('telas vêm dos módulos; Configurações (Minha conta) sempre aparece', () => {
     expect(telasDe(A, 'Viviane')).toEqual(['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'cfg']);
     A.usuarios.Cris = { perfil: 'dir', mods: null };
-    expect(telasDe(A, 'Cris')).toEqual(['dirr', 'dird', 'dirk', 'rel', 'cfg']);
+    expect(telasDe(A, 'Cris')).toEqual(['dirr', 'dird', 'dirk', 'dirh', 'rel', 'cfg']);
     expect(telasDe(A, 'Ninguém')).toEqual(['cfg']);
   });
   it('usuário personalizado ignora o perfil; conta quem tem Configurações', () => {

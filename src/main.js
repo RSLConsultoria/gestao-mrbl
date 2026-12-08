@@ -4,6 +4,7 @@ import './styles/diretoria.css';
 import './styles/menu.css';
 import './styles/rh.css';
 import './styles/pcpsp.css';
+import './styles/hub.css';
 import { criarApi } from './api/client.js';
 import { montarLogin } from './ui/login.js';
 import { iniciarTelas } from './app/telas.js';

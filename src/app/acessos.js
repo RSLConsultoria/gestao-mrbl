@@ -2,8 +2,8 @@
 // Guardado na Config "acesso" = { perfis: [{ id, nome, mods }], usuarios: { nome: { perfil, mods|null } } }.
 // "cfg" é o módulo de administração: quem tem cfg é administrador também no servidor (Sync.admins).
 export const AC_MODS = [['dir', 'Diretoria'], ['fin', 'Financeiro'], ['pcpsp', 'PCP SP'], ['rh', 'RH'], ['cfg', 'Configurações (admin)']];
-export const AC_TELAS = { dir: ['dirr', 'dird', 'dirk', 'rel'], fin: ['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'], pcpsp: ['facp'], rh: ['rho', 'rhc', 'rhp'], cfg: ['cfg'] };
-export const AC_ORDEM = ['dirr', 'dird', 'dirk', 'pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'facp', 'rho', 'rhc', 'rhp', 'cfg'];
+export const AC_TELAS = { dir: ['dirr', 'dird', 'dirk', 'dirh', 'rel'], fin: ['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'], pcpsp: ['facp'], rh: ['rho', 'rhc', 'rhp'], cfg: ['cfg'] };
+export const AC_ORDEM = ['dirr', 'dird', 'dirk', 'dirh', 'pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'facp', 'rho', 'rhc', 'rhp', 'cfg'];
 
 export const acModNome = (k) => (AC_MODS.find((m) => m[0] === k) || [k, k])[1];
 
