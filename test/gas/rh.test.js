@@ -49,16 +49,3 @@ describe('RH: colaboradores só para quem tem o módulo RH', () => {
     expect(g.Db.todos('Colaboradores')).toHaveLength(0);
   });
 });
-
-describe('RH › Férias: saldo do relatório e férias lançadas ficam gravados', () => {
-  it('grava e lê fer e gozos (JSON) sem mexer nas outras colunas', () => {
-    const { g, tok } = logado();
-    const fer = { base: '2026-10-29', per: [{ aqI: '2025-01-10', aqF: '2026-01-09', dias: 30, gzF: '2027-01-09', prazo: '2026-12-11' }] };
-    const gozos = [{ id: 'g1', ini: '2026-12-14', dias: 20, abono: 10, obs: '', em: '2026-12-08T10:00', por: 'Lucca' }];
-    expect(chamar(g, 'sync.aplicar', { mud: { Colaboradores: { up: [pessoa('c7', { fer, gozos })] } } }, tok.Lucca).ok).toBe(true);
-    const c = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.colaboradores[0];
-    expect(c.fer).toEqual(fer);
-    expect(c.gozos).toEqual(gozos);
-    expect(c.log).toHaveLength(1);
-  });
-});

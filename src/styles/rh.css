@@ -405,19 +405,3 @@ body.rhx .modal.dcm .ebody{overflow-y:auto;min-height:0}
 .rhimp small{color:var(--muted);font-size:12.5px}
 
 body.rhx .cptool > .rhck{align-self:flex-end;height:40px}
-
-/* ===== RH › Férias (08/12/2026) ===== */
-@media (min-width:900px){body.rhx .pxkpi.rhkpi.rhkpi5{grid-template-columns:repeat(5,minmax(0,1fr))}}
-.rhkpi5 > div.warn{border-top-color:var(--warn,#c98a00)}
-.rhfq{min-width:240px}
-.rhfq input{width:100%}
-.rhfbase{margin:-4px 0 10px}
-.rhft td:last-child .btn{white-space:nowrap;width:auto}
-.rhapel{color:var(--muted);font-weight:400;font-size:12.5px}
-.rhfh{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
-.rhfform{display:grid;grid-template-columns:150px 120px 150px minmax(0,1fr) auto;gap:10px;align-items:end}
-.rhfform input{width:100%}
-@media (max-width:760px){.rhfform{grid-template-columns:1fr 1fr}}
-body.rhx .ic{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;line-height:0}
-body.rhx .ic:hover{color:var(--red,#b3261e)}
-.rhfp td small.rhsem{display:block}

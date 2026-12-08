@@ -53,14 +53,3 @@ describe('RH: juntar a planilha com o cadastro', () => {
     expect(m2.ppl.find((p) => p.nome === 'GERENTE FICTÍCIO').log).toHaveLength(1);
   });
 });
-
-describe('RH: reimportar a planilha mantém as férias', () => {
-  it('saldo do relatório e férias lançadas continuam na pessoa', () => {
-    const { pessoas } = lerColaboradores(linhas());
-    const m1 = mesclarColaboradores([], pessoas, '2026-11-26T10:00', 'Teste');
-    const atuais = m1.ppl.map((p) => (p.nome === 'COSTUREIRA UM' ? { ...p, fer: { base: '2026-10-29', per: [] }, gozos: [{ id: 'g1', ini: '2026-12-14', dias: 10 }] } : p));
-    const cos = mesclarColaboradores(atuais, lerColaboradores(linhas()).pessoas, 'x', 'y').ppl.find((p) => p.nome === 'COSTUREIRA UM');
-    expect(cos.fer).toEqual({ base: '2026-10-29', per: [] });
-    expect(cos.gozos).toHaveLength(1);
-  });
-});

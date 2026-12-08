@@ -18,7 +18,7 @@ var SCHEMA = {
   // base de faturamento da Diretoria (linhas de NF das abas SEMANAL da planilha de faturamento), importada por mês
   FatHistorico: ['data', 'os', 'cli', 'canal', 'prod', 'corte', 'vUnit', 'qtd', 'valor', 'nf'],
   // RH: uma linha por colaborador (planilha "Geral colaboradores" importada em Configurações › RH). Só quem tem o módulo RH lê e grava.
-  Colaboradores: ['id', 'nome', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'sal', 'pr', 'vinc', 'pa', 'prov', 'sit', 'ate', 'nota', 'log', 'extra', 'criadoEm', 'fer', 'gozos'],  // fer e gozos (08/12) no fim: as colunas são lidas pela posição
+  Colaboradores: ['id', 'nome', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'sal', 'pr', 'vinc', 'pa', 'prov', 'sit', 'ate', 'nota', 'log', 'extra', 'criadoEm'],
   // PCP SP › Assessorias: pedidos (OS ou parte dela) com alocação, chegadas, notas e linha do tempo. Só quem tem o módulo PCP SP lê e grava.
   PcpPedidos: ['id', 'deal', 'os', 'oficina', 'log', 'extra', 'criadoEm'],
   // follow-ups e observações das assessorias (tipo fu ou obs)
@@ -40,7 +40,7 @@ function chaveDe_(aba) { return Object.prototype.hasOwnProperty.call(CHAVES, aba
 // Colunas guardadas como texto (datas aaaa-mm-dd e ids), para a planilha não converter.
 var COLUNAS_TEXTO = ['id', 'data', 'orig', 'pagoEm', 'dreId', 'entrega', 'recebidoEm', 'criadoEm', 'contaId', 'em', 'mes', 'token', 'nf', 'convite', 'forn', 'nome', 'cli', 'obs', 'chave', 'numero', 'banco', 'por', 'os', 'canal', 'prod', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'vinc', 'pa', 'sit', 'ate', 'nota', 'deal', 'oficina', 'of', 'tipo', 'desc', 'ref', 'etapa', 'acordada', 'inicio', 'lead', 'atualizado', 'grade'];
 // Colunas com listas ou objetos, guardadas como JSON.
-var COLUNAS_JSON = ['hist', 'histEnt', 'log', 'subs', 'extra', 'prov', 'fer', 'gozos'];
+var COLUNAS_JSON = ['hist', 'histEnt', 'log', 'subs', 'extra', 'prov'];
 
 // Cria as abas que faltam com o cabeçalho, sem apagar dado nenhum. Rode pelo editor do Apps Script.
 function setupPlanilha() {
