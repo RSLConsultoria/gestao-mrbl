@@ -26,7 +26,7 @@ describe('módulo RH', () => {
     const { comRh } = await import('../../src/app/acessos.js');
     const A = acessoPadrao(['Lucca', 'Ana'], ['Lucca']);
     A.usuarios.Ana = { perfil: 'rh', mods: null };
-    expect(telasDe(A, 'Ana')).toEqual(['rho', 'rhc', 'rhp', 'cfg']);
+    expect(telasDe(A, 'Ana')).toEqual(['rho', 'rhc', 'rhf', 'rhp', 'cfg']);
     const antigo = { perfis: [{ id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'cfg'] }, { id: 'fin', nome: 'Financeiro', mods: ['fin'] }], usuarios: { Lucca: { perfil: 'adm', mods: null } } };
     comRh(antigo);
     expect(antigo.perfis[0].mods).toEqual(['dir', 'fin', 'rh', 'cfg']);

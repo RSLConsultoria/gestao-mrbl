@@ -3,8 +3,9 @@
 // rhCfg (encargos e benefícios) e rhOrgPos (posições do organograma). O servidor só manda e só aceita esses dados
 // de quem tem o módulo RH. Custo pela metodologia do estudo "Custo da folha MRBL — nov/2026".
 /* eslint-disable */
-export const RH_TELAS = ['rho', 'rhc', 'rhp'];
-export const RH_TITULO = { rho: 'Organograma', rhc: 'Custos', rhp: 'Colaboradores' };
+import { feriasDe, feriasValor, checarGozo, F_SIT } from './rh-ferias.js';
+export const RH_TELAS = ['rho', 'rhc', 'rhf', 'rhp'];
+export const RH_TITULO = { rho: 'Organograma', rhc: 'Custos', rhf: 'Férias', rhp: 'Colaboradores' };
 
 // ---------- leitura da planilha (regras puras, testadas em test/front/rh.test.js) ----------
 const up = (t) => String(t == null ? '' : t).toUpperCase().replace(/\s+/g, ' ').trim();
@@ -62,7 +63,7 @@ export function mesclarColaboradores(atuais, lidas, em, por){
   lidas.forEach((l) => { const a = porNome.get(semAc(l.nome)); ids.set(semAc(l.nome), a ? a.id : 'c' + String(++seq).padStart(3, '0')); });
   const ppl = lidas.map((l) => {
     const a = porNome.get(semAc(l.nome)), id = ids.get(semAc(l.nome));
-    const p = { id, nome: l.nome, apel: a ? a.apel || '' : '', loc: l.loc, adm: l.adm, fn: l.fn, setor: l.setor, lid: l.lidNome ? ids.get(l.lidNome) || '' : '', sal: l.sal, pr: l.pr,
+    const p = { id, nome: l.nome, apel: a ? a.apel || '' : '', fer: a && a.fer ? a.fer : null, gozos: a && a.gozos ? a.gozos : [], loc: l.loc, adm: l.adm, fn: l.fn, setor: l.setor, lid: l.lidNome ? ids.get(l.lidNome) || '' : '', sal: l.sal, pr: l.pr,
       vinc: l.vinc, pa: l.pa, prov: l.prov, sit: l.sit, ate: l.ate, nota: l.nota, log: a ? (a.log || []).slice() : [] };
     const txt = a ? 'Atualizado pela planilha Geral colaboradores' : 'Veio da planilha Geral colaboradores (' + (l.vinc === 'pj' ? 'PJ' : 'CLT') + ', ' + (l.pa === 'adm' ? 'administrativo' : 'produção') + ')';
     const chaves = ['loc', 'adm', 'fn', 'setor', 'lid', 'sal', 'pr', 'vinc', 'pa', 'sit', 'ate'];
@@ -122,9 +123,9 @@ function ensureRh(){
   if (!S.rhCfg || typeof S.rhCfg !== 'object') S.rhCfg = JSON.parse(JSON.stringify(RH_CFG_PAD));
   if (!S.rhCfg.vaU) S.rhCfg.vaU = JSON.parse(JSON.stringify(RH_VA_PAD));
   if (!S.rhOrgPos || typeof S.rhOrgPos !== 'object') S.rhOrgPos = {};
-  S.colaboradores.forEach((p) => { if (!p.log) p.log = []; if (!p.sit) p.sit = 'ativo'; if (!p.vinc) p.vinc = 'clt'; if (!p.pa) p.pa = 'prod'; p.sal = p.sal == null || p.sal === '' ? null : +p.sal; p.pr = +p.pr || 0; });
+  S.colaboradores.forEach((p) => { if (!p.log) p.log = []; if (!Array.isArray(p.gozos)) p.gozos = []; if (!p.sit) p.sit = 'ativo'; if (!p.vinc) p.vinc = 'clt'; if (!p.pa) p.pa = 'prod'; p.sal = p.sal == null || p.sal === '' ? null : +p.sal; p.pr = +p.pr || 0; });
 }
-const rhV = () => (view.rh = view.rh || { org: { modo: 'hier', loc: '', open: {} }, c: { grp: 'setor', loc: '' }, f: { loc: '', modo: 'saldo' }, p: { q: '', loc: '', setor: '', sit: '', pa: '' }, tab: 'custo', res: { tipo: 'sem', data: HOJE } });
+const rhV = () => (view.rh = view.rh || { org: { modo: 'hier', loc: '', open: {} }, c: { grp: 'setor', loc: '' }, f: { loc: '', modo: 'pend', q: '' }, p: { q: '', loc: '', setor: '', sit: '', pa: '' }, tab: 'custo', res: { tipo: 'sem', data: HOJE } });
 const rhAtivos = () => S_().colaboradores;
 const rhById = (id) => S_().colaboradores.find((p) => p.id === id);
 
@@ -183,16 +184,27 @@ function rhResc(p, tipo, data, fvDias, fvDobro){
   const anoS = data.slice(0, 4), fimAno = anoS + '-12-31', ini13 = adm > anoS + '-01-01' ? adm : anoS + '-01-01';
   const m13 = tipo === 'justa' ? 0 : Math.min(12, rhMeses(ini13, proj < fimAno ? proj : fimAno)), m13b = tipo === 'justa' || proj <= fimAno ? 0 : Math.min(12, rhMeses(proj.slice(0, 4) + '-01-01', proj));
   const d13 = add('13º proporcional', rem / 12 * (m13 + m13b), m13 + '/12 de ' + anoS + (m13b ? ' + ' + m13b + '/12 de ' + proj.slice(0, 4) : '') + (proj > data ? ' (conta a projeção do aviso)' : '') + '; sem descontar parcela já paga');
-  const fv = Math.max(0, +fvDias || 0);
-  add('Férias vencidas + 1/3', fv * rem / 30 * 4 / 3 * (fvDobro ? 2 : 1), fv ? fv + ' dias' + (fvDobro ? ' em dobro' : '') + ' (informado)' : '');
-  // período aquisitivo em curso: do último aniversário da admissão até a data da saída
-  let ini = rhAniv(adm, parse(data).getFullYear()); if (ini > data) ini = rhAniv(adm, parse(data).getFullYear() - 1);
-  const prox = rhAniv(adm, parse(ini).getFullYear() + 1);
-  let integ = 0, fpD = 0, fpIni = ini;
-  if (p.adm && proj >= prox) { integ = 30; fpIni = prox; } // a projeção do aviso completa o período
-  if (tipo !== 'justa' && p.adm) fpD = Math.min(30, rhMeses(fpIni, proj) * 2.5);
-  add('Férias do período completado + 1/3', integ * rem / 30 * 4 / 3, integ ? '30 dias (período ' + dmy(ini) + ' a ' + dmy(iso(addDays(parse(prox), -1))) + ')' : '');
-  add('Férias proporcionais + 1/3', fpD * rem / 30 * 4 / 3, fpD ? fpD.toLocaleString('pt-BR') + ' dias (desde ' + dmy(fpIni) + ')' : '');
+  const ctrl = (fvDias === '' || fvDias == null) && !!(p.adm || p.fer);
+  if (ctrl) { // controle de férias: períodos na data da projeção do aviso (vencidas, completadas pela projeção e proporcionais)
+    // só as férias que começam até a saída contam como tiradas; as programadas para depois caem com a rescisão
+    const Fp = feriasDe(Object.assign({}, p, { gozos: (p.gozos || []).filter((g) => g.ini <= data) }), proj), venc = [], integ = [], prop = [];
+    Fp.per.forEach((x) => { if (x.saldo <= 0) return; if (x.aqF < data) venc.push(x); else if (x.aqF < proj) integ.push(x); else if (tipo !== 'justa') prop.push(x); });
+    const dob = (x) => !!(x.prazo && data > x.prazo);
+    add('Férias vencidas + 1/3', venc.reduce((a, x) => a + feriasValor(x.saldo, rem, dob(x)), 0), venc.map((x) => rhDiasT(x.saldo) + ' dias' + (dob(x) ? ' em dobro' : '') + (x.estimado ? ' (estimado)' : '')).join(' · ') + (venc.length ? ' · do controle de férias' : ''));
+    add('Férias do período completado + 1/3', integ.reduce((a, x) => a + feriasValor(x.saldo, rem, false), 0), integ.map((x) => rhDiasT(x.saldo) + ' dias (período ' + dmy(x.aqI) + ' a ' + dmy(x.aqF) + ')').join(' · '));
+    add('Férias proporcionais + 1/3', prop.reduce((a, x) => a + feriasValor(x.saldo, rem, false), 0), prop.map((x) => rhDiasT(x.saldo) + ' dias (desde ' + dmy(x.aqI) + ')').join(' · '));
+  } else {
+    const fv = Math.max(0, +fvDias || 0);
+    add('Férias vencidas + 1/3', fv * rem / 30 * 4 / 3 * (fvDobro ? 2 : 1), fv ? fv + ' dias' + (fvDobro ? ' em dobro' : '') + ' (informado)' : '');
+    // período aquisitivo em curso: do último aniversário da admissão até a data da saída
+    let ini = rhAniv(adm, parse(data).getFullYear()); if (ini > data) ini = rhAniv(adm, parse(data).getFullYear() - 1);
+    const prox = rhAniv(adm, parse(ini).getFullYear() + 1);
+    let integ = 0, fpD = 0, fpIni = ini;
+    if (p.adm && proj >= prox) { integ = 30; fpIni = prox; } // a projeção do aviso completa o período
+    if (tipo !== 'justa' && p.adm) fpD = Math.min(30, rhMeses(fpIni, proj) * 2.5);
+    add('Férias do período completado + 1/3', integ * rem / 30 * 4 / 3, integ ? '30 dias (período ' + dmy(ini) + ' a ' + dmy(iso(addDays(parse(prox), -1))) + ')' : '');
+    add('Férias proporcionais + 1/3', fpD * rem / 30 * 4 / 3, fpD ? fpD.toLocaleString('pt-BR') + ' dias (desde ' + dmy(fpIni) + ')' : '');
+  }
   const verbas = L.reduce((a, l) => a + l[1], 0);
   const fr = (+c.fgts || 8) / 100, mCasa = Math.max(0, rhD(adm, data) / 30.44);
   const saldoF = fr * (rem + rem / 12 + rem / 36) * mCasa;
@@ -357,8 +369,104 @@ function rhRenderPes(){
 function renderRh(){
   ensureRh(); rhV();
   const app = document.getElementById('app');
-  app.innerHTML = { rho: rhRenderOrg, rhc: rhRenderCus, rhp: rhRenderPes }[view.tela]();
+  app.innerHTML = { rho: rhRenderOrg, rhc: rhRenderCus, rhf: rhRenderFer, rhp: rhRenderPes }[view.tela]();
   if (document.getElementById('rhVp')) { rhOrgMede(); const O = rhV().org; if (!O.cam) rhCamIni(); else rhCamAplica(); }
+}
+
+
+// ---------- Férias ----------
+const rhRem = (p) => (p.sal == null ? null : (+p.sal || 0) + (+p.pr || 0));
+const rhFerElegivel = (p) => (p.vinc !== 'pj' || rhProv(p).fer) && !!(p.adm || (p.fer && p.fer.per && p.fer.per.length));
+const rhFerBase = () => rhAtivos().reduce((m, p) => (p.fer && p.fer.base > m ? p.fer.base : m), '');
+function rhFer(p, ref){ const F = feriasDe(p, ref || HOJE), rem = rhRem(p); F.per.forEach((x) => { x.val = feriasValor(x.saldo, rem, x.sit === 'dobro'); }); return F; }
+const rhPer = (x) => dmy(x.aqI) + ' a ' + dmy(x.aqF);
+const rhSitF = (k) => '<span class="rhst ' + F_SIT[k][1] + '">' + F_SIT[k][0] + '</span>';
+const rhDiasT = (n) => (+n || 0).toLocaleString('pt-BR');
+function rhRenderFer(){
+  const V = rhV().f, q = cpNorm(V.q || ''), base = rhFerBase();
+  const todos = rhAtivos().filter((p) => !V.loc || p.loc === V.loc);
+  const L = todos.filter(rhFerElegivel), semAdm = todos.filter((p) => !rhFerElegivel(p) && (p.vinc !== 'pj' || rhProv(p).fer));
+  const R = [], G = [];
+  L.forEach((p) => { const F = rhFer(p); F.per.forEach((x) => R.push(Object.assign({ p }, x))); F.gozos.forEach((g) => G.push(Object.assign({ p }, g))); });
+  const dobro = R.filter((r) => r.sit === 'dobro'), breve = R.filter((r) => r.sit === 'breve');
+  const agora = G.filter((g) => g.sit === 'agora'), em60 = iso(addDays(parse(HOJE), 60)), prox = G.filter((g) => g.sit === 'prog' && g.ini <= em60);
+  const passivo = R.reduce((a, r) => a + (r.val || 0), 0), pessoas = (A) => new Set(A.map((r) => r.p.id)).size;
+  let h = rhHead('Férias', 'Saldo de cada período, prazos para não pagar em dobro e férias programadas');
+  h += '<div class="cptool">' + rhSeg('fmodo', V.modo, [['pend', 'Para programar'], ['agenda', 'Em férias e programadas'], ['todos', 'Todos os períodos']]) + rhLocSeg('floc', V.loc) +
+    '<span class="grow"></span><label class="cpsel rhfq"><span>Buscar</span><input id="rhFQ" type="search" placeholder="Nome, setor ou função" value="' + esc(V.q || '') + '" autocomplete="off"></label></div>';
+  h += '<div class="pxkpi rhkpi rhkpi5"><div class="' + (dobro.length ? 'bad' : '') + '"><span>Já geram dobro</span><b class="num">' + pessoas(dobro) + '</b><small>' + rhDiasT(dobro.reduce((a, r) => a + r.saldo, 0)) + ' dias · prazo para começar passou</small></div>' +
+    '<div class="' + (breve.length ? 'warn' : '') + '"><span>Prazo nos próximos 60 dias</span><b class="num">' + pessoas(breve) + '</b><small>precisam começar as férias</small></div>' +
+    '<div><span>Em férias hoje</span><b class="num">' + agora.length + '</b><small>' + (agora.length ? agora.slice(0, 2).map((g) => esc(rhOrgNome(g.p))).join(', ') + (agora.length > 2 ? '…' : '') : 'ninguém') + '</small></div>' +
+    '<div><span>Programadas · 60 dias</span><b class="num">' + prox.length + '</b><small>começam até ' + dmy(em60) + '</small></div>' +
+    '<div><span>Passivo de férias</span><b class="num pxkv">' + rhR(passivo) + '</b><small>vencidas + proporcionais, com 1/3</small></div></div>';
+  const semRel = L.filter((p) => !(p.fer && p.fer.per && p.fer.per.length) && p.adm && rhD(p.adm, HOJE) > 330);
+  h += '<p class="cphint rhfbase">' + (base ? 'Saldos do relatório de férias da contabilidade de <b>' + dmy(base) + '</b>. Férias tiradas depois dessa data entram pela ficha da pessoa (aba Férias) ou pelo botão Programar.' : 'Sem relatório da contabilidade: os períodos saem da data de admissão.') + '</p>';
+  if (semRel.length) h += '<div class="cpalert warn"><b>' + semRel.length + (semRel.length === 1 ? ' pessoa sem saldo' : ' pessoas sem saldo') + ' no relatório da contabilidade</b><span>Os períodos saem da admissão e os fechados contam 30 dias (estimado): ' + semRel.map((p) => '<button type="button" class="lnk" data-rh="fprog:' + p.id + '">' + esc(rhCurto(p.nome)) + '</button>').join(', ') + '.</span></div>';
+  if (semAdm.length) h += '<div class="cpalert"><b>' + semAdm.length + ' sem data de admissão</b><span>Ficam fora do controle até ter a data: ' + semAdm.map((p) => '<button type="button" class="lnk" data-rhid="' + p.id + '">' + esc(rhCurto(p.nome)) + '</button>').join(', ') + '.</span></div>';
+  const bate = (p) => !q || cpNorm(p.nome + ' ' + (p.apel || '') + ' ' + p.setor + ' ' + p.fn).includes(q);
+  const pessoa = (p) => '<td><b>' + esc(rhNome(p.nome)) + '</b>' + (p.apel ? ' <small class="rhapel">' + esc(p.apel) + '</small>' : '') + '<small class="rhsem">' + esc(rhFn(p.fn) || '—') + '</small></td><td>' + (RH_LOCC[p.loc] || '') + '<small class="rhsem">' + esc(rhSetor(p.setor)) + '</small></td>';
+  const ORD = { dobro: 0, breve: 1, prazo: 2, prog: 3, form: 4, gozado: 5 };
+  if (V.modo === 'agenda') {
+    const lst = G.filter((g) => (g.sit === 'agora' || g.sit === 'prog') && bate(g.p)).sort((a, b) => (a.sit === b.sit ? 0 : a.sit === 'agora' ? -1 : 1) || a.ini.localeCompare(b.ini));
+    h += '<section class="panel"><div class="pscroll"><table class="cpt rhft"><thead><tr><th>Colaborador</th><th>Unidade · setor</th><th>Início</th><th>Volta</th><th class="r">Dias</th><th class="r">Abono</th><th>Situação</th></tr></thead><tbody>' +
+      (lst.length ? lst.map((g) => '<tr class="clk" data-rh="fprog:' + g.p.id + '">' + pessoa(g.p) + '<td class="num">' + dmy(g.ini) + '<small class="rhsem">' + RH_DIA[parse(g.ini).getDay()] + '</small></td><td class="num">' + dmy(iso(addDays(parse(g.fim), 1))) + '</td><td class="r num">' + rhDiasT(g.dias) + '</td><td class="r num">' + (g.abono ? rhDiasT(g.abono) : '—') + '</td><td>' +
+        (g.sit === 'agora' ? '<span class="rhst warn">Em férias</span>' : '<span class="rhst ok">Programada</span><small class="rhsem">em ' + rhD(HOJE, g.ini) + ' dias</small>') + (g.sem > 0 ? '<small class="rhsem">' + rhDiasT(g.sem) + ' dias sem saldo</small>' : '') + '</td></tr>').join('') : '<tr><td colspan="7" class="cpempty">Ninguém em férias nem com férias programadas nesse filtro.</td></tr>') + '</tbody></table></div></section>';
+    return h;
+  }
+  const lst = R.filter((r) => bate(r.p) && (V.modo === 'todos' || (r.fechado && r.livre > 0))).sort((a, b) => (ORD[a.sit] - ORD[b.sit]) || String(a.prazo || a.gzF).localeCompare(String(b.prazo || b.gzF)) || a.p.nome.localeCompare(b.p.nome));
+  h += '<section class="panel"><div class="pscroll"><table class="cpt rhft"><thead><tr><th>Colaborador</th><th>Unidade · setor</th><th>Período aquisitivo</th><th class="r">Dias a tirar</th><th>Começar até</th><th>Situação</th><th class="r">Valor com 1/3</th><th></th></tr></thead><tbody>' +
+    (lst.length ? lst.map((r) => '<tr class="clk' + (r.sit === 'dobro' ? ' late' : '') + '" data-rh="fprog:' + r.p.id + '">' + pessoa(r.p) + '<td class="num">' + rhPer(r) + (r.estimado ? '<small class="rhsem">estimado (sem relatório)</small>' : '') + '</td>' +
+      '<td class="r num">' + rhDiasT(r.saldo) + (r.prog ? '<small class="rhsem">' + rhDiasT(r.prog) + ' programados</small>' : '') + '</td>' +
+      '<td class="num">' + (r.prazo ? dmy(r.prazo) + (r.dp != null && r.sit !== 'gozado' && r.sit !== 'prog' ? '<small class="rhsem">' + (r.dp < 0 ? 'passou há ' + (-r.dp) + ' dias' : 'em ' + r.dp + ' dias') + '</small>' : '') : '<small class="rhsem">em formação até ' + dmy(r.aqF) + '</small>') + '</td>' +
+      '<td>' + rhSitF(r.sit) + '</td><td class="r num">' + (r.val == null ? '—' : rhR(r.val)) + '</td><td class="r">' + (r.sit === 'gozado' ? '' : '<button type="button" class="btn ghost sm" data-rh="fprog:' + r.p.id + '">Programar</button>') + '</td></tr>').join('') :
+      '<tr><td colspan="8" class="cpempty">' + (V.modo === 'pend' ? 'Ninguém com férias vencidas para programar nesse filtro.' : 'Nada nesse filtro.') + '</td></tr>') + '</tbody></table></div></section>';
+  return h;
+}
+const RH_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+// aba Férias da ficha: períodos, férias lançadas e o formulário para programar
+function rhFerAba(p0){
+  if (!rhFerElegivel(p0)) return '<p class="cpvazio">' + (p0.vinc === 'pj' ? 'PJ sem férias pagas pela MRBL (marque em Quanto custa, se pagar).' : 'Sem data de admissão: preencha em Dados para controlar as férias.') + '</p>';
+  const F = rhFer(p0), fe = view.rhFerEd || (view.rhFerEd = { ini: '', dias: '', abono: '', obs: '' });
+  const livre = F.per.filter((x) => x.fechado).reduce((a, x) => a + x.livre, 0);
+  let b = '<div class="pscroll"><table class="cpt cpmini rhfp"><thead><tr><th>Período aquisitivo</th><th class="r">A tirar</th><th>Começar até</th><th>Situação</th><th class="r">Valor com 1/3</th></tr></thead><tbody>' +
+    F.per.slice().reverse().map((x) => '<tr class="' + (x.sit === 'dobro' ? 'late' : '') + '"><td class="num">' + rhPer(x) + (x.estimado ? '<small class="rhsem">estimado (sem relatório)</small>' : x.fonte === 'rel' ? '<small class="rhsem">saldo do relatório' + (x.fechado && F.base && x.aqF < F.base ? ' em ' + dmy(F.base) : '') + '</small>' : '') + '</td>' +
+      '<td class="r num"><b>' + rhDiasT(x.saldo) + '</b><small class="rhsem">de ' + rhDiasT(x.disp) + '</small>' + (x.usado ? '<small class="rhsem">' + rhDiasT(x.usado) + ' tirados</small>' : '') + (x.prog ? '<small class="rhsem">' + rhDiasT(x.prog) + ' programados</small>' : '') + '</td>' +
+      '<td class="num">' + (x.prazo ? dmy(x.prazo) : '—') + '</td><td>' + rhSitF(x.sit) + '</td><td class="r num">' + (x.val == null ? '—' : money(x.val)) + '</td></tr>').join('') + '</tbody></table></div>';
+  const lanc = F.gozos.slice().reverse();
+  b += '<h3 class="rhfh">Férias lançadas</h3>' + (lanc.length ? '<table class="cpt cpmini"><thead><tr><th>Período</th><th class="r">Dias</th><th class="r">Abono</th><th>Situação</th><th>Observação</th><th></th></tr></thead><tbody>' +
+    lanc.map((g) => '<tr><td class="num">' + dmy(g.ini) + ' a ' + dmy(g.fim) + '</td><td class="r num">' + rhDiasT(g.dias) + '</td><td class="r num">' + (g.abono ? rhDiasT(g.abono) : '—') + '</td><td>' +
+      (g.antesDaBase ? '<span class="rhst">Antes do relatório</span>' : g.sit === 'agora' ? '<span class="rhst warn">Em férias</span>' : g.sit === 'prog' ? '<span class="rhst ok">Programada</span>' : '<span class="rhst">Tirada</span>') + (g.sem > 0 ? '<small class="rhsem">' + rhDiasT(g.sem) + ' dias sem saldo</small>' : '') + '</td>' +
+      '<td>' + esc(g.obs || '') + (g.por ? '<small class="rhsem">por ' + esc(g.por) + '</small>' : '') + '</td><td class="r"><button type="button" class="ic" data-rh="fdel:' + esc(g.id) + '" title="Remover estas férias" aria-label="Remover estas férias">' + LIXO + '</button></td></tr>').join('') + '</tbody></table>' : '<p class="cpvazio">Nenhuma férias lançada no sistema ainda.</p>');
+  const chk = fe.ini && fe.dias ? checarGozo(p0, { ini: fe.ini, dias: +fe.dias, abono: +fe.abono || 0 }, HOJE) : { erro: [], aviso: [] };
+  const fld = (lab, inner) => '<label class="ffv"><span>' + lab + '</span>' + inner + '</label>';
+  b += '<h3 class="rhfh">Programar férias</h3><div class="rhfform">' + fld('Início', '<input type="date" id="rhfIni" value="' + esc(fe.ini) + '">') + fld('Dias de férias', '<input type="number" id="rhfDias" min="1" max="30" step="1" value="' + esc(fe.dias) + '" placeholder="' + Math.min(30, Math.max(0, livre)) + '">') +
+    fld('Abono (dias vendidos)', '<input type="number" id="rhfAb" min="0" max="10" step="1" value="' + esc(fe.abono) + '" placeholder="0">') + fld('Observação', '<input id="rhfObs" value="' + esc(fe.obs) + '" placeholder="Opcional">') +
+    '<button type="button" class="btn y" data-rh="fadd">Lançar férias</button></div>' +
+    (fe.ini && fe.dias ? '<p class="cphint">Volta ao trabalho em <b>' + dmy(iso(addDays(parse(fe.ini), +fe.dias))) + '</b> (' + RH_DIA[parse(iso(addDays(parse(fe.ini), +fe.dias))).getDay()] + ').</p>' : '') +
+    (chk.erro.length ? '<div class="cpalert red"><b>Não dá para lançar</b><span>' + chk.erro.map(esc).join(' ') + '</span></div>' : '') +
+    (chk.aviso.length ? '<div class="cpalert warn"><b>Atenção</b><span>' + chk.aviso.map(esc).join(' ') + '</span></div>' : '') +
+    '<p class="cphint">Até ' + rhDiasT(livre) + ' dias a tirar sem data. As férias consomem o período mais antigo com saldo. Regras da CLT: até 3 partes, uma com pelo menos 14 dias e as outras com pelo menos 5; abono de até 10 dias; não começar na sexta, no sábado nem no domingo.</p>';
+  return b;
+}
+function rhFerAdd(){
+  const p = rhById(view.rhId), fe = view.rhFerEd; if (!p || !fe) return;
+  const g = { ini: fe.ini, dias: Math.round(+fe.dias || 0), abono: Math.round(+fe.abono || 0) }, chk = checarGozo(p, g, HOJE);
+  if (chk.erro.length) return cpErr(chk.erro.join(' '));
+  const fim = iso(addDays(parse(g.ini), Math.max(1, g.dias) - 1)), quem = S_().user, em = agora();
+  act('Férias lançadas: ' + rhCurto(p.nome) + ' (' + dmy(g.ini) + ' a ' + dmy(fim) + ')', () => {
+    const x = rhById(p.id); if (!x) return;
+    x.gozos = (x.gozos || []).concat([Object.assign({ id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), obs: (fe.obs || '').trim(), em, por: quem }, g)]);
+    (x.log = x.log || []).push({ em, por: quem, txt: 'Férias lançadas: ' + dmy(g.ini) + ' a ' + dmy(fim) + ' (' + g.dias + ' dias' + (g.abono ? ' + ' + g.abono + ' de abono' : '') + ')' + (chk.aviso.length ? ' · ' + chk.aviso.join(' ') : '') });
+    view.rhFerEd = null;
+  });
+}
+function rhFerDel(gid){
+  const p = rhById(view.rhId), g = p && (p.gozos || []).find((x) => x.id === gid); if (!g) return;
+  const quem = S_().user, em = agora();
+  act('Férias removidas: ' + rhCurto(p.nome) + ' (' + dmy(g.ini) + ')', () => {
+    const x = rhById(p.id); x.gozos = (x.gozos || []).filter((y) => y.id !== gid);
+    (x.log = x.log || []).push({ em, por: quem, txt: 'Férias removidas: início ' + dmy(g.ini) + ' (' + g.dias + ' dias)' });
+  });
 }
 
 // ---------- modal da pessoa ----------
@@ -374,7 +482,7 @@ function rhModalP(){
   let b = '';
   if (!novo) b += pxInfo([['Unidade', RH_LOC[p0.loc] || p0.loc], ['Setor', esc(rhSetor(p0.setor))], ['Área', RH_PA[p0.pa] || 'Produção'], ['Líder', l ? esc(rhCurto(l.nome)) : ''], ['Tempo de casa', rhCasa(p0.adm)], ['Custo por mês', c ? rhR(c.total) : 'sem salário']]);
   if (p0 && p0.sit !== 'ativo') b += '<div class="cpalert ' + (p0.sit === 'aviso' ? 'red' : 'warn') + '"><b>' + rhSitNome(p0.sit) + (p0.ate ? ' até ' + dmy(p0.ate) : '') + '</b>' + (p0.nota ? '<span>' + esc(p0.nota) + '</span>' : '') + '</div>';
-    const T = novo ? [['dados', 'Dados']] : [['custo', 'Quanto custa'], ['resc', 'Rescisão'], ['dados', 'Dados']];
+    const T = novo ? [['dados', 'Dados']] : [['custo', 'Quanto custa'], ['ferias', 'Férias'], ['resc', 'Rescisão'], ['dados', 'Dados']];
   const tab = novo ? 'dados' : V.tab;
   b += '<div class="pxtabs">' + T.map(([k, n]) => '<button type="button" data-rh="tab:' + k + '" aria-selected="' + (tab === k) + '">' + n + '</button>').join('') + '</div><div class="pxtabb">';
   const lin = (k, v, nota, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + k + (nota ? '<small class="rhsem">' + nota + '</small>' : '') + '</td><td class="r num">' + money(v) + '</td></tr>';
@@ -398,19 +506,20 @@ function rhModalP(){
         lin('Custo por mês', c.total, (c.fator).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '× o ' + (pj ? 'valor da nota' : 'salário + prêmio'), 'tot') + lin('Custo por ano', c.total * 12, '', 'tot') + '</tbody></table>' +
         '<p class="cphint">Vínculo e provisões valem só para esta pessoa e ficam gravados ao clicar em Salvar. Encargos e benefícios da empresa mudam em Custos › Encargos e benefícios.</p>'; }
   }
+  if (tab === 'ferias') b += rhFerAba(p0);
   if (tab === 'resc') {
     const R = V.res, r = rhResc(p, R.tipo, R.data || HOJE, R.fv, R.dobro);
     if (p.vinc === 'pj') b += '<p class="cpvazio">PJ não tem rescisão CLT. O que vale é o contrato (aviso combinado e pagamento até a saída).</p>';
     else {
       b += '<div class="cptool">' + rhSeg('rtipo', R.tipo, [['sem', 'Demissão sem justa causa'], ['pedido', 'Pedido de demissão'], ['justa', 'Justa causa']]) +
         '<label class="ffv rhdt"><span>Data da saída</span><input type="date" id="rhResD" value="' + esc(R.data || HOJE) + '"></label>' +
-        '<label class="ffv rhdt"><span>Férias vencidas (dias)</span><input type="number" min="0" max="60" step="1" id="rhResFv" value="' + esc(R.fv || '') + '" placeholder="0"></label>' +
+        '<label class="ffv rhdt"><span>Férias vencidas (dias)</span><input type="number" min="0" max="60" step="1" id="rhResFv" value="' + esc(R.fv || '') + '" placeholder="do controle"></label>' +
         '<label class="rhck"><input type="checkbox" id="rhResDb"' + (R.dobro ? ' checked' : '') + '> em dobro</label></div>';
       if (!r) b += '<p class="cpvazio">Sem salário na planilha. Preencha em Dados para simular.</p>';
       else b += (r.semAdm ? '<div class="cpalert warn"><b>Sem data de admissão</b><span>Sem ela não dá para contar tempo de casa, aviso, férias proporcionais nem o saldo do FGTS. Preencha em Dados.</span></div>' : '') +
         '<table class="cpt cpmini rhcus"><tbody><tr class="sec"><td colspan="2">Pago ao colaborador</td></tr>' + r.L.map((x) => lin(x[0], x[1], x[2])).join('') + lin('Subtotal das verbas', r.verbas, '', 'sub') +
         '<tr class="sec"><td colspan="2">Recolhido pela empresa</td></tr>' + r.R.map((x) => lin(x[0], x[1], x[2])).join('') + lin('Custo da rescisão', r.total, r.anos + (r.anos === 1 ? ' ano' : ' anos') + ' de casa', 'tot') + '</tbody></table>' +
-        '<p class="cphint">Estimativa. O período de férias em curso conta a partir do aniversário da admissão; férias vencidas de períodos anteriores entram pelo campo acima (veja o relatório de férias da contabilidade; "em dobro" quando o prazo de gozo já passou). O saldo do FGTS é calculado pelos meses de casa; o valor certo está no extrato da Caixa. Com a guia fixa, INSS patronal, RAT e Terceiros da rescisão já estão na guia. Não inclui descontos do colaborador (INSS, IR), banco de horas nem estabilidades' + (p0 && ['gestante', 'licenca'].includes(p0.sit) ? ' (<b>atenção: gestante/licença tem estabilidade</b>)' : '') + '.</p>';
+        '<p class="cphint">Estimativa. As férias (vencidas, completadas pela projeção do aviso e proporcionais) saem do controle de férias (RH › Férias); para simular outro saldo, digite os dias vencidos acima e marque "em dobro" se o prazo já passou. O saldo do FGTS é calculado pelos meses de casa; o valor certo está no extrato da Caixa. Com a guia fixa, INSS patronal, RAT e Terceiros da rescisão já estão na guia. Não inclui descontos do colaborador (INSS, IR), banco de horas nem estabilidades' + (p0 && ['gestante', 'licenca'].includes(p0.sit) ? ' (<b>atenção: gestante/licença tem estabilidade</b>)' : '') + '.</p>';
     }
   }
   if (tab === 'dados') {
@@ -486,6 +595,11 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   e.stopPropagation();
   const [a, ...r] = el.dataset.rh.split(':'), arg = r.join(':'), V = rhV();
+  if (a === 'fmodo') { V.f.modo = arg; return render(); }
+  if (a === 'floc') { V.f.loc = arg; return render(); }
+  if (a === 'fprog') { V.tab = 'ferias'; view.rhFerEd = null; return rhAbrir(arg); }
+  if (a === 'fadd') return rhFerAdd();
+  if (a === 'fdel') return rhFerDel(arg);
   if (a === 'omodo') { V.org.modo = arg; return render(); }
   if (a === 'oloc') { V.org.loc = arg; V.org.cam = null; return render(); }
   if (a === 'orgReset') return act('Organograma reorganizado', () => { S_().rhOrgPos = {}; });
@@ -548,8 +662,10 @@ let rhMoveu = false;
     else if (e.key === 'ArrowLeft') { c.x += st; rhCamAplica(); } else if (e.key === 'ArrowRight') { c.x -= st; rhCamAplica(); } else if (e.key === 'ArrowUp') { c.y += st; rhCamAplica(); } else if (e.key === 'ArrowDown') { c.y -= st; rhCamAplica(); } else return; e.preventDefault(); });
 }
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const n = e.target.closest && e.target.closest('.rhno[data-rhid]'); if (n) { e.preventDefault(); rhAbrir(n.dataset.rhid); } });
+let rhFQt = 0;
 document.addEventListener('input', (e) => {
   if (e.target.id === 'rhQ') { rhV().p.q = e.target.value; const b = document.getElementById('rhBody'); if (b) b.innerHTML = rhTabela(); }
+  if (e.target.id === 'rhFQ') { rhV().f.q = e.target.value; clearTimeout(rhFQt); rhFQt = setTimeout(() => { const pos = e.target.selectionStart; render(); const i = document.getElementById('rhFQ'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (_) {} } }, 200); }
 });
 document.addEventListener('change', (e) => {
   const id = e.target.id, F = rhV().p;
@@ -560,8 +676,9 @@ document.addEventListener('change', (e) => {
   if (id === 'rhFSit') { F.sit = e.target.value; return render(); }
   if (e.target.dataset && e.target.dataset.rhprov) { rhLerEd(); const ed = view.rhEd, k = e.target.dataset.rhprov; ed.prov = Object.assign(rhProv({ vinc: ed.vinc, prov: ed.prov }), { [k]: e.target.checked }); if (k === 'fer' && e.target.checked && ed.vinc !== 'pj') ed.prov.ter = true; return render(); }
   if (id === 'rheVinc') { rhLerEd(); const ed = view.rhEd; ed.prov = ed.vinc === 'pj' ? { d13: false, fer: false, ter: false, multa: false } : { d13: true, fer: true, ter: true, multa: !!S_().rhCfg.multa }; return render(); }
+  if (/^rhf(Ini|Dias|Ab|Obs)$/.test(id)) { const fe = view.rhFerEd || (view.rhFerEd = {}); fe[{ rhfIni: 'ini', rhfDias: 'dias', rhfAb: 'abono', rhfObs: 'obs' }[id]] = e.target.value; return render(); }
   if (id === 'rhResD') { rhLerEd(); rhV().res.data = e.target.value || HOJE; return render(); }
-  if (id === 'rhResFv') { rhLerEd(); rhV().res.fv = Math.max(0, Math.min(60, Math.round(+e.target.value || 0))); return render(); }
+  if (id === 'rhResFv') { rhLerEd(); rhV().res.fv = e.target.value === '' ? '' : Math.max(0, Math.min(60, Math.round(+e.target.value || 0))); return render(); }
   if (id === 'rhResDb') { rhLerEd(); rhV().res.dobro = e.target.checked; return render(); }
   if (/^rhe(Sal|Pr|Adm|Lid)$/.test(id) && rhV().tab !== 'dados') { rhLerEd(); return render(); }
 });
