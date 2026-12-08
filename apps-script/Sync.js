@@ -199,6 +199,17 @@ var Usuarios = {
 };
 
 acao_('dados.carregar', function (d, s) { return Sync.carregar(s); });
+// diagnóstico (só administrador): linhas e tempo de leitura de cada aba
+acao_('dados.tempos', function (d, s) {
+  if (Sync.admins().indexOf(s.usuario) < 0) throw Auth.erro('sem_permissao', 'Só o administrador.');
+  var out = [];
+  Object.keys(SCHEMA).forEach(function (aba) {
+    var t0 = Date.now(), n = 0, bytes = 0;
+    try { var L = Db.todos(aba); n = L.length; bytes = JSON.stringify(L).length; } catch (e) { n = -1; }
+    out.push({ aba: aba, linhas: n, kb: Math.round(bytes / 1024), ms: Date.now() - t0 });
+  });
+  return out;
+});
 acao_('sync.aplicar', function (d, s) { return Sync.aplicar(d, s); });
 acao_('logs.registrar', function (d, s) { Logs.registrar(s.usuario, String(d.tela || ''), String(d.txt || '').slice(0, 500)); return true; });
 acao_('usuarios.adicionar', function (d, s) { return Usuarios.adicionar(d, s); });
