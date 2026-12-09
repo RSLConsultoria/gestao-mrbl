@@ -1,7 +1,7 @@
 // Níveis de acesso: cada perfil libera módulos inteiros; um usuário pode ser personalizado (módulos só dele).
 // Guardado na Config "acesso" = { perfis: [{ id, nome, mods }], usuarios: { nome: { perfil, mods|null } } }.
 // "cfg" é o módulo de administração: quem tem cfg é administrador também no servidor (Sync.admins).
-export const AC_MODS = [['dir', 'Diretoria'], ['fin', 'Financeiro'], ['pcpsp', 'PCP SP'], ['rh', 'RH'], ['cfg', 'Configurações (admin)']];
+export const AC_MODS = [['dir', 'Diretoria'], ['fin', 'Financeiro'], ['pcpsp', 'PCP'], ['rh', 'RH'], ['cfg', 'Configurações (admin)']];
 export const AC_TELAS = { dir: ['dirr', 'dird', 'dirk', 'dirh', 'rel'], fin: ['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'], pcpsp: ['facp'], rh: ['rho', 'rhc', 'rhp'], cfg: ['cfg'] };
 export const AC_ORDEM = ['dirr', 'dird', 'dirk', 'dirh', 'pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'facp', 'rho', 'rhc', 'rhp', 'cfg'];
 
@@ -15,7 +15,7 @@ export function acessoPadrao(usuarios, admins) {
       { id: 'fin', nome: 'Financeiro', mods: ['fin'] },
       { id: 'dir', nome: 'Diretoria', mods: ['dir'] },
       { id: 'rh', nome: 'RH', mods: ['rh'] },
-      { id: 'pcpsp', nome: 'PCP SP', mods: ['pcpsp'] },
+      { id: 'pcpsp', nome: 'PCP', mods: ['pcpsp'] },
     ],
     usuarios: {},
   };
@@ -58,6 +58,8 @@ export function comPcp(A) {
   if (!acessoValido(A)) return A;
   const adm = A.perfis.find((p) => p.id === 'adm');
   if (adm && Array.isArray(adm.mods) && !adm.mods.includes('pcpsp')) { const i = adm.mods.indexOf('fin'); adm.mods.splice(i < 0 ? 0 : i + 1, 0, 'pcpsp'); }
-  if (!A.perfis.some((p) => p.id === 'pcpsp')) A.perfis.push({ id: 'pcpsp', nome: 'PCP SP', mods: ['pcpsp'] });
+  if (!A.perfis.some((p) => p.id === 'pcpsp')) A.perfis.push({ id: 'pcpsp', nome: 'PCP', mods: ['pcpsp'] });
+  // 09/12: a aba passou a se chamar PCP (o perfil criado com o nome antigo acompanha)
+  A.perfis.forEach((p) => { if (p.id === 'pcpsp' && p.nome === 'PCP SP') p.nome = 'PCP'; });
   return A;
 }

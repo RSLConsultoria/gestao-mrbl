@@ -1,4 +1,4 @@
-// PCP SP › Assessorias (Alocação, Acompanhamento dos alocados e Desempenho), portado do protótipo aprovado (03/12/2026).
+// PCP › Assessorias (Alocação, Acompanhamento dos alocados e Desempenho), portado do protótipo aprovado (03/12/2026).
 // Gerado a partir do bloco "PCP › PEDIDOS · FACÇÕES" do protótipo; o que mudou em relação a ele:
 //  - os pedidos vêm da aba PcpPedidos e são criados/atualizados a partir dos cards do funil Produção do Ploomes
 //    (Corte a Faturados), lidos pelo servidor (Ploomes.js) e entregues em S.pcpPlo;
@@ -101,13 +101,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (F.cli && p.cli !== F.cli) return false;
       return !q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina, p.nf].join(' ')).includes(q); });
   }
-  function renderFacp(){ const F0 = facpF(), all = S.facp; S.facp = all.filter((p) => F0.vis === 'acompbg' ? p.bg || FACP_ALOCAR.test(p.oficina || '') : !p.bg); try { renderFacp0(); } finally { S.facp = all; } }
+  function renderFacp(){ const F0 = facpF(), all = S.facp; S.facp = all.filter((p) => F0.vis === 'acomp' ? true : F0.vis === 'acompbg' ? p.bg || FACP_ALOCAR.test(p.oficina || '') : !p.bg); try { renderFacp0(); } finally { S.facp = all; } }
   function renderFacp0(){
     ensureFacp(); if (/^(carga|lista|oficina)$/.test(facpF().vis)) facpF().vis = 'aloc'; if (facpF().vis === 'gantt') { facpF().vis = 'acomp'; facpF().acv = 'gantt'; }
     const app = document.getElementById('app'), F = facpF();
     const b = document.getElementById('btnNew'); b.hidden = true;
     const ab = S.facp.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar');
-        let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP SP') + '</h1><span class="sub"><b>' + ab.length + '</b> pedidos nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + ' atrasados</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
+        let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP') + '</h1><span class="sub"><b>' + ab.length + '</b> pedidos nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + ' atrasados</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
     const ofs = [...new Set(S.facp.map((p) => p.oficina).filter(Boolean))].sort(), clis = [...new Set(S.facp.map((p) => p.cli).filter(Boolean))].sort();
     h += '<div class="cptool cptop fa-top"><span class="grow"></span><div class="gsearch" style="max-width:280px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="facpQ" value="' + esc(F.q) + '" placeholder="Buscar" autocomplete="off"></div>' +
       (/^(aloc|acomp|acompbg|hist)$/.test(F.vis) ? '' : selF('facpSit', 'Situação', [['aberto', 'Em aberto'], ['alocar', 'A alocar'], ['oficina', 'Na assessoria'], ['atrasada', 'Atrasada'], ['entregue', 'Entregue'], ['pago', 'Paga'], ['', 'Todos']], F.sit)) +
@@ -562,7 +562,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const qc = pend.reduce((a, l) => a + (+l.qtd || 0), 0);
       f = fld('g', 'Peças que chegaram', '<input class="r num" value="' + int(qc) + '" disabled>' + (pend.length > 1 ? '<small class="fa-mvhint">' + pend.length + ' entregas a conferir</small>' : '')) + fld('g', 'Peças com retrabalho', '<input id="fmv_rt" inputmode="numeric" class="r num" placeholder="0" value="' + esc(M.rt || '') + '">'); }
     const b = '<div class="fa-mvflds">' + f + '</div><label class="ff cpobs"><span>Observação</span><textarea id="fmv_obs" rows="3" placeholder="Opcional. Entra junto com este registro na linha do tempo.">' + esc(M.obs || '') + '</textarea></label>';
-    return cpShell('PCP SP · ' + tit, 'OS ' + esc(p.os) + ' · ' + esc(p.desc), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn ' + cls + '" data-facp="mvok">' + ok + '</button>', 'fa-mvchgm');
+    return cpShell('PCP · ' + tit, 'OS ' + esc(p.os) + ' · ' + esc(p.desc), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn ' + cls + '" data-facp="mvok">' + ok + '</button>', 'fa-mvchgm');
   }
   // notas da assessoria PARA ESTA PRODUÇÃO (calculadas, sem nota manual): retrabalho desta produção, prazo desta entrega e follow-ups feitos durante ela
   // prazo: referência = data acordada original, movida só pelas alterações por conta da MRBL (Stoffa);
@@ -652,7 +652,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const nF = { g: sug.filter((x) => x.f === 'g').length, y: sug.filter((x) => x.f === 'y').length, r: sug.filter((x) => x.f === 'r').length };
     const d2 = '<section class="cpbox fa-sugbox"><h3 class="cph3">Sugestão de assessorias</h3><div class="fa-farleg"><span><i class="fa-far g"></i>Compatível <b class="num">' + nF.g + '</b></span><span><i class="fa-far y"></i>Mediana <b class="num">' + nF.y + '</b></span><span><i class="fa-far r"></i>Não compatível <b class="num">' + nF.r + '</b></span></div><div class="fa-sugs fa-sugscroll">' +
       (sug.length ? sug.map((x) => '<button type="button" class="fa-sug f-' + x.f + (A.of === x.o ? ' on' : '') + '" data-facp="alof:' + esc(x.o) + '" title="' + ({ g: 'Verde: compatível (prefere ' + tn.toLowerCase() + ')', y: 'Amarelo: mediana', r: 'Vermelho: não compatível' })[x.f] + '"><b><i class="fa-far ' + x.f + '"></i>' + esc(x.o) + facpCheiaIco(x.o) + '</b><span>' + (x.pref ? 'Prefere ' + esc(tn.toLowerCase()) : x.prefs.length ? 'Prefere ' + esc(x.prefs.slice(0, 3).map((k) => facpTipoN(k).toLowerCase()).join(', ')) : 'Sem preferência cadastrada') + '</span><span>Qualidade ' + (x.s.av.qual == null ? '—' : facpN1(x.s.av.qual)) + ' · Prazo ' + (x.s.av.prazo == null ? '—' : facpN1(x.s.av.prazo)) + ' · Atend. ' + (x.s.av.fu == null ? '—' : facpN1(x.s.av.fu)) + '</span><em title="Nota geral">' + facpN1(x.s.nota) + '</em></button>').join('') : '<p class="cphint">Nenhuma assessoria cadastrada.</p>') + '</div></section>';
-    return cpShell('PCP SP · Alocação', 'OS ' + esc(p.os) + ' · ' + esc(p.desc) + ' - ' + esc(p.cli), '<div class="fa-alg"><div class="fa-alc1">' + b + '</div><div class="fa-alc2">' + d + '</div><div class="fa-alc3">' + d2 + '</div></div>',
+    return cpShell('PCP · Alocação', 'OS ' + esc(p.os) + ' · ' + esc(p.desc) + ' - ' + esc(p.cli), '<div class="fa-alg"><div class="fa-alc1">' + b + '</div><div class="fa-alc2">' + d + '</div><div class="fa-alc3">' + d2 + '</div></div>',
       '<span class="grow"></span><button type="button" class="btn y" data-facp="alsalvar">Alocar</button>', 'xwide fa-alm');
   }
 
@@ -719,7 +719,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       corpo = '<table class="fa-tab"><colgroup><col style="width:96px"><col><col style="width:150px"><col style="width:110px"><col style="width:110px"><col style="width:110px"></colgroup><thead><tr><th>OS</th><th>Produto</th><th>Assessoria</th><th>Caixa</th><th class="r">Itens faltando</th><th></th></tr></thead><tbody>' +
         (cx.length ? cx.map((c) => { const p = byOs.get(String(c.os).replace(/^0+/, '')); return '<tr class="clk" data-px="cx:' + esc(c.key) + '"><td class="num">' + esc(c.os) + '</td><td><b>' + esc(c.peca) + '</b><small>' + esc(c.cli) + '</small></td><td>' + esc(p ? p.oficina : '—') + '</td><td>' + cpSec(c.sec) + '</td><td class="r num fa-late">' + c.abertos.length + '</td><td class="r"><span class="lnk">Abrir caixa ›</span></td></tr>'; }).join('') : '<tr><td colspan="6" class="cpempty">Nenhuma caixa com falta.</td></tr>') + '</tbody></table>';
     }
-    return cpShell('PCP SP · resumo', tit, '<p class="cphint" style="margin:0 0 10px">' + sub + '. Clique numa linha para abrir.</p>' + kbar + '<div class="fa-kpim">' + corpo + '</div>', '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'xwide');
+    return cpShell('PCP · resumo', tit, '<p class="cphint" style="margin:0 0 10px">' + sub + '. Clique numa linha para abrir.</p>' + kbar + '<div class="fa-kpim">' + corpo + '</div>', '<span class="grow"></span><button type="button" class="btn" data-modal-close>Fechar</button>', 'xwide');
   }
   // filtros (no modelo das planilhas: busca, selecionar todos, ordenar) para as listas dos modais de resumo
   function facpKf(list, G){
@@ -850,7 +850,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const off = facpOff(p.os);
     if (off.length && novo) b += '<div class="cpalert lil"><b>Esta OS está no Off acabamento</b><span>Semana ' + esc(off.map((w) => w.label).join(', ')) + '.</span></div>';
     const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })());
-    return cpShell('PCP SP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + (novo ? '' : cpObs('fpeObs').replace('class="ff cpobs"', 'class="ff cpobs cpobsl"') + '<div class="fa-obsact"><button type="button" class="btn y" data-facp="obsok">Salvar observação</button></div>') + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : cpTl(facpTlCard(p), 'Veio da planilha PEDIDOS 2026 (aba FACÇÃO)')) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide');
+    return cpShell('PCP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + (novo ? '' : cpObs('fpeObs').replace('class="ff cpobs"', 'class="ff cpobs cpobsl"') + '<div class="fa-obsact"><button type="button" class="btn y" data-facp="obsok">Salvar observação</button></div>') + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : cpTl(facpTlCard(p), 'Veio da planilha PEDIDOS 2026 (aba FACÇÃO)')) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide');
   }
   // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
   function facpAcao(p){ const pend = facpPendConf(p).length, rec = facpRecebido(p), n = facpLotes(p).length, compl = rec >= (p.qtd || 0) && rec > 0 || p.entregaX;
@@ -862,7 +862,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpDelModal(){ const p = view.facpEd; if (!p) { view.modal = null; return ''; }
     const b = '<p style="margin:0 0 12px;font-size:15px">Excluir de vez o pedido <b>OS ' + esc(p.os) + ' · ' + esc(p.desc) + '</b>' + (p.oficina && !FACP_ALOCAR.test(p.oficina) ? ' da assessoria <b>' + esc(p.oficina) + '</b>' : '') + '?</p>' +
       '<div class="cpalert red"><b>Essa ação não pode ser desfeita</b><span>O pedido sai de Facções junto com as datas, a conferência e a linha do tempo.</span></div>';
-    return cpShell('PCP SP', 'Excluir pedido?', b, '<button type="button" class="btn" data-facp="delno">Não, voltar</button><span class="grow"></span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button>', ''); }
+    return cpShell('PCP', 'Excluir pedido?', b, '<button type="button" class="btn" data-facp="delno">Não, voltar</button><span class="grow"></span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button>', ''); }
   function facpLer(){
     const p = view.facpEd, v = (id) => { const e = document.getElementById('fpe_' + id); return e ? (e.type === 'checkbox' ? e.checked : e.value.trim()) : undefined; };
     const nv = {};
@@ -1131,7 +1131,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ctx.api.chamar('pcp.ploomes', { forcar: !!forcar }).then((r) => {
       const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; if (Array.isArray(r.tipos) && r.tipos.length) s2.pcpTipos = r.tipos; ploLendo = false;
       const n = ploSincroniza();
-      if (n) ctx.salvarCom('PCP SP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
+      if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       if (forcar) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
     }).catch((err) => { ploLendo = false; if (forcar || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar) render(); });
@@ -1468,7 +1468,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       : '<p class="cphint" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · páginas: ' + st.dados.paginas.map((x) => esc(FICHA_TIT[fSem(x.nome)] || x.nome)).concat(['ACABAMENTO']).join(', ') + '</p>' +
         '<iframe id="faFichaIf" class="fa-fichaif" title="Ficha técnica" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
     if (st.html) setTimeout(() => { const f = document.getElementById('faFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
-    return cpShell('PCP SP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span>' +
+    return cpShell('PCP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span>' +
       (st.html ? '<button type="button" class="btn y" data-facp="fichapdf">Baixar PDF</button>' : st.erro ? '<button type="button" class="btn" data-facp="ficha:' + esc(p.id) + '">Tentar de novo</button>' : ''), 'xwide fa-fichm');
   }
   function fichaImprimir(){ const f = document.getElementById('faFichaIf'); if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } }
@@ -1534,7 +1534,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     Object.keys(s.facFUObs || {}).forEach((of) => { const L = s.facFUObs[of] || [], n0 = obsAnt[of] || 0;
       L.slice(n0).forEach((o) => { if (!o || !String(o.txt || '').trim()) return; facpFUProds(of).forEach((p) => add(p, 'Observação do follow-up da assessoria: ' + o.txt, o.por, of)); }); });
     const itens = [...porCard.entries()].map(([deal, c]) => ({ deal, por: c.por,
-      texto: 'PCP SP · OS ' + c.os + (c.of ? ' · ' + c.of : '') + '\n' + (c.linhas.length === 1 ? c.linhas[0] : c.linhas.map((x) => '• ' + x).join('\n')) }));
+      texto: 'PCP · OS ' + c.os + (c.of ? ' · ' + c.of : '') + '\n' + (c.linhas.length === 1 ? c.linhas[0] : c.linhas.map((x) => '• ' + x).join('\n')) }));
     comentFoto();
     if (!itens.length) return;
     const lotes = []; for (let i = 0; i < itens.length; i += 40) lotes.push(itens.slice(i, i + 40));
@@ -1588,9 +1588,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     telas: PCPSP_TELAS, msfDef,
     prepara, antesDeSalvar, ploSincroniza,
     // primeira carga: cria os pedidos que faltam com o que o servidor já mandou e pede uma leitura nova (se passou de 15 min)
-    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) ctx.salvarCom('PCP SP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
+    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
     render(){
-      const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP SP</h1></div><p>Sem acesso ao PCP SP.</p>'; return; }
+      const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
       renderFacp();
     },
