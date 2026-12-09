@@ -235,10 +235,12 @@ describe('PCP SP: grade do corte real vem do card', () => {
       card(7001, '14. Corte', '000777', 'ALOCAR', { OtherProperties: [...base, { FieldKey: G[0], IntegerValue: 0 }, { FieldKey: G[1], IntegerValue: 32 }, { FieldKey: G[2], IntegerValue: 30 }, { FieldKey: G[3], IntegerValue: 20 }] }),
       card(7002, '14. Corte', '000778', 'ALOCAR', { OtherProperties: [...base, { FieldKey: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8', ObjectValueName: 'Alfa (PP a XG)' }, { FieldKey: G[1], IntegerValue: 5 }, { FieldKey: G[3], IntegerValue: 7 }] })
     ];
-    let url = '';
-    g.fetches.responder = (u) => { if (/skip=0/.test(u)) url = decodeURIComponent(u); return { code: 200, body: JSON.stringify({ value: /skip=0/.test(u) && u.includes('Deals') ? cards : [] }) }; };
+    const urls = [];
+    g.fetches.responder = (u) => { if (/skip=0/.test(u)) urls.push(u); return { code: 200, body: JSON.stringify({ value: /skip=0/.test(u) && u.includes('Deals') ? cards : [] }) }; };
     const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
-    expect(url).toContain(G[0]);
+    expect(urls.some((u) => decodeURIComponent(u).includes(G[0]))).toBe(true);
+    // endereço longo demais o Ploomes responde 404 (aconteceu com os 30 campos numa consulta só)
+    expect(Math.max(...urls.filter((u) => u.includes('Deals')).map((u) => u.length))).toBeLessThan(2000);
     const by = Object.fromEntries(r.dados.plo.map((x) => [x.deal, x.grade]));
     expect(by['7001']).toBe('34=32;36=30;38=20');
     expect(by['7002']).toBe('PP=5;M=7');

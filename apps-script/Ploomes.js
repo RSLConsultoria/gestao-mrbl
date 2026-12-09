@@ -39,6 +39,8 @@ var PLOOMES_GRADE = [
   'deal_2D33816C-0AEB-4E61-A927-DED967E7AE92', 'deal_55252740-3019-48E7-9C9A-1F13D464E176', 'deal_89CD83A9-03BE-44FA-9F44-B61D49B8750A',
   'deal_96474CFD-7B1F-4035-9253-70127756DF0A', 'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'
 ];
+// campos de data das etapas (lidos numa segunda consulta, ver buscar_)
+var PLOOMES_CAMPOS_DATAS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
 var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só os mexidos nos últimos 180 dias
@@ -99,21 +101,31 @@ var Ploomes = {
       costFim: Ploomes.data_(V(d, C.costFim)), acabIni: Ploomes.data_(V(d, C.acabIni)), acabFim: Ploomes.data_(V(d, C.acabFim)), prevFat: Ploomes.data_(V(d, C.prevFat))
     };
   },
+  // Lê o funil em duas consultas (campos principais + grade; datas das etapas) e junta pelo Id do card:
+  // com os 30 campos numa consulta só, o endereço fica longo demais e o Ploomes responde 404.
   buscar_: function (chave) {
-    var C = PLOOMES_CAMPOS, campos = Object.keys(C).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE).map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
+    var C = PLOOMES_CAMPOS, datas = PLOOMES_CAMPOS_DATAS.map(function (k) { return C[k]; });
+    var principais = Object.keys(C).filter(function (k) { return PLOOMES_CAMPOS_DATAS.indexOf(k) < 0; }).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE);
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
     var filtro = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00)';
-    var base = 'Deals?$filter=' + encodeURIComponent(filtro) + '&$expand=' + encodeURIComponent('OtherProperties($filter=' + campos + '),Stage($select=Id,Name)') +
-      '&$select=Id,Title,ContactId,ContactName,StageId,StatusId,LastUpdateDate&$orderby=Id&$top=300';
-    var out = [], skip = 0;
-    for (var pg = 0; pg < 40; pg++) {
-      var L = Ploomes.get_(base + '&$skip=' + skip, chave);
-      out = out.concat(L);
-      if (L.length < 300) break;
-      skip += 300;
-      Utilities.sleep(400);
-    }
-    return out;
+    var ler = function (campos, extra, sel) {
+      var fo = campos.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
+      var base = 'Deals?$filter=' + encodeURIComponent(filtro) + '&$expand=' + encodeURIComponent('OtherProperties($filter=' + fo + ')' + extra) + '&$select=' + sel + '&$orderby=Id&$top=300';
+      var out = [], skip = 0;
+      for (var pg = 0; pg < 40; pg++) {
+        var L = Ploomes.get_(base + '&$skip=' + skip, chave);
+        out = out.concat(L);
+        if (L.length < 300) break;
+        skip += 300;
+        Utilities.sleep(400);
+      }
+      return out;
+    };
+    var cards = ler(principais, ',Stage($select=Id,Name)', 'Id,Title,ContactId,ContactName,StageId,StatusId,LastUpdateDate');
+    var porId = {};
+    ler(datas, '', 'Id').forEach(function (d) { porId[String(d.Id)] = d.OtherProperties || []; });
+    cards.forEach(function (d) { var x = porId[String(d.Id)]; if (x && x.length) d.OtherProperties = (d.OtherProperties || []).concat(x); });
+    return cards;
   },
   // Lê o funil e regrava a aba PcpPloomes. Devolve as linhas.
   sincronizar: function (sess) {
