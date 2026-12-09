@@ -23,6 +23,11 @@ var SCHEMA = {
   PcpPedidos: ['id', 'deal', 'os', 'oficina', 'log', 'extra', 'criadoEm'],
   // follow-ups e observações das assessorias (tipo fu ou obs)
   PcpFollowups: ['id', 'of', 'tipo', 'data', 'extra', 'criadoEm'],
+  // PCP › Faturamento: semanas (segunda a sexta; id = 'w' + segunda), itens do Semanal e do Off acabamento, e o que o PCP mudou na lista do Ploomes do Off
+  PcpSemanas: ['id', 'ini', 'fim', 'mes', 'label', 'criadoEm'],
+  PcpFatItens: ['id', 'sem', 'os', 'desc', 'log', 'extra', 'criadoEm'],
+  PcpOffItens: ['id', 'sem', 'os', 'desc', 'log', 'extra', 'criadoEm'],
+  PcpOffPlo: ['id', 'extra', 'criadoEm'],
   // cards do funil Produção do Ploomes (Corte a Faturados), regravados pelo servidor a cada leitura (Ploomes.js)
   PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado', 'tipo', 'contato', 'vpeca', 'grade'],
   Clientes: ['nome'],
@@ -38,7 +43,7 @@ var CHAVES = { Usuarios: 'nome', Sessoes: 'token', Clientes: 'nome', Config: 'ch
 function chaveDe_(aba) { return Object.prototype.hasOwnProperty.call(CHAVES, aba) ? CHAVES[aba] : 'id'; }
 
 // Colunas guardadas como texto (datas aaaa-mm-dd e ids), para a planilha não converter.
-var COLUNAS_TEXTO = ['id', 'data', 'orig', 'pagoEm', 'dreId', 'entrega', 'recebidoEm', 'criadoEm', 'contaId', 'em', 'mes', 'token', 'nf', 'convite', 'forn', 'nome', 'cli', 'obs', 'chave', 'numero', 'banco', 'por', 'os', 'canal', 'prod', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'vinc', 'pa', 'sit', 'ate', 'nota', 'deal', 'oficina', 'of', 'tipo', 'desc', 'ref', 'etapa', 'acordada', 'inicio', 'lead', 'atualizado', 'grade'];
+var COLUNAS_TEXTO = ['id', 'data', 'orig', 'pagoEm', 'dreId', 'entrega', 'recebidoEm', 'criadoEm', 'contaId', 'em', 'mes', 'token', 'nf', 'convite', 'forn', 'nome', 'cli', 'obs', 'chave', 'numero', 'banco', 'por', 'os', 'canal', 'prod', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'vinc', 'pa', 'sit', 'ate', 'nota', 'deal', 'oficina', 'of', 'tipo', 'desc', 'ref', 'etapa', 'acordada', 'inicio', 'lead', 'atualizado', 'grade', 'ini', 'fim', 'label', 'sem'];
 // Colunas com listas ou objetos, guardadas como JSON.
 var COLUNAS_JSON = ['hist', 'histEnt', 'log', 'subs', 'extra', 'prov'];
 

@@ -1,13 +1,13 @@
 // Sincronização das telas com a planilha.
 // As telas carregam tudo ao entrar (dados.carregar) e, a cada ação, mandam só o que mudou (sync.aplicar).
-var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU' };
+var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU', PcpSemanas: 'fatSem', PcpFatItens: 'fatItens', PcpOffItens: 'offItens', PcpOffPlo: 'ploOff' };
 // Abas e configurações do RH (salários): só vão para quem tem o módulo RH (ou é administrador), e só essas pessoas gravam.
 var ABAS_RH = ['Colaboradores'];
 var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
 // PCP SP (assessorias): só para quem tem o módulo PCP SP (ou é administrador).
-var ABAS_PCP = ['PcpPedidos', 'PcpFollowups'];
-var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos'];
-var CONFIG_EDITAVEL = ['prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval'];
+var ABAS_PCP = ['PcpPedidos', 'PcpFollowups', 'PcpSemanas', 'PcpFatItens', 'PcpOffItens', 'PcpOffPlo'];
+var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas'];
+var CONFIG_EDITAVEL = ['prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval', 'pcpFatMetas'];
 // Configurações que só administrador grava.
 var CONFIG_ADMIN = ['acesso'];
 
@@ -103,7 +103,7 @@ var Sync = {
     var mexeRh = ABAS_RH.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_RH.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
     if (mexeRh && !Sync.podeRh(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao RH pode mexer nos colaboradores.');
     var mexePcp = ABAS_PCP.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_PCP.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
-    if (mexePcp && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode mexer nos pedidos das assessorias.');
+    if (mexePcp && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode mexer nos pedidos das assessorias e no faturamento.');
     return mutar_(sess, d.tela || '', function () {
       var agora = agora_(), novosClientes = {};
       Object.keys(ABAS_APP).forEach(function (aba) {
@@ -124,7 +124,7 @@ var Sync = {
           if (aba === 'Parcelamentos' || aba === 'Cheques') r.criadoEm = antes ? antes.criadoEm : agora;
           if (aba === 'SaldosBanco') { r.em = agora; r.por = sess.usuario; }
           if (aba === 'ContasSemData') { r.criadoEm = antes ? antes.criadoEm : agora; r.criadoPor = antes ? antes.criadoPor : sess.usuario; }
-          if (aba === 'Colaboradores' || aba === 'PcpPedidos' || aba === 'PcpFollowups') r.criadoEm = antes ? antes.criadoEm : agora;
+          if (aba === 'Colaboradores' || ABAS_PCP.indexOf(aba) >= 0) r.criadoEm = antes ? antes.criadoEm : agora;
           if (aba === 'Contas') { r.criadoEm = antes ? antes.criadoEm : agora; r.criadoPor = antes ? antes.criadoPor : sess.usuario; }
           return r;
         });

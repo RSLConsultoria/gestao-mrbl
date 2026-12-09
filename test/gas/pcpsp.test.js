@@ -244,3 +244,33 @@ describe('PCP SP: grade do corte real vem do card', () => {
     expect(by['7002']).toBe('PP=5;M=7');
   });
 });
+
+describe('PCP › Faturamento (Semanal e Off acabamento)', () => {
+  const sem = { id: 'w2026-12-14', ini: '2026-12-14', fim: '2026-12-18', mes: '2026-12', label: '14 a 18/12' };
+  const off = { id: 'oi1', sem: 'w2026-12-14', grupo: 'EXT', os: '000123', desc: 'SAIA TESTE', corte: 120, vUnit: 30, prev: '2026-12-16', oficina: 'ASSESSORIA TESTE', vOf: 5, enviado: false, ploId: '9001', log: [{ em: '2026-12-09T10:00', por: 'Teste', txt: 'Programada' }] };
+  const fat = { id: 'fi1', sem: 'w2026-12-14', grupo: 'EXT', os: '000123', desc: 'SAIA TESTE', corte: 120, vUnit: 30, qtdFat: 119, valorFat: 3570, dataFat: '2026-12-17', nf: '000045', log: [] };
+  it('quem tem PCP grava e lê semanas, itens, a lista do Ploomes e a previsão do mês', () => {
+    const { g, tok } = logado();
+    const r = chamar(g, 'sync.aplicar', { tela: 'off', msg: 'Programado', mud: { PcpSemanas: { up: [sem] }, PcpOffItens: { up: [off] }, PcpFatItens: { up: [fat] }, PcpOffPlo: { up: [{ id: '9001', vUnit: 31, grupo: 'EXT' }] }, Config: { pcpFatMetas: { '2026-12': { valor: 1800000, pecas: 9000 } } } } }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    const d = chamar(g, 'dados.carregar', {}, tok.Lucca).dados;
+    expect(d.fatSem[0]).toMatchObject(sem);
+    expect(d.offItens[0]).toMatchObject({ id: 'oi1', sem: 'w2026-12-14', corte: 120, vUnit: 30, oficina: 'ASSESSORIA TESTE', enviado: false });
+    expect(d.fatItens[0]).toMatchObject({ id: 'fi1', qtdFat: 119, valorFat: 3570, nf: '000045', dataFat: '2026-12-17' });
+    expect(d.ploOff[0]).toMatchObject({ id: '9001', vUnit: 31 });
+    expect(d.config.pcpFatMetas).toEqual({ '2026-12': { valor: 1800000, pecas: 9000 } });
+    const v = chamar(g, 'dados.carregar', {}, tok.Viviane).dados;
+    expect(v.fatSem).toBeUndefined();
+    expect(v.fatItens).toBeUndefined();
+    expect(v.offItens).toBeUndefined();
+    expect(v.config.pcpFatMetas).toBeUndefined();
+  });
+  it('quem não tem PCP não grava no Semanal, no Off acabamento nem a previsão do mês', () => {
+    const { g, tok } = logado();
+    chamar(g, 'sync.aplicar', { mud: { Config: { acesso } } }, tok.Lucca);
+    expect(chamar(g, 'sync.aplicar', { mud: { PcpFatItens: { up: [fat] } } }, tok.Viviane).codigo).toBe('sem_permissao');
+    expect(chamar(g, 'sync.aplicar', { mud: { PcpOffItens: { up: [off] } } }, tok.Viviane).codigo).toBe('sem_permissao');
+    expect(chamar(g, 'sync.aplicar', { mud: { Config: { pcpFatMetas: { '2026-12': { valor: 1 } } } } }, tok.Viviane).codigo).toBe('sem_permissao');
+    expect(chamar(g, 'sync.aplicar', { tela: 'fat', mud: { PcpFatItens: { up: [fat] } } }, tok.Bia).ok).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import { lerFluxoConsolidado } from './historico.js';
 import { criarDiretoria, DIR_TELAS, DIR_TITULO } from './diretoria.js';
 import { criarRh, RH_TELAS, RH_TITULO } from './rh.js';
 import { criarPcpSp, PCPSP_TELAS } from './pcpsp.js';
+import { criarPcpFat, FAT_TELAS, FAT_TITULO } from './pcpfat.js';
 import { criarShowroom, SHOW_TELAS, SHOW_TITULO, SHOW_MODAL } from './showroom.js';
 import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, comCfg, comRh, comPcp } from './acessos.js';
 const LISTAS = {"DESPESAS COM FUNCIONARIOS": ["SALARIOS", "SALARIOS PJ", "PLANO DE SAUDE", "CONVENIOS FARMACIA / LOJA", "PREMIO", "REEMBOLSO", "RESCISÃO", "ACORDO TRABALHISTA", "UNIFORME/SAPATOS/EPI", "FERIAS", "VALE ALIMETAÇÃO/ VALE REFEIÇÃO", "SEGURO DE VIDA", "PENSÃO", "EMPRESTIMOS", "HORAS EXTRAS", "VALE TRANSPORTE", "CURSOS/ TREINAMENTOS", "OUTRAS DIVERSAS RH (ALIMENTAÇÃO)", "ATESTADO MEDICO ADMIS / DEMISSIONAL /EXAME MEDICO", "13 SALARIO"], "ENCARGOS SOCIAIS": ["INSS / GPS", "IRRF", "IRRF ( PARCELAMENTO)", "DARF", "GRRF", "SINDICATO / ISS", "FGTS (PARCELAMENTO)", "FGTS"], "DESPESAS COM UTILITARIOS E SERVIÇOS": ["AGUA E ESGOTO", "ENERGIA ELETRICA", "TELEFONE FIXO", "TELEFONE CELULAR", "INTERNET", "OUTROS / DIVERSOS"], "DESPESAS TRIBUTARIAS FEDERAIS": ["PIS", "COFINS", "IRPJ", "CSSLL", "DAS", "IPI", "DAE", "ICMS", "PARCELAMENTO ICMS"], "DESPESAS TRIBUTARIAS MUNICIPAIS": ["IPTU (OUTRAS TAXAS EM GERAL)"], "DESPESAS COM VENDAS E MKT": ["PATROCINIO", "PROPAGANDA/MARKETING", "VEICULOS DE COMUNICAÇÃO", "BONIFICAÇÃO PARA PARCEIROS", "CONSULTAS DE CREDITO (SERASA)", "COMISSOES/GRATIFICAÇÕES", "ASSOCIAÇÕES E SINDICATOS", "OUTRAS"], "DESPESAS ADMINISTRATIVA": ["MATERIAL DE ESCRITORIO", "CARTÃO DE CREDITO", "CORREIO", "MOTOTAXI / ENTREGAS RAPIDAS", "CONSULTORIA/ADVOGADOS", "CONTABILIDADE", "CAIXA INTERNO", "COMPRA EQUIPAMENTOS / MOVÉIS E UTENSÍLIOS", "MANUTENÇÃO DE MÁQUINAS", "MATERIAL USO CONSUMO", "MATERIAL DE EMBALAGENS", "INFORMATICA/SISTEMA", "RECRUTAMENTO ( PUPLICAÇÃO VAGA EMPREGO)", "DESPESA DE VIAGEM / HOSPEDAGEM / CONDOMINIO", "SEM PARAR", "SEGURO EMPRESA", "TAXAS DIVERSAS (CARTORIO)", "ALARME MONITORADO/SEGURANÇA", "LIMPEZA EM GERAL", "TAXAS DIVERSAS"], "ACESSORIAS": ["ACESSORIAS EM GERAL (OF)", "ACESSORIAS EM GERAL (OF) SN", "TERCEIRIZADOS (PJ)", "PASSIVOS DIVERSOS (CO/ST)"], "MANUTENCAO PREDIAL": ["MATERIAIS P/ CONSTRUÇÃO E FERRAMENTAS", "COLETA DE RESIDUOS", "ELEVADOR"], "PREJUIZOS": ["USO E CONSUMO", "PERDAS EM GERAL"], "DESPESAS FINANCEIRAS": ["CAPITALIZAÇÃO E SEGUROS", "TARIFA DIVERSAS + JUROS", "AMORTIZAÇÃO CONTA GARANTIA", "DEVOLUÇÕES DUPLICIDADE TÍTULOS", "ESTORNO", "BLOQUEIO JUDICIAL", "TAXA DE ANTECIPAÇÃO DE RECEBIVEIS", "PROFINANCE ( EMPRESTIMO)", "TRANSFERENCIA"], "FINANCIAMENTOS": ["FINANCIAMENTO BNDES / PRONAMPE", "CONSÓRCIO / EMPRÉSTIMOS", "VEICULOS E OUTROS"], "PRÓ-LABORE": ["DIRETORIA", "INVESTIMENTOS PESSOAIS"], "AQUISIÇÕES / INVESTIMENTOS": ["COMPRA DE MAQUINAS", "ANIMALE ( EMPRESTIMO SEDA )", "CONSTRUÇÃO EM ANDAMENTO"], "MANUTENÇAO VEICULAR": ["TRIBUTOS (IPVA / LICENCIAMENTO / OUTROS / MULTAS )", "SEGURO CARRO", "COMBUSTÍVEL", "MANUTENÇÃO / PEÇAS DE VEÍCULOS"], "PROVISAO": ["FESTA FINAL DE ANO", "13º SALARIO", "FÉRIAS"], "ALUGUEL": ["ALUGUEL"], "FORNECEDORES (CMV)": ["FORNECEDORES"], "FRETE": ["FRETE"]};
@@ -63,7 +64,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     pcp: !!dados.pcp, facp: dados.pcp ? (dados.facp || []) : undefined, pcpFU: dados.pcp ? (dados.pcpFU || []) : undefined,
     pcpPlo: dados.pcp ? (dados.pcpPlo || []) : undefined, pcpTipos: dados.pcp && Array.isArray(CFG.pcpTipos) ? CFG.pcpTipos : (dados.pcp ? [] : undefined), pcpPloSync: dados.pcp && CFG.pcpPloSync && typeof CFG.pcpPloSync === 'object' ? CFG.pcpPloSync : null,
     facCap: dados.pcp && CFG.pcpCap && typeof CFG.pcpCap === 'object' ? CFG.pcpCap : (dados.pcp ? {} : undefined),
-    facAval: dados.pcp && CFG.pcpAval && typeof CFG.pcpAval === 'object' ? CFG.pcpAval : (dados.pcp ? {} : undefined)
+    facAval: dados.pcp && CFG.pcpAval && typeof CFG.pcpAval === 'object' ? CFG.pcpAval : (dados.pcp ? {} : undefined),
+    // PCP › Faturamento (Semanal e Off acabamento)
+    fatSem: dados.pcp ? (dados.fatSem || []) : undefined, fatItens: dados.pcp ? (dados.fatItens || []) : undefined, offItens: dados.pcp ? (dados.offItens || []) : undefined, ploOff: dados.pcp ? (dados.ploOff || []) : undefined,
+    fatMetas: dados.pcp ? (CFG.pcpFatMetas && typeof CFG.pcpFatMetas === 'object' ? CFG.pcpFatMetas : {}) : undefined
   };
   // níveis de acesso (Configurações › Acessos); antes de salvos, administradores com tudo e os demais com Financeiro
   S.acesso = acessoValido(CFG.acesso) ? comPcp(comRh(CFG.acesso)) : acessoPadrao(S.usuarios, (Array.isArray(CFG.admins) && CFG.admins.length ? CFG.admins : ['Lucca']).concat(dados.admin ? [dados.usuario] : []));
@@ -111,6 +115,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const vistos = new Set();
     S.fornecedores = (S.fornecedores || []).filter((f) => { const a = troca('Fornecedores', f.cat, f.nome); if (a) f.nome = a; const k = dpKey(f.cat + '|' + (f.sub || ''), '', f.nome); if (vistos.has(k)) return false; vistos.add(k); return true; });
   }
+  let FAT = null;   // PCP › Faturamento (Semanal e Off acabamento)
   let PCP = null;   // PCP SP (criado no fim): antes de gravar, junta os follow-ups nas linhas da aba
   const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; sync.salvar(S, msg, view.tela); };
   const logar = (txt, tela) => { S.logs.unshift({ em: agora(), por: S.user, txt, tela }); api.chamar('logs.registrar', { txt, tela }).catch(() => {}); };
@@ -288,6 +293,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (view.modal === 'pvimp') return pvImpHTML();
     if (view.modal === 'dir:imp') return DIR.modal();
     if (view.modal === SHOW_MODAL) return SHOW.modal();
+    if (FAT && FAT.ehModal(view.modal)) return FAT.modal();
     if (/^rh:/.test(view.modal)) return RH.modal();
     if (PCP && PCP.ehModal(view.modal)) return PCP.modal();
     if (view.modal === 'lanc') return lancModalHTML();
@@ -957,7 +963,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     try { renderCore(); }
     catch (err) {
       console.error(err);
-      document.getElementById('app').innerHTML = '<div class="today"><h1>' + esc(({ pagar: 'Contas a pagar', of: 'Oficinas', parc: 'Parcelamentos', pr: 'Prorrogadas', rel: 'Relatório de despesas', dre: 'Fluxo de Caixa', drel: 'Lançamentos de Caixa', cfg: 'Configurações', ...DIR_TITULO, ...SHOW_TITULO, ...RH_TITULO })[view.tela] || '') + '</h1></div><section class="panel" style="padding:18px;border-color:var(--danger)"><b style="color:var(--danger-ink)">Esta tela não abriu.</b><p style="margin:6px 0;color:var(--muted);font-size:14px">Recarregue a página. Se continuar, mande um print desta mensagem para o Lucca. Detalhe técnico: <code>' + esc(String(err && err.message || err)) + '</code></p><button type="button" class="btn" onclick="location.reload()">Recarregar</button></section>';
+      document.getElementById('app').innerHTML = '<div class="today"><h1>' + esc(({ pagar: 'Contas a pagar', of: 'Oficinas', parc: 'Parcelamentos', pr: 'Prorrogadas', rel: 'Relatório de despesas', dre: 'Fluxo de Caixa', drel: 'Lançamentos de Caixa', cfg: 'Configurações', ...DIR_TITULO, ...SHOW_TITULO, ...RH_TITULO, ...FAT_TITULO })[view.tela] || '') + '</h1></div><section class="panel" style="padding:18px;border-color:var(--danger)"><b style="color:var(--danger-ink)">Esta tela não abriu.</b><p style="margin:6px 0;color:var(--muted);font-size:14px">Recarregue a página. Se continuar, mande um print desta mensagem para o Lucca. Detalhe técnico: <code>' + esc(String(err && err.message || err)) + '</code></p><button type="button" class="btn" onclick="location.reload()">Recarregar</button></section>';
     }
     { const tt = document.getElementById('topTitle'); const td = document.querySelector('#app > .today'); tt.innerHTML = ''; if (td) tt.appendChild(td);
       // ferramentas da tela (busca e filtros do PCP SP) vão para a barra do topo
@@ -973,17 +979,18 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     document.querySelectorAll('[data-tela]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.facpvis && PCP ? PCP.pressed(b) : b.dataset.tela === view.tela)));
     if (PCP) PCP.badge();
     navGrupos();
-    document.getElementById('btnNew').textContent = view.tela === 'of' ? '+ Nova entrega' : view.tela === 'parc' ? '+ Novo parcelamento' : '+ Nova conta';
+    document.getElementById('btnNew').textContent = view.tela === 'of' ? '+ Nova entrega' : view.tela === 'parc' ? '+ Novo parcelamento' : FAT_TELAS.includes(view.tela) ? '+ Novo item' : '+ Nova conta';
     { const gs = document.getElementById('gSearch'); if (gs) gs.placeholder = view.tela === 'of' ? 'Buscar oficina' : 'Buscar fornecedor ou categoria'; }
     { const ub = document.getElementById('userBox'); if (ub) ub.innerHTML = 'Conectado como<span class="ub-name">' + esc(S.user) + '</span><button type="button" class="ub-out" id="btnSair">Sair</button>'; }
     document.getElementById('btnNew').hidden = ['pr','rel','dre','drel','cfg'].includes(view.tela) || DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela);
     // Diretoria, RH e PCP SP: cantos retos e sem a busca de contas no topo
-    document.body.classList.toggle('dirx', DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela));
+    document.body.classList.toggle('dirx', DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela));
+    document.body.classList.toggle('pfx', FAT_TELAS.includes(view.tela) || !!(FAT && FAT.ehModal(view.modal)));
     document.body.classList.toggle('pcpx', PCPSP_TELAS.includes(view.tela) || !!(PCP && PCP.ehModal(view.modal)));
     document.body.classList.toggle('cpx', PCPSP_TELAS.includes(view.tela)); document.body.dataset.vtela = view.tela || '';
     document.body.classList.toggle('rhx', RH_TELAS.includes(view.tela) || /^rh:/.test(view.modal || ''));
     document.body.classList.toggle('shx', SHOW_TELAS.includes(view.tela) || view.modal === SHOW_MODAL);
-    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela); }
+    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela); }
     document.getElementById('btnPdf').hidden = view.tela !== 'rel';
     { const bs = document.getElementById('btnPdfSem'); if (bs) bs.hidden = view.tela !== 'pagar'; }
     document.getElementById('btnXls').hidden = view.tela !== 'dre' && view.tela !== 'drel';
@@ -998,6 +1005,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (DIR_TELAS.includes(view.tela)) { document.getElementById('app').innerHTML = DIR.render(); return; }
     if (RH_TELAS.includes(view.tela)) { RH.render(); return; }
     if (PCPSP_TELAS.includes(view.tela)) { PCP.render(); return; }
+    if (FAT_TELAS.includes(view.tela)) { FAT.render(); return; }
     const app = document.getElementById('app');
     // oficina que ainda não chegou fica só na tela Oficinas; entra em Contas a pagar quando chega (ou se já foi paga)
     const CP = S.contas.filter(naPagar);
@@ -2105,6 +2113,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (e.target.closest('#btnPdf')) { gerarPdf(); return; }
     if (e.target.closest('#btnPdfSem')) { gerarPdfSemana(); return; }
     if (e.target.closest('#btnXls')) { if (view.tela === 'drel') exportarLancXlsx(); else exportarDreXlsx(); return; }
+    if (e.target.id === 'btnNew' && FAT_TELAS.includes(view.tela)) { FAT.novo(view.tela); return; }
     if (e.target.id === 'btnNew' && view.tela === 'parc') { view.sdFrom = null; view.modal = 'parcnew'; view.pf = blankPF(); render(); const f = document.getElementById('pcNome'); if (f) f.focus(); return; }
     if (e.target.id === 'btnNew') { view.modal = view.tela === 'of' ? 'of' : 'conta'; render(); const f = document.getElementById(view.modal === 'of' ? 'oForn' : 'nForn'); if (f) f.focus(); return; }
     if (e.target.closest('[data-modal-close]') || e.target.matches('[data-modal-bg]')) { view.modal = null; render(); return; }
@@ -3071,7 +3080,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const acPerfil = (id) => (S.acesso.perfis || []).find((p) => p.id === id);
   const acAdmin = () => modsDe(S.acesso, S.user).includes('cfg');
   function acAplica(){
-    const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || !PCPSP_TELAS.includes(t))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp' };
+    const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t)))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp' };
     document.querySelectorAll('.tabs [data-tela]').forEach((b) => { const g = b.closest('.navgrp'), mk = g && GRP[g.dataset.grp]; b.hidden = !ok.includes(b.dataset.tela) || (mk ? !mods.includes(mk) : false); });
     document.querySelectorAll('.tabs .navgrp').forEach((g) => { g.hidden = !g.querySelector('[data-tela]:not([hidden])'); });
     if (!ok.includes(view.tela)) { view.tela = ok[0]; view.modal = null; }
@@ -3178,6 +3187,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   PCP = criarPcpSp({ getS: () => S, view, render, act, toast, api, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS,
     salvarCom: (msg) => { msgPendente = msg; save(); } });
   PCP.iniciar();
+  FAT = criarPcpFat({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, mesNome, CUR, AC, OFSUBS });
   render();
   return { recarregar: (d) => d };
 }

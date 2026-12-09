@@ -35,12 +35,12 @@ describe('módulo RH', () => {
   });
 });
 
-describe('módulo PCP SP', () => {
-  it('perfil PCP SP vê a tela das assessorias; acessos antigos ganham o PCP SP no administrador', async () => {
+describe('módulo PCP', () => {
+  it('perfil PCP vê assessorias, Semanal e Off acabamento; acessos antigos ganham o PCP no administrador', async () => {
     const { comPcp, comRh } = await import('../../src/app/acessos.js');
     const A = acessoPadrao(['Lucca', 'Bia'], ['Lucca']);
     A.usuarios.Bia = { perfil: 'pcpsp', mods: null };
-    expect(telasDe(A, 'Bia')).toEqual(['facp', 'cfg']);
+    expect(telasDe(A, 'Bia')).toEqual(['facp', 'fat', 'off', 'cfg']);
     expect(telasDe(A, 'Lucca')).toContain('facp');
     const antigo = { perfis: [{ id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'rh', 'cfg'] }, { id: 'fin', nome: 'Financeiro', mods: ['fin'] }], usuarios: { Lucca: { perfil: 'adm', mods: null } } };
     comPcp(comRh(antigo));

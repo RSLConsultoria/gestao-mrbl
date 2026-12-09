@@ -1,8 +1,8 @@
 // Grava na planilha só o que mudou. Guarda uma "fotografia" do estado depois de cada gravação e,
 // na próxima, compara registro a registro pelo id. As gravações saem em fila, na ordem em que foram feitas.
-export const COLECOES = { contas: 'Contas', saidas: 'Despesas', entradas: 'Entradas', previsoes: 'Previsoes', fornecedores: 'Fornecedores', parcelamentos: 'Parcelamentos', cheques: 'Cheques', saldosBanco: 'SaldosBanco', semData: 'ContasSemData', colaboradores: 'Colaboradores', facp: 'PcpPedidos', pcpFU: 'PcpFollowups' };
+export const COLECOES = { contas: 'Contas', saidas: 'Despesas', entradas: 'Entradas', previsoes: 'Previsoes', fornecedores: 'Fornecedores', parcelamentos: 'Parcelamentos', cheques: 'Cheques', saldosBanco: 'SaldosBanco', semData: 'ContasSemData', colaboradores: 'Colaboradores', facp: 'PcpPedidos', pcpFU: 'PcpFollowups', fatSem: 'PcpSemanas', fatItens: 'PcpFatItens', offItens: 'PcpOffItens', ploOff: 'PcpOffPlo' };
 
-const configDe = (S) => ({ prazoOficinas: S.prazoOf, prevRevisao: JSON.stringify(S.prevReview || {}), oficinasFixas: JSON.stringify(S.ofFixas || []), relFoto: JSON.stringify(S.relFoto || null), dirMetas: JSON.stringify(S.dirMetas || null), dirMetaFat: S.dirMetaFat == null ? null : S.dirMetaFat, dirFatDre: JSON.stringify(S.dirFatDre || null), dfcFat: JSON.stringify(S.dfcFat || null), acesso: JSON.stringify(S.acesso || null), rhCfg: JSON.stringify(S.rhCfg || null), rhOrgPos: JSON.stringify(S.rhOrgPos || null), pcpCap: JSON.stringify(S.facCap || null), pcpAval: JSON.stringify(S.facAval || null) });
+const configDe = (S) => ({ prazoOficinas: S.prazoOf, prevRevisao: JSON.stringify(S.prevReview || {}), oficinasFixas: JSON.stringify(S.ofFixas || []), relFoto: JSON.stringify(S.relFoto || null), dirMetas: JSON.stringify(S.dirMetas || null), dirMetaFat: S.dirMetaFat == null ? null : S.dirMetaFat, dirFatDre: JSON.stringify(S.dirFatDre || null), dfcFat: JSON.stringify(S.dfcFat || null), acesso: JSON.stringify(S.acesso || null), rhCfg: JSON.stringify(S.rhCfg || null), rhOrgPos: JSON.stringify(S.rhOrgPos || null), pcpCap: JSON.stringify(S.facCap || null), pcpAval: JSON.stringify(S.facAval || null), pcpFatMetas: JSON.stringify(S.fatMetas || null) });
 
 export function fotografar(S) {
   const f = {};
@@ -39,6 +39,7 @@ export function diferenca(antes, S) {
   if (cAnt.rhOrgPos !== cNovo.rhOrgPos && S.rhOrgPos) cfg.rhOrgPos = JSON.parse(cNovo.rhOrgPos);
   if (cAnt.pcpCap !== cNovo.pcpCap && S.facCap) cfg.pcpCap = JSON.parse(cNovo.pcpCap);
   if (cAnt.pcpAval !== cNovo.pcpAval && S.facAval) cfg.pcpAval = JSON.parse(cNovo.pcpAval);
+  if (cAnt.pcpFatMetas !== cNovo.pcpFatMetas && S.fatMetas) cfg.pcpFatMetas = JSON.parse(cNovo.pcpFatMetas);
   if (Object.keys(cfg).length) { mud.Config = cfg; vazio = false; }
   return { mud, vazio };
 }

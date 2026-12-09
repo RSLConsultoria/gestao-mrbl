@@ -1,0 +1,207 @@
+/* PCP › Faturamento (Semanal e Off acabamento): estilos do protótipo (09/12/2026), gerados a partir do CSS dele e presos às telas (body.pfx). */
+body.pfx #app .num,body.pfx #modalHost .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+body.pfx #app .lnk,body.pfx #modalHost .lnk{background:none;border:0;padding:0;color:#102574;text-decoration:underline;cursor:pointer;font:inherit}
+body.pfx #app .modal.wide,body.pfx #modalHost .modal.wide{width:min(820px,100%)}
+body.pfx #app .mh,body.pfx #modalHost .mh{display:flex;align-items:center;gap:10px;padding:16px 20px 6px}
+body.pfx #app .mh h2,body.pfx #modalHost .mh h2{padding:0!important}
+body.pfx #app .ebody,body.pfx #modalHost .ebody{padding:10px 20px 4px}
+body.pfx #app .ebody .fbody,body.pfx #modalHost .ebody .fbody{padding:0}
+body.pfx #app .efoot,body.pfx #modalHost .efoot{padding:10px 20px 18px;border-top:1px solid #eef0f3;margin-top:8px}
+body.pfx #app .efoot .err:empty,body.pfx #modalHost .efoot .err:empty{display:none}
+body.pfx #app .fact,body.pfx #modalHost .fact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+body.pfx #app .egrid,body.pfx #modalHost .egrid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:22px}
+@media (max-width:700px){body.pfx #app .egrid,body.pfx #modalHost .egrid{grid-template-columns:1fr}}
+body.pfx #app .tlbox h3,body.pfx #modalHost .tlbox h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 0 10px}
+body.pfx #app .tl,body.pfx #modalHost .tl{list-style:none;margin:0;padding:0}
+body.pfx #app .tl li,body.pfx #modalHost .tl li{position:relative;padding:0 0 14px 22px;font-size:14px}
+body.pfx #app .tl li::before,body.pfx #modalHost .tl li::before{content:"";position:absolute;left:4px;top:5px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #102574}
+body.pfx #app .tl li::after,body.pfx #modalHost .tl li::after{content:"";position:absolute;left:9px;top:17px;bottom:-1px;width:2px;background:#d7dcea}
+body.pfx #app .tl li.last::after,body.pfx #modalHost .tl li.last::after{display:none}
+body.pfx #app .tl li.g::before,body.pfx #modalHost .tl li.g::before{border-color:#067647;background:#067647}
+body.pfx #app .tl li b,body.pfx #modalHost .tl li b{font-weight:600;display:block}
+body.pfx #app .tl small,body.pfx #modalHost .tl small{color:var(--muted);font-size:12px}
+body.pfx #app .enote,body.pfx #modalHost .enote{margin:0;font-size:13px;color:var(--warn-ink)}
+body.pfx #app .fact .grow,body.pfx #modalHost .fact .grow{flex:1}
+body.pfx #app .btn.del.ghost,body.pfx #modalHost .btn.del.ghost{background:none;color:var(--danger-ink);border-color:transparent}
+body.pfx #app .who,body.pfx #modalHost .who{font-weight:600;color:var(--navy)}
+body.pfx #app .tl li.a::before,body.pfx #modalHost .tl li.a::before{border-color:#3b5bdb;background:#3b5bdb}
+body.pfx #app .tl li.x::before,body.pfx #modalHost .tl li.x::before{border-color:#b42318;background:#fff}
+body.pfx #app .tl li.e::before,body.pfx #modalHost .tl li.e::before{border-color:#8A94AD;background:#8A94AD}
+body.pfx #app .mh,body.pfx #modalHost .mh{position:relative;padding-right:56px!important}
+body.pfx #app .mx,body.pfx #modalHost .mx{position:absolute;right:12px;top:12px;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+body.pfx #app .mx:hover,body.pfx #modalHost .mx:hover{background:var(--blue-soft);color:var(--ink)}
+body.pfx #app .modal .mh h2,body.pfx #modalHost .modal .mh h2{padding:0!important;font-size:18px}
+body.pfx #app .modal:not(.wide) .mh,body.pfx #modalHost .modal:not(.wide) .mh{padding:16px 18px 4px}
+body.pfx #app .tlbox,body.pfx #modalHost .tlbox{display:flex;flex-direction:column;min-height:0}
+body.pfx #app .tlscroll,body.pfx #modalHost .tlscroll{flex:1;max-height:220px;overflow-y:auto;padding-right:4px;margin-bottom:12px}
+body.pfx #app .btn.del.ghost,body.pfx #modalHost .btn.del.ghost{display:inline-flex;gap:6px;align-items:center}
+body.pfx #app .kpis,body.pfx #modalHost .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
+@media (max-width:1100px){body.pfx #app .kpis,body.pfx #modalHost .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+body.pfx #app .kpi,body.pfx #modalHost .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;border-top:4px solid var(--blue)}
+body.pfx #app .kpi.g,body.pfx #modalHost .kpi.g{border-top-color:var(--yellow)}
+body.pfx #app .kpi span,body.pfx #modalHost .kpi span{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+body.pfx #app .kpi b,body.pfx #modalHost .kpi b{display:block;font-size:24px;margin:4px 0 2px;color:var(--ink)}
+body.pfx #app .kpi small,body.pfx #modalHost .kpi small{display:block;font-size:12.5px;color:var(--muted)}
+body.pfx #app .ff textarea,body.pfx #modalHost .ff textarea{min-height:68px;border:1px solid var(--ctrl);border-radius:6px;background:var(--surface);padding:7px 8px;font:inherit;font-size:14px;line-height:1.4;resize:vertical;width:100%;min-width:0;box-sizing:border-box}
+body.pfx #app .ff textarea:focus,body.pfx #modalHost .ff textarea:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px var(--blue-soft)}
+body.pfx #app .ff:has(textarea),body.pfx #modalHost .ff:has(textarea){align-items:start}
+body.pfx #app .ff:has(textarea)>span,body.pfx #modalHost .ff:has(textarea)>span{padding-top:8px}
+body.pfx #app .tl li.n::before,body.pfx #modalHost .tl li.n::before{border-color:#8A94AD;background:#fff;border-radius:3px}
+body.pfx #app .tln,body.pfx #modalHost .tln{display:block;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13.5px;line-height:1.4;color:var(--ink)}
+body.pfx #app .modal-bg,body.pfx #modalHost .modal-bg{position:fixed;inset:0;background:rgba(11,26,85,.35);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
+body.pfx #app .modal,body.pfx #modalHost .modal{background:var(--surface);border-radius:14px;box-shadow:0 20px 50px rgba(11,26,85,.35);width:min(440px,100%);border-top:4px solid var(--yellow)}
+body.pfx #app .modal h2,body.pfx #modalHost .modal h2{margin:0;font-size:18px;padding:16px 18px 4px}
+body.pfx #app .modal .fbody,body.pfx #modalHost .modal .fbody{padding:12px 18px 18px}
+body.pfx #app .modal .ff,body.pfx #modalHost .modal .ff{grid-template-columns:130px minmax(0,1fr)}
+body.pfx #app .btn,body.pfx #modalHost .btn{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--ctrl);background:var(--surface);color:var(--ink);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+body.pfx #app .btn:hover,body.pfx #modalHost .btn:hover{border-color:var(--ink)}
+body.pfx #app .btn.y,body.pfx #modalHost .btn.y{background:var(--yellow);border-color:var(--yellow);color:var(--on-yellow)}
+body.pfx #app .btn.pri,body.pfx #modalHost .btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+body.pfx #app .btn.sm,body.pfx #modalHost .btn.sm{min-height:30px;padding:0 10px;font-size:14px}
+body.pfx #app .btn.del,body.pfx #modalHost .btn.del{border-color:var(--danger);color:var(--danger-ink)}
+body.pfx #app .nav,body.pfx #modalHost .nav{width:36px;height:36px;border-radius:8px;border:1px solid var(--ctrl);background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+body.pfx #app .nav:hover,body.pfx #modalHost .nav:hover{border-color:var(--ink)}
+body.pfx #app .panel,body.pfx #modalHost .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;min-width:0}
+body.pfx #app .ph,body.pfx #modalHost .ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:14px 16px}
+body.pfx #app .ph h2,body.pfx #modalHost .ph h2{margin:0;font-size:18px;line-height:24px}
+body.pfx #app .today,body.pfx #modalHost .today{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+body.pfx #app .today h1,body.pfx #modalHost .today h1{margin:0;font-size:24px;line-height:30px;font-weight:800}
+body.pfx #app .today .sub,body.pfx #modalHost .today .sub{color:var(--muted)}
+body.pfx #app .today .sub b,body.pfx #modalHost .today .sub b{color:var(--ink)}
+body.pfx #app .mnav,body.pfx #modalHost .mnav{display:flex;align-items:center;gap:8px}
+body.pfx #app .mnav h2,body.pfx #modalHost .mnav h2{margin:0;font-size:20px;line-height:26px;min-width:190px;text-align:center}
+body.pfx #app th.r,body.pfx #modalHost th.r,body.pfx #app td.r,body.pfx #modalHost td.r{text-align:right}
+body.pfx #app td input.val,body.pfx #modalHost td input.val{text-align:right;font-family:var(--mono)}
+body.pfx #app .chip,body.pfx #modalHost .chip{display:inline-block;padding:2px 7px;border-radius:4px;font-size:12px;line-height:17px;font-weight:700;white-space:nowrap}
+body.pfx #app .fbody,body.pfx #modalHost .fbody{padding:0 16px 16px;display:flex;flex-direction:column;gap:6px}
+body.pfx #app .ff,body.pfx #modalHost .ff{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:center}
+body.pfx #app .ff span,body.pfx #modalHost .ff span{font-size:13px;font-weight:700;color:var(--muted)}
+body.pfx #app .ff input,body.pfx #modalHost .ff input,body.pfx #app .ff select,body.pfx #modalHost .ff select{min-height:34px;border:1px solid var(--ctrl);border-radius:6px;background:var(--surface);padding:0 8px;min-width:0;width:100%}
+body.pfx #app .ff input.val,body.pfx #modalHost .ff input.val{text-align:right;font-family:var(--mono)}
+body.pfx #app .fact,body.pfx #modalHost .fact{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+body.pfx #app .lnk,body.pfx #modalHost .lnk{background:none;border:0;color:var(--blue);font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+@media (max-width:520px){body.pfx #app .ff,body.pfx #modalHost .ff{grid-template-columns:1fr}}
+body.pfx #app .ff input[readonly],body.pfx #modalHost .ff input[readonly]{background:var(--blue-soft);color:var(--ink);font-weight:600;cursor:default}
+body.pfx #app .hint,body.pfx #modalHost .hint{padding:10px 16px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+body.pfx #app .err,body.pfx #modalHost .err{color:var(--danger-ink);font-weight:700}
+body.pfx #app .prev,body.pfx #modalHost .prev{padding:0 16px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));column-gap:28px}
+@media (max-width:760px){body.pfx #app .mnav h2,body.pfx #modalHost .mnav h2{min-width:0}}
+body.pfx #app .pscroll,body.pfx #modalHost .pscroll{overflow-x:auto}
+body.pfx #app table.ptab,body.pfx #modalHost table.ptab{min-width:880px}
+body.pfx #app table.ptab td,body.pfx #modalHost table.ptab td{vertical-align:top}
+body.pfx #app table.ptab td.num,body.pfx #modalHost table.ptab td.num,body.pfx #app table.ptab td.r,body.pfx #modalHost table.ptab td.r{white-space:nowrap}
+body.pfx #app table.ptab td small,body.pfx #modalHost table.ptab td small{white-space:normal}
+body.pfx #app table.ptab td small,body.pfx #modalHost table.ptab td small{display:block;color:var(--muted);font-size:12px;margin-top:2px;font-family:var(--sans)}
+body.pfx #app table.ptab tr[data-pid],body.pfx #modalHost table.ptab tr[data-pid]{cursor:pointer}
+body.pfx #app table.ptab tr[data-pid]:hover td,body.pfx #modalHost table.ptab tr[data-pid]:hover td{background:var(--blue-soft)}
+body.pfx #app table.ptab tr.pgh td,body.pfx #modalHost table.ptab tr.pgh td{background:var(--bg);font-weight:800;color:var(--navy);letter-spacing:.04em;font-size:13px}
+body.pfx #app table.ptab tr.pgh td small,body.pfx #modalHost table.ptab tr.pgh td small{display:inline;font-weight:600;letter-spacing:0}
+body.pfx #app .pempty,body.pfx #modalHost .pempty{color:var(--muted);padding:18px 4px;margin:0}
+body.pfx #app .chip.c-sent,body.pfx #modalHost .chip.c-sent{background:var(--blue-soft);color:var(--navy)}
+body.pfx #app .modal.xwide,body.pfx #modalHost .modal.xwide{width:min(1160px,100%)}
+body.pfx #app .modal.xwide .egrid,body.pfx #modalHost .modal.xwide .egrid{grid-template-columns:minmax(0,1fr) minmax(0,500px)}
+body.pfx #app .modal.xwide .tlscroll,body.pfx #modalHost .modal.xwide .tlscroll{max-height:340px}
+@media (max-width:900px){body.pfx #app .modal.xwide .egrid,body.pfx #modalHost .modal.xwide .egrid{grid-template-columns:1fr}}
+body.pfx #app .fdot,body.pfx #modalHost .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+body.pfx #app table.ftab,body.pfx #modalHost table.ftab{min-width:980px}
+body.pfx #app table.ftab td,body.pfx #modalHost table.ftab td{font-size:13px}
+body.pfx #app table.ftab tr[data-fid],body.pfx #modalHost table.ftab tr[data-fid],body.pfx #app table.ftab tr[data-oid],body.pfx #modalHost table.ftab tr[data-oid]{cursor:pointer}
+body.pfx #app table.ftab tr[data-fid]:hover td,body.pfx #modalHost table.ftab tr[data-fid]:hover td,body.pfx #app table.ftab tr[data-oid]:hover td,body.pfx #modalHost table.ftab tr[data-oid]:hover td{background:var(--blue-soft)}
+body.pfx #app table.ftab tr.fatok td,body.pfx #modalHost table.ftab tr.fatok td{background:#e8f1fd}
+body.pfx #app table.ftab tr.fatok td b,body.pfx #modalHost table.ftab tr.fatok td b{color:#1c5cab}
+body.pfx #app table.ftab tr.pst td,body.pfx #modalHost table.ftab tr.pst td,body.pfx #app table.ffech tr.pst td,body.pfx #modalHost table.ffech tr.pst td{font-weight:700;background:var(--bg)}
+body.pfx #app table.ftab tr.ptotg td,body.pfx #modalHost table.ftab tr.ptotg td,body.pfx #app table.ffech tr.ptotg td,body.pfx #modalHost table.ffech tr.ptotg td{border-top:2px solid var(--navy)}
+body.pfx #app .fleg,body.pfx #modalHost .fleg{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+body.pfx #app .fleg .fl-ok,body.pfx #modalHost .fleg .fl-ok{display:inline-block;width:14px;height:10px;border-radius:3px;background:#e8f1fd;border:1px solid #86b6ef}
+body.pfx #app table.ffech,body.pfx #modalHost table.ffech{min-width:0;max-width:720px}
+body.pfx #app td.neg,body.pfx #modalHost td.neg{color:var(--danger-ink)}
+body.pfx #app .wchips,body.pfx #modalHost .wchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+body.pfx #app .wchip,body.pfx #modalHost .wchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+body.pfx #app .wchip b,body.pfx #modalHost .wchip b{font-size:14px}
+body.pfx #app .wchip span,body.pfx #modalHost .wchip span{font-size:12px;color:var(--muted)}
+body.pfx #app .wchip[aria-pressed="true"],body.pfx #modalHost .wchip[aria-pressed="true"]{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+body.pfx #app .fx2,body.pfx #modalHost .fx2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+body.pfx #app .fxh,body.pfx #modalHost .fxh{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}
+@media (max-width:900px){body.pfx #app .fx2,body.pfx #modalHost .fx2{grid-template-columns:1fr!important}}
+body.pfx #app .modal,body.pfx #modalHost .modal{width:min(560px,100%)}
+body.pfx #app .ptab input.cin,body.pfx #modalHost .ptab input.cin,body.pfx #app .ptab select.cin,body.pfx #modalHost .ptab select.cin,body.pfx #app .cin.bx,body.pfx #modalHost .cin.bx{width:100%;min-width:56px;font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+body.pfx #app .ptab input.cin:hover,body.pfx #modalHost .ptab input.cin:hover,body.pfx #app .ptab select.cin:hover,body.pfx #modalHost .ptab select.cin:hover{border-color:var(--ctrl)}
+body.pfx #app .ptab input.cin:focus,body.pfx #modalHost .ptab input.cin:focus,body.pfx #app .ptab select.cin:focus,body.pfx #modalHost .ptab select.cin:focus,body.pfx #app .cin.bx:focus,body.pfx #modalHost .cin.bx:focus{border-color:var(--blue,#2a4bd6);background:#fff;outline:none;box-shadow:0 0 0 2px var(--blue-soft)}
+body.pfx #app .cin.bx,body.pfx #modalHost .cin.bx{border-color:var(--ctrl);background:var(--surface);min-height:34px;width:auto}
+body.pfx #app .ptab input.cin.r,body.pfx #modalHost .ptab input.cin.r{text-align:right}
+body.pfx #app .ptab input.cin[type=date],body.pfx #modalHost .ptab input.cin[type=date]{min-width:128px}
+body.pfx #app .oact,body.pfx #modalHost .oact{display:flex;gap:6px;align-items:center}
+body.pfx #app .oact select.cin,body.pfx #modalHost .oact select.cin{min-width:120px}
+body.pfx #app table.ftab:not(.plotab) td:nth-child(2),body.pfx #modalHost table.ftab:not(.plotab) td:nth-child(2){min-width:220px}
+body.pfx #app table.plotab td:nth-child(3),body.pfx #modalHost table.plotab td:nth-child(3){min-width:200px}
+body.pfx #app table.plotab tr[data-plo],body.pfx #modalHost table.plotab tr[data-plo]{cursor:grab}
+body.pfx #app table.plotab td.grip,body.pfx #modalHost table.plotab td.grip{color:var(--muted);letter-spacing:-2px;text-align:center;cursor:grab}
+body.pfx #app tr.dragging,body.pfx #modalHost tr.dragging{opacity:.45}
+body.pfx #app .dropon,body.pfx #modalHost .dropon{outline:2px dashed var(--navy)!important;outline-offset:2px;background:var(--blue-soft)!important}
+body.pfx #app tr.fatpass td,body.pfx #modalHost tr.fatpass td{color:var(--muted)}
+body.pfx #app tr.fatpass td b,body.pfx #modalHost tr.fatpass td b{font-weight:600}
+body.pfx #app table.ftab tr[data-fid] td,body.pfx #modalHost table.ftab tr[data-fid] td,body.pfx #app table.ftab tr[data-oid] td,body.pfx #modalHost table.ftab tr[data-oid] td{vertical-align:middle}
+body.pfx #app table.plotab,body.pfx #modalHost table.plotab{min-width:980px;width:100%;table-layout:fixed}
+body.pfx #app table.plotab th,body.pfx #modalHost table.plotab th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pfx #app table.plotab td small,body.pfx #modalHost table.plotab td small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pfx #app table.plotab .etp,body.pfx #modalHost table.plotab .etp{color:var(--navy);font-weight:600}
+body.pfx #app table.plotab .oact select.cin,body.pfx #modalHost table.plotab .oact select.cin{min-width:0;flex:1}
+body.pfx #app table.plotab td,body.pfx #modalHost table.plotab td{padding:4px 6px;line-height:1.25}
+body.pfx #app table.plotab td b,body.pfx #modalHost table.plotab td b{font-weight:700;font-size:13px}
+body.pfx #app table.plotab .cin,body.pfx #modalHost table.plotab .cin,body.pfx #app table.otab .cin,body.pfx #modalHost table.otab .cin{padding:3px 5px;min-height:28px}
+body.pfx #app .tparc,body.pfx #modalHost .tparc{display:block;font-size:11px;font-weight:700;color:#9a6700;margin-top:2px}
+body.pfx #app tr.parc td:first-child,body.pfx #modalHost tr.parc td:first-child{box-shadow:inset 3px 0 0 #D3A512}
+body.pfx #app .chip.c-parc,body.pfx #modalHost .chip.c-parc{background:#fff4d6;color:#7a5200}
+body.pfx #app table.plotab .btn:disabled,body.pfx #modalHost table.plotab .btn:disabled{opacity:.4;cursor:not-allowed}
+body.pfx #app table.plotab td,body.pfx #modalHost table.plotab td,body.pfx #app table.otab td,body.pfx #modalHost table.otab td{vertical-align:middle!important}
+body.pfx #app .ptab input.cin:disabled,body.pfx #modalHost .ptab input.cin:disabled{background:transparent;border-color:transparent;color:var(--ink);opacity:1}
+body.pfx #app .btn:disabled,body.pfx #modalHost .btn:disabled{opacity:.45;cursor:not-allowed}
+body.pfx #app table.otab,body.pfx #modalHost table.otab{table-layout:fixed;width:100%;min-width:1100px}
+body.pfx #app table.otab td,body.pfx #modalHost table.otab td{overflow:hidden}
+body.pfx #app table.otab .oact select.cin,body.pfx #modalHost table.otab .oact select.cin{min-width:0;flex:1}
+body.pfx #app .ptab input[type=date]::-webkit-calendar-picker-indicator,body.pfx #modalHost .ptab input[type=date]::-webkit-calendar-picker-indicator{display:none}
+body.pfx #app .ptab input[type=date],body.pfx #modalHost .ptab input[type=date]{cursor:pointer}
+body.pfx #app td.propria,body.pfx #modalHost td.propria{color:var(--muted);font-size:12px;font-style:italic;text-align:center}
+body.pfx #app .obsdot,body.pfx #modalHost .obsdot{cursor:help;font-size:12px}
+body.pfx #app .obsdot sup,body.pfx #modalHost .obsdot sup{font-size:9px;margin-left:1px}
+body.pfx #app .fact .grow,body.pfx #modalHost .fact .grow{flex:1}
+body.pfx #app a.btn,body.pfx #modalHost a.btn{text-decoration:none}
+body.pfx #app .fattab,body.pfx #modalHost .fattab{table-layout:fixed;width:100%;min-width:1240px}
+body.pfx #app .fattab th,body.pfx #modalHost .fattab th,body.pfx #app .fattab td,body.pfx #modalHost .fattab td{padding-left:6px;padding-right:6px;vertical-align:middle}
+body.pfx #app .fattab td .cin,body.pfx #modalHost .fattab td .cin{width:100%;min-width:0;box-sizing:border-box}
+body.pfx #app .fattab td input[type=date].cin,body.pfx #modalHost .fattab td input[type=date].cin{font-size:13.5px;padding-left:6px;padding-right:4px}
+body.pfx #app .fattab td:last-child:not([colspan]),body.pfx #modalHost .fattab td:last-child:not([colspan]){white-space:normal;text-align:right}
+body.pfx #app .fattab td:last-child .chip,body.pfx #modalHost .fattab td:last-child .chip{display:inline-block;margin:2px 0;white-space:normal;line-height:1.25}
+body.pfx #app .fattab td:last-child .btn,body.pfx #modalHost .fattab td:last-child .btn{white-space:nowrap}
+body.pfx #app .fattab td:nth-child(11),body.pfx #modalHost .fattab td:nth-child(11){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pfx #app .fattab .fpass,body.pfx #modalHost .fattab .fpass{flex-direction:column;align-items:stretch;gap:4px}
+body.pfx #app .fattab .fpass select.cin,body.pfx #modalHost .fattab .fpass select.cin{min-width:0;width:100%}
+body.pfx #app .fattab .fpass .fpb,body.pfx #modalHost .fattab .fpass .fpb{display:flex;gap:4px}
+body.pfx #app .fattab .fpass .fpb .btn,body.pfx #modalHost .fattab .fpass .fpb .btn{flex:1}
+body.pfx #app .prevtxt,body.pfx #modalHost .prevtxt{display:block;font-size:11.5px;color:var(--warn-ink,#8a5a00);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pfx #app .fpass,body.pfx #modalHost .fpass{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+body.pfx #app .fpass select.cin,body.pfx #modalHost .fpass select.cin{min-width:150px}
+body.pfx #app .nfvolta,body.pfx #modalHost .nfvolta{border-color:var(--yellow)}
+body.pfx #app .nfvolta .oact,body.pfx #modalHost .nfvolta .oact{display:flex;gap:6px}
+body.pfx #app .offconf,body.pfx #modalHost .offconf{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--gold-soft,#fbf3dc);border:1px solid var(--yellow);border-radius:10px;padding:8px 10px 8px 14px;font-size:14px}
+body.pfx #app .offconf span,body.pfx #modalHost .offconf span{margin-right:4px}
+body.pfx #app .otab,body.pfx #modalHost .otab{table-layout:fixed}
+body.pfx #app .otab td .cin,body.pfx #modalHost .otab td .cin,body.pfx #app .otab td select.cin,body.pfx #modalHost .otab td select.cin{width:100%;min-width:0;box-sizing:border-box}
+body.pfx #app .otab td input[type=date].cin,body.pfx #modalHost .otab td input[type=date].cin{font-size:13.5px;padding-left:6px;padding-right:4px}
+body.pfx #app .otab th,body.pfx #modalHost .otab th,body.pfx #app .otab td,body.pfx #modalHost .otab td{padding-left:6px;padding-right:6px}
+body.pfx #app .panel:has(.otab),body.pfx #modalHost .panel:has(.otab),body.pfx #app .panel:has(.plotab),body.pfx #modalHost .panel:has(.plotab){overflow:visible}
+body.pfx #app .pscroll:has(.otab),body.pfx #modalHost .pscroll:has(.otab),body.pfx #app .pscroll:has(.plotab),body.pfx #modalHost .pscroll:has(.plotab){overflow:visible}
+body.pfx #app .otab thead th,body.pfx #modalHost .otab thead th,body.pfx #app .plotab thead th,body.pfx #modalHost .plotab thead th{position:sticky;top:var(--topH,72px);z-index:6;background:#EEF1F9;box-shadow:0 1px 0 var(--line)}
+body.pfx #app .plotab,body.pfx #modalHost .plotab{table-layout:fixed;width:100%;min-width:1240px}
+body.pfx #app .plotab th,body.pfx #modalHost .plotab th,body.pfx #app .plotab td,body.pfx #modalHost .plotab td{padding:8px 6px;vertical-align:middle}
+body.pfx #app .plotab td.grip,body.pfx #modalHost .plotab td.grip{padding:0 0 0 6px}
+body.pfx #app .plotab td .cin,body.pfx #modalHost .plotab td .cin,body.pfx #app .plotab td select.cin,body.pfx #modalHost .plotab td select.cin{width:100%;min-width:0;box-sizing:border-box}
+body.pfx #app .plotab td.r .cin,body.pfx #modalHost .plotab td.r .cin{text-align:right}
+body.pfx #app .plotab .pdesc,body.pfx #modalHost .plotab .pdesc{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pfx #app .plotab td small,body.pfx #modalHost .plotab td small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pfx #app .plotab .oact,body.pfx #modalHost .plotab .oact{display:flex;gap:6px;align-items:center}
+body.pfx #app .plotab .oact select.cin,body.pfx #modalHost .plotab .oact select.cin{flex:1 1 auto;min-width:0}
+body.pfx #app .plotab .oact .btn,body.pfx #modalHost .plotab .oact .btn{flex:none}
+body.pfx #app .agd .cin,body.pfx #modalHost .agd .cin{min-width:96px;width:110px}
+body.pfx #app .agd small,body.pfx #modalHost .agd small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+body.pfx #app .tln.tlnj,body.pfx #modalHost .tln.tlnj{margin-top:4px}
