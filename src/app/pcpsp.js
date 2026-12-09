@@ -363,10 +363,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const pc = (v) => int(v) + ' pç';
     // 1) a alocar
     let h = '<section class="panel fa-tb"><div class="fa-tbh"><h2>A alocar</h2><span><b>' + aloc.length + '</b> ' + (aloc.length === 1 ? 'produto' : 'produtos') + ' · ' + pc(aloc.reduce((a, p) => a + (p.qtd || 0), 0)) + '</span></div>' +
-      '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:12%"><col style="width:46%"><col><col style="width:12%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Qtd</th></tr></thead><tbody>' +
+      '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:11%"><col style="width:40%"><col><col style="width:16%"><col style="width:9%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Etapa no Ploomes</th><th>Qtd</th></tr></thead><tbody>' +
       (aloc.length ? aloc.map((p) => { const fx = facpFxN(p);
-        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '<small>' + esc(p.canal || '') + '</small></td><td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
-        : '<tr><td colspan="4" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
+        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '<small>' + esc(p.canal || '') + '</small></td><td>' + esc((facpPlo(p.os) || {}).et || '—') + '</td><td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="5" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
     const hA = h; h = '';
     // 2) capacidade produtiva (antiga aba Carga): ocupação de cada assessoria por semana
     // capacidade produtiva agora fica em Desempenho das assessorias
