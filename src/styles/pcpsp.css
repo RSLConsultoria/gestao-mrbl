@@ -469,7 +469,6 @@ body.pcpx .fa-pot.clk{cursor:pointer}
 body.pcpx .fa-pot.clk:hover{background:var(--blue-soft)}
 body.pcpx .fa-rkic{font-style:normal;font-size:11.5px;font-weight:600;color:var(--navy);margin-left:6px}
 body.pcpx .fa-rkt td small{color:var(--muted);font-size:12px}
-body.pcpx .fa-obsact{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 body.pcpx .fa-pview{padding-bottom:12px}
 body.pcpx .fa-pview .cpinfo{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-rows:1fr}
 body.pcpx .fa-pview .cpinfo>:last-child:nth-child(4n/**/+3){grid-column:span 2}
@@ -775,3 +774,32 @@ body.pcpx .pr-tab td.pr-c{text-align:center}
 body.pcpx .fa-algi{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:4px 0 12px}
 body.pcpx .fa-algi[hidden]{display:none}
 body.pcpx .fa-algi>span{font-weight:700;font-size:13px;color:var(--navy)}
+/* card do funil clicável e card da OS mais baixo, observação acima da linha do tempo, linha do tempo em abas (09/12, do protótipo) */
+body.pcpx .pr-card{cursor:pointer}
+body.pcpx .pr-card:hover{border-color:var(--ink,#111)}
+body.pcpx .pr-card:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+body.pcpx .cpbox .pr-dt{font-size:13px}
+body.pcpx .fa-obsq{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}
+body.pcpx .fa-obsq textarea{flex:1;min-width:0;min-height:44px;resize:none;border:1px solid var(--ctrl);border-radius:6px;padding:6px 8px;font:inherit;font-size:13.5px;line-height:1.35}
+body.pcpx .fa-obsq textarea:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px var(--blue-soft)}
+body.pcpx .fa-obsq .btn{align-self:stretch;height:auto}
+body.pcpx .fa-pmod .ebody{padding-top:8px;padding-bottom:2px}
+body.pcpx .fa-pmod .mh{padding-top:12px;padding-bottom:4px}
+body.pcpx .fa-pmod .cpbox{padding:9px 12px;margin:0 0 10px}
+body.pcpx .fa-pmod .cph3{margin:0 0 6px!important;font-size:14px}
+body.pcpx .fa-pmod .cpinfo{margin:0}
+body.pcpx .fa-pmod .cpinfo>div{padding:5px 10px}
+body.pcpx .fa-pmod .cpinfo b{font-size:14px}
+body.pcpx .fa-pmod .cpalert{margin:0 0 10px;padding-top:6px;padding-bottom:6px}
+body.pcpx .fa-pmod .efoot{padding-top:8px;padding-bottom:10px}
+body.pcpx .fa-pmod .pr-dt,body.pcpx .fa-alm .pr-dt{grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+body.pcpx .fa-pmod .pr-dt div,body.pcpx .fa-alm .pr-dt div{flex-direction:column;justify-content:flex-start;gap:0;padding:4px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+body.pcpx .fa-pmod .pr-dt dt,body.pcpx .fa-alm .pr-dt dt{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+body.pcpx .fa-pmod .pr-dt dd,body.pcpx .fa-alm .pr-dt dd{text-align:left}
+body.pcpx .fa-pmod .fa-pacao{margin-bottom:10px}
+body.pcpx .fa-tlh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;flex-wrap:nowrap}
+body.pcpx .fa-tlh h3{margin:0!important;white-space:nowrap}
+body.pcpx .fa-tltab{flex:none;display:inline-flex;flex-wrap:nowrap;margin:0!important;padding:2px!important}
+body.pcpx .fa-tltab button{padding:4px 10px!important;font-size:13px!important;white-space:nowrap;gap:5px!important;line-height:18px}
+body.pcpx .fa-tltab small{font-size:11px;opacity:.8}
+body.pcpx .fa-pmod .pr-dt div.pr-sub,body.pcpx .fa-alm .pr-dt div.pr-sub{display:none}

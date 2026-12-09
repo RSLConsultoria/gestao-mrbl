@@ -230,6 +230,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     let h = '';
     if (pl && !semPlo) h += '<section class="cpbox"><h3 class="cph3">Card no Ploomes</h3>' + pxInfo((semEtapa ? [] : [['Etapa', esc(pl.et)]]).concat([['Assessoria no Ploomes', esc(pl.of)], ['Início da costura', pl.ini ? dmy(pl.ini) : ''], ['Data combinada', pl.comb ? dmy(pl.comb) : ''], ['Lead time', pl.lead ? dmy(pl.lead) : ''], ['Em costura', pl.emCost === 'SIM' ? 'Sim' : 'Não']])) +
       (pl.of && p.oficina && cpNorm(pl.of) !== cpNorm(p.oficina) && !FACP_ALOCAR.test(p.oficina) ? '<p class="cphint">A assessoria no Ploomes (' + esc(pl.of) + ') é diferente da deste pedido.</p>' : '') + '</section>';
+    { const pd = prodDeP(p); if (pd) h += '<section class="cpbox"><h3 class="cph3">Datas das etapas</h3>' + prodLinhasDatas(pd) + '</section>'; }
     if (fx.length) h += '<div class="cpalert red"><b>' + fx.reduce((a, c) => a + c.abertos.length, 0) + ' aviamentos faltando nesta OS</b><span>' + fx.map((c) => cpSec(c.sec) + ': ' + c.abertos.length).join(' · ') + ' · <button type="button" class="lnk" data-px="cx:' + esc(fx[0].key) + '">Abrir caixa ›</button></span></div>';
     return h;
   }
@@ -851,7 +852,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const off = facpOff(p.os);
     if (off.length && novo) b += '<div class="cpalert lil"><b>Esta OS está no Off acabamento</b><span>Semana ' + esc(off.map((w) => w.label).join(', ')) + '.</span></div>';
     const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })());
-    return cpShell('PCP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + (novo ? '' : cpObs('fpeObs').replace('class="ff cpobs"', 'class="ff cpobs cpobsl"') + '<div class="fa-obsact"><button type="button" class="btn y" data-facp="obsok">Salvar observação</button></div>') + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : cpTl(facpTlCard(p), 'Veio da planilha PEDIDOS 2026 (aba FACÇÃO)')) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide');
+    return cpShell('PCP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : '<div class="fa-obsq"><textarea id="fpeObs" rows="2" placeholder="Nova observação (Enter registra na linha do tempo)"></textarea><button type="button" class="btn y sm" data-facp="obsok">Registrar</button></div>') + (novo ? '' : facpTlDual(p)) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide' + (novo ? '' : ' fa-pmod'));
   }
   // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
   function facpAcao(p){ const pend = facpPendConf(p).length, rec = facpRecebido(p), n = facpLotes(p).length, compl = rec >= (p.qtd || 0) && rec > 0 || p.entregaX;
@@ -1031,7 +1032,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído de Facções.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
     if (a === 'obsok') { const p = view.facpEd, alvo = p && S.facp.find((x) => x.id === p.id), el = document.getElementById('fpeObs'), obs = ((el && el.value) || '').trim();
       if (!alvo) return; if (!obs) return cpErr('Escreva a observação antes de salvar.');
-      act('Observação registrada na OS ' + alvo.os + '.', () => { cpLog(alvo, 'Obs: ' + obs); view.facpEd = JSON.parse(JSON.stringify(alvo)); }); return; }
+      act('Observação registrada na OS ' + alvo.os + '.', () => { view.facpTlTab = 'obs'; cpLog(alvo, 'Obs: ' + obs); view.facpEd = JSON.parse(JSON.stringify(alvo)); }); return; }
     if (a === 'salvar') {
       const p = view.facpEd, obs = (document.getElementById('fpeObs').value || '').trim();
       if (p.id) { const alvo = S.facp.find((x) => x.id === p.id); if (!obs) { view.modal = null; render(); return; } act('OS ' + alvo.os + ': observação registrada.', () => { cpLog(alvo, 'Obs: ' + obs); view.modal = null; }); return; }
@@ -1580,12 +1581,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // com as datas de início e conclusão de cada etapa e o "Será produzido por". Alocar daqui usa a mesma alocação
   // das Assessorias (que grava no card); o que muda no Ploomes aparece aqui na leitura seguinte.
   // =====================================================================
-  const PROD_ET = [[14, 'Corte'], [15, 'Preparação 1'], [16, 'Primeira Peça'], [17, 'Costura'], [18, 'Acabamento'], [19, 'Faturados']];
-  const PROD_DATAS = [[14, 'Corte', 'corte', ''], [15, 'Preparação', 'prepIni', 'prepFim'], [16, '1ª peça', 'ppIni', 'ppFim'], [17, 'Costura', 'inicio', 'costFim'], [18, 'Acabamento', 'acabIni', 'acabFim'], [19, 'Faturamento', 'prevFat', '']];
+  // 16. Primeira Peça fica oculta por enquanto (pedido do Lucca, 09/12): sai do funil, da tabela e das datas
+  const PROD_ET = [[14, 'Corte'], [15, 'Preparação 1'], [17, 'Costura'], [18, 'Acabamento'], [19, 'Faturados']];
+  const PROD_DATAS = [[14, 'Corte', 'corte', ''], [15, 'Preparação', 'prepIni', 'prepFim'], [17, 'Costura', 'inicio', 'costFim'], [18, 'Acabamento', 'acabIni', 'acabFim'], [19, 'Faturamento', 'prevFat', '']];
   const PROD_LIDA = 10 * 60000;
   let prodTent = 0;
   function prodF(){ return view.prodF || (view.prodF = { q: '', vis: 'funil' }); }
-  function prodCards(){ return (ctx.getS().pcpPlo || []).filter((d) => +d.status === 1 && +d.etapaOrd >= 14 && +d.etapaOrd <= 19); }
+  function prodCards(){ return (ctx.getS().pcpPlo || []).filter((d) => +d.status === 1 && PROD_ET.some(([k]) => k === +d.etapaOrd)); }
   const prodK = (os) => String(os || '').replace(/^0+/, '');
   function prodPedidos(d){ return (S.facp || []).filter((p) => (p.deal && String(p.deal) === String(d.deal)) || (!p.deal && prodK(p.os) === prodK(d.os))); }
   const prodD = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? dm(String(v).slice(0, 10)) : '');
@@ -1600,25 +1602,33 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   function prodLinhasDatas(d){
     const o = +d.etapaOrd;
-    return '<dl class="pr-dt">' + PROD_DATAS.filter(([k, , a, b]) => k <= o || d[a] || (b && d[b])).map(([k, n, a, b]) => {
+    return '<dl class="pr-dt">' + PROD_DATAS.map(([k, n, a, b]) => {
       const ini = prodD(d[a]), fim = b ? prodD(d[b]) : '';
       const v = b ? (ini || '—') + ' → ' + (fim || (k === o ? '…' : '—')) : (ini || '—');
-      return '<div' + (k === o ? ' class="on"' : '') + '><dt>' + n + (k === 19 ? ' (prev.)' : '') + '</dt><dd class="num">' + v + '</dd></div>' + (k === 17 && d.acordada ? '<div class="pr-sub"><dt>combinada</dt><dd class="num">' + prodD(d.acordada) + '</dd></div>' : '');
+      return '<div' + (k === o ? ' class="on"' : '') + '><dt' + (k === 19 ? ' title="Previsão de faturamento"' : '') + '>' + n + '</dt><dd class="num">' + v + '</dd></div>' + (k === 17 && d.acordada ? '<div class="pr-sub"><dt>combinada</dt><dd class="num">' + prodD(d.acordada) + '</dd></div>' : '');
     }).join('') + '</dl>';
   }
+  // card do funil sem datas: clicar abre o card único da OS (alocação se está a alocar, pedido se já está alocada); as datas ficam lá e na Tabela
+  function prodAlvo(d){
+    const ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar');
+    if (aloc) return ' data-facpal="' + esc(aloc.id) + '" title="Abrir o card da OS (alocação)"';
+    if (ps.length) return ' data-facpid="' + esc(ps[0].id) + '" title="Abrir o card da OS"';
+    return ' data-prodcard="' + esc(String(d.deal || d.os)) + '" title="Abrir o card da OS"';
+  }
+  function prodDeP(p){ return prodCards().find((d) => (p.deal && d.deal && String(d.deal) === String(p.deal)) || prodK(d.os) === prodK(p.os)); }
   function prodCard(d){
-    return '<article class="pr-card"><header><b class="num">OS ' + esc(d.os) + '</b>' + (d.ref ? '<span class="num">' + esc(d.ref) + '</span>' : '') + '</header>' +
+    return '<article class="pr-card"' + prodAlvo(d) + ' tabindex="0"><header><b class="num">OS ' + esc(d.os) + '</b>' + (d.ref ? '<span class="num">' + esc(d.ref) + '</span>' : '') + '</header>' +
       '<p class="pr-desc">' + esc(d.desc || '') + '</p><small class="pr-cli">' + esc(d.cli || '') + (+d.qtd ? ' · ' + int(+d.qtd) + ' pç' : '') + '</small>' +
-      prodOf(d) + prodLinhasDatas(d) + '</article>';
+      prodOf(d) + '</article>';
   }
   function prodTabela(L){
-    const th = '<tr><th rowspan="2">OS</th><th rowspan="2">Referência · descrição</th><th rowspan="2">Etapa</th><th rowspan="2">Será produzido por</th><th rowspan="2" class="r">Peças</th><th>Corte</th><th colspan="2">Preparação</th><th colspan="2">1ª peça</th><th colspan="3">Costura</th><th colspan="2">Acabamento</th><th>Faturamento</th></tr>' +
-      '<tr><th>data</th><th>início</th><th>conclusão</th><th>início</th><th>conclusão</th><th>início</th><th>combinada</th><th>conclusão</th><th>início</th><th>conclusão</th><th>previsão</th></tr>';
+    const th = '<tr><th rowspan="2">OS</th><th rowspan="2">Referência · descrição</th><th rowspan="2">Etapa</th><th rowspan="2">Será produzido por</th><th rowspan="2" class="r">Peças</th><th>Corte</th><th colspan="2">Preparação</th><th colspan="3">Costura</th><th colspan="2">Acabamento</th><th>Faturamento</th></tr>' +
+      '<tr><th>data</th><th>início</th><th>conclusão</th><th>início</th><th>combinada</th><th>conclusão</th><th>início</th><th>conclusão</th><th>previsão</th></tr>';
     const c = (v) => '<td class="num pr-c">' + (prodD(v) || '<span class="fa-mut">—</span>') + '</td>';
     return '<section class="panel"><div class="pscroll"><table class="ptab pr-tab"><thead>' + th + '</thead><tbody>' + (L.length ? L.map((d) =>
       '<tr><td class="num">' + esc(d.os) + '</td><td><b>' + esc(d.desc || '') + '</b><small>' + esc(d.ref || '') + (d.cli ? ' · ' + esc(d.cli) : '') + '</small></td><td>' + esc(String(d.etapa || '').replace(/^\d+\.\s*/, '')) + '</td><td>' + prodOf(d) + '</td><td class="r num">' + int(+d.qtd || 0) + '</td>' +
-      c(d.corte) + c(d.prepIni) + c(d.prepFim) + c(d.ppIni) + c(d.ppFim) + c(d.inicio) + c(d.acordada) + c(d.costFim) + c(d.acabIni) + c(d.acabFim) + c(d.prevFat) + '</tr>').join('')
-      : '<tr><td colspan="16" class="cpempty">Nenhum card com esse filtro.</td></tr>') + '</tbody></table></div></section>';
+      c(d.corte) + c(d.prepIni) + c(d.prepFim) + c(d.inicio) + c(d.acordada) + c(d.costFim) + c(d.acabIni) + c(d.acabFim) + c(d.prevFat) + '</tr>').join('')
+      : '<tr><td colspan="14" class="cpempty">Nenhum card com esse filtro.</td></tr>') + '</tbody></table></div></section>';
   }
   function renderProd(){
     const app = document.getElementById('app'), F = prodF(), s = ctx.getS();
@@ -1640,6 +1650,32 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     }
     app.innerHTML = h;
   }
+  // card do funil sem pedido no sistema (raro: a leitura do Ploomes já cria os pedidos): cria o card da OS e abre igual à Alocação
+  function prodAbrirCard(k){
+    const d = prodCards().find((x) => String(x.deal || x.os) === String(k)); if (!d) return;
+    const ex = prodPedidos(d)[0]; if (ex) { if (facpSit(ex)[0] === 'alocar') facpAlAbrir(ex.id); else { view.facpEd = JSON.parse(JSON.stringify(ex)); view.facpDel = false; view.modal = 'facp'; render(); } return; }
+    const of = String(d.oficina || '').trim().toUpperCase(), sem = !of || FACP_ALOCAR.test(of), bg = /^BRAGAN/.test(cpNorm(of));
+    const n = { id: 'pl' + d.deal, deal: String(d.deal), os: String(d.os), cli: d.cli || '', canal: '', refStoffa: d.ref || '', refCli: '', desc: d.desc || '', qtd: +d.qtd || 0,
+      vPeca: null, vSemIcm: null, vPedido: d.valor == null || d.valor === '' ? null : +d.valor, saida: sem ? '' : (d.inicio || ''), acordada: sem ? '' : (d.acordada || ''),
+      entrega: '', oficina: sem ? 'ALOCAR' : bg ? 'BRAGANÇA' : of, bg: bg ? 1 : 0, mo: null, vp: false, ficha: false, nf: '', pagoEm: '', obsPlan: '', log: [] };
+    act('Card da OS ' + n.os + ' criado a partir do Ploomes.', () => { cpLog(n, 'Card criado a partir do funil Produção do Ploomes' + (sem ? '' : ' · assessoria ' + n.oficina)); S.facp.push(n); });
+    if (sem) facpAlAbrir(n.id); else { view.facpEd = JSON.parse(JSON.stringify(n)); view.facpDel = false; view.modal = 'facp'; render(); }
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || view.tela !== 'facp') return;
+    const c = e.target.closest('[data-prodcard]'); if (!c || e.target.closest('button,a,input')) return;
+    prodAbrirCard(c.dataset.prodcard);
+  });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('pr-card') && view.tela === 'facp') { e.preventDefault(); e.target.click(); } });
+  // linha do tempo do card da OS em duas abas: Comentários (o que foi escrito na observação) e Logs (o resto)
+  function facpTlDual(p){
+    const L = facpTlCard(p) || [], ob = (l) => /^Obs: /.test(l.txt || ''), C = L.filter(ob), G = L.filter((l) => !ob(l)), t = view.facpTlTab === 'log' ? 'log' : 'obs';
+    const tabs = '<div class="seg sm fa-tltab" role="tablist">' + [['obs', 'Comentários', C.length], ['log', 'Logs', G.length]].map(([k, n, q]) => '<button type="button" role="tab" data-facptl="' + k + '" aria-selected="' + (t === k) + '">' + n + ' <small class="num">' + q + '</small></button>').join('') + '</div>';
+    return cpTl(t === 'obs' ? C : G, t === 'obs' ? 'Nenhum comentário ainda' : 'Sem registros ainda').replace('<h3>Linha do tempo</h3>', '<div class="fa-tlh"><h3>Linha do tempo</h3>' + tabs + '</div>');
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facptl]'); if (!b) return; e.stopPropagation(); view.facpTlTab = b.dataset.facptl; render(); }, true);
+  // Enter no campo de observação do card registra; Shift+Enter quebra linha
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'fpeObs' && view.modal === 'facp' && view.facpEd && view.facpEd.id) { e.preventDefault(); const b = document.querySelector('[data-facp="obsok"]'); if (b) b.click(); } });
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-prodvis]'); if (!b || view.tela !== 'facp') return; prodF().vis = b.dataset.prodvis; render(); });
   document.addEventListener('input', (e) => { if (view.tela === 'facp' && e.target.id === 'prodQ') { prodF().q = e.target.value; cpRerender('prodQ'); } });
 

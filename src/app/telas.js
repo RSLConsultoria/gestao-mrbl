@@ -132,7 +132,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
 
   const blankD = () => ({ data: HOJE, cat: '', sub: '', emp: 'MRBL', valor: '', forn: '', resp: RESPS[RESPS.length-1] || '', obs: '', contaId: null });
   const blankE = () => ({ data: HOJE, cat: ECATS[0], cli: '', nf: '', valor: '', resp: RESPS[RESPS.length-1] || '', obs: '' });
-  const view = { cfgTab: 'listas', cfgQ: '', pvYear: 0, cfgCat: AC, newSub: '', modal: null, dForm: blankD(), eForm: blankE(), dStatus: '', eStatus: '', drelTab: 'sai', dreProj: false, dreOpen: {}, dreSel: [], dreSelUlt: '', dreCmp: 'ant', dreCOpen: {}, histPrev: null, dreModo: 'anual', dreMes: '', dreOpenM: {}, dreAllM: true, drelMes: iso(TODAY).slice(0,7), relVis: 'semana', relMes: iso(TODAY).slice(0,7), relVal: 'all', relOpen: {}, prMes: (() => { const d = new Date(TODAY.getFullYear(), TODAY.getMonth()-1, 1); return d.getFullYear() + '-' + pad(d.getMonth()+1); })(), tela: 'pagar', ofWeek: iso(monday(TODAY)), receiving: null, week: iso(monday(TODAY)), addErr: '', paying: null, removing: null, proring: null, histOpen: null, newCat: CATS[0], pCat: AC };
+  const view = { cfgTab: 'listas', cfgQ: '', pvYear: 0, cfgCat: AC, newSub: '', modal: null, dForm: blankD(), eForm: blankE(), dStatus: '', eStatus: '', drelTab: 'sai', dreProj: false, dreOpen: {}, dreSel: [], dreSelUlt: '', dreCmp: 'ant', dreCOpen: {}, histPrev: null, dreModo: 'anual', dreMes: '', dreOpenM: {}, dreAllM: true, drelMes: iso(TODAY).slice(0,7), relVis: 'semana', relMes: iso(TODAY).slice(0,7), relVal: 'all', relOpen: {}, prMes: (() => { const d = new Date(TODAY.getFullYear(), TODAY.getMonth()-1, 1); return d.getFullYear() + '-' + pad(d.getMonth()+1); })(), tela: 'inicio', ofWeek: iso(monday(TODAY)), receiving: null, week: iso(monday(TODAY)), addErr: '', paying: null, removing: null, proring: null, histOpen: null, newCat: CATS[0], pCat: AC };
   if (converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); }
   let undoSnap = null, toastTimer = null;
   const snap = () => JSON.stringify(S);
@@ -963,7 +963,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     try { renderCore(); }
     catch (err) {
       console.error(err);
-      document.getElementById('app').innerHTML = '<div class="today"><h1>' + esc(({ pagar: 'Contas a pagar', of: 'Oficinas', parc: 'Parcelamentos', pr: 'Prorrogadas', rel: 'Relatório de despesas', dre: 'Fluxo de Caixa', drel: 'Lançamentos de Caixa', cfg: 'Configurações', ...DIR_TITULO, ...SHOW_TITULO, ...RH_TITULO, ...FAT_TITULO })[view.tela] || '') + '</h1></div><section class="panel" style="padding:18px;border-color:var(--danger)"><b style="color:var(--danger-ink)">Esta tela não abriu.</b><p style="margin:6px 0;color:var(--muted);font-size:14px">Recarregue a página. Se continuar, mande um print desta mensagem para o Lucca. Detalhe técnico: <code>' + esc(String(err && err.message || err)) + '</code></p><button type="button" class="btn" onclick="location.reload()">Recarregar</button></section>';
+      document.getElementById('app').innerHTML = '<div class="today"><h1>' + esc(({ pagar: 'Contas a pagar', of: 'Oficinas', parc: 'Parcelamentos', pr: 'Prorrogadas', rel: 'Relatório de despesas', dre: 'Fluxo de Caixa', drel: 'Lançamentos de Caixa', cfg: 'Configurações', inicio: 'Início', ...DIR_TITULO, ...SHOW_TITULO, ...RH_TITULO, ...FAT_TITULO })[view.tela] || '') + '</h1></div><section class="panel" style="padding:18px;border-color:var(--danger)"><b style="color:var(--danger-ink)">Esta tela não abriu.</b><p style="margin:6px 0;color:var(--muted);font-size:14px">Recarregue a página. Se continuar, mande um print desta mensagem para o Lucca. Detalhe técnico: <code>' + esc(String(err && err.message || err)) + '</code></p><button type="button" class="btn" onclick="location.reload()">Recarregar</button></section>';
     }
     { const tt = document.getElementById('topTitle'); const td = document.querySelector('#app > .today'); tt.innerHTML = ''; if (td) tt.appendChild(td);
       // ferramentas da tela (busca e filtros do PCP SP) vão para a barra do topo
@@ -994,6 +994,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     document.getElementById('btnPdf').hidden = view.tela !== 'rel';
     { const bs = document.getElementById('btnPdfSem'); if (bs) bs.hidden = view.tela !== 'pagar'; }
     document.getElementById('btnXls').hidden = view.tela !== 'dre' && view.tela !== 'drel';
+    { const ib = document.querySelector('.tabs [data-inicio]'); if (ib) ib.setAttribute('aria-pressed', String(view.tela === 'inicio')); }
+    if (view.tela === 'inicio') { ['btnNew', 'btnPdf', 'btnXls', 'btnPdfSem'].forEach((id) => { const b = document.getElementById(id); if (b) b.hidden = true; });
+      { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = true; }
+      return renderInicio(); }
     if (view.tela === 'parc') return renderParc();
     if (view.tela === 'of') return renderOf();
     if (view.tela === 'pr') return renderPr();
@@ -3083,7 +3087,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t)))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp' };
     document.querySelectorAll('.tabs [data-tela]').forEach((b) => { const g = b.closest('.navgrp'), mk = g && GRP[g.dataset.grp]; b.hidden = !ok.includes(b.dataset.tela) || (mk ? !mods.includes(mk) : false); });
     document.querySelectorAll('.tabs .navgrp').forEach((g) => { g.hidden = !g.querySelector('[data-tela]:not([hidden])'); });
-    if (!ok.includes(view.tela)) { view.tela = ok[0]; view.modal = null; }
+    if (view.tela !== 'inicio' && !ok.includes(view.tela)) { view.tela = ok[0]; view.modal = null; }
   }
   function cfgConta(){
     const a = S.acesso.usuarios[S.user] || {}, p = acPerfil(a.perfil), m = modsDe(S.acesso, S.user).filter((k) => k !== 'cfg');
@@ -3141,16 +3145,44 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
 
   // ----- menu lateral em grupos (Diretoria / Financeiro) que expandem e recolhem -----
   const NAV_KEY = 'mrbl-nav-grupos';
-  const navAberto = (() => { try { return JSON.parse(localStorage.getItem(NAV_KEY)) || {}; } catch (e) { return {}; } })();
+  // ao abrir o sistema todos os módulos começam recolhidos (09/12); os subgrupos (ex.: Assessorias) ficam abertos
+  let navAberto = {};
   function navGrupos(){
     document.querySelectorAll('.navgrp').forEach((g) => {
       const k = g.dataset.grp, tem = !!g.querySelector('[data-tela="' + view.tela + '"]');
-      const aberto = navAberto[k] !== undefined ? navAberto[k] : true;
+      const aberto = navAberto[k] !== undefined ? navAberto[k] : g.classList.contains('grpsub');
       const h = g.querySelector('.grph'), bd = g.querySelector('.grpb');
       h.setAttribute('aria-expanded', String(aberto)); bd.hidden = !aberto;
       h.classList.toggle('has-active', tem && !aberto);
     });
   }
+  // ----- Início (09/12): ao abrir o sistema, "Olá, <nome>" e um card por módulo liberado; o card abre o módulo -----
+  const INI_MODS = [['dir', ['dir']], ['fin', ['fin']], ['pcpsp', ['pcpsp']], ['rh', ['rh']]];
+  const iniBtns = (grps) => grps.flatMap((g) => [...document.querySelectorAll('.tabs > .navgrp[data-grp="' + g + '"] [data-tela]')]).filter((b) => !b.hidden);
+  const iniTxt = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+  function renderInicio(){
+    const app = document.getElementById('app'), nome = String(S.user || '').split(' ')[0];
+    const cards = INI_MODS.map(([k, grps]) => {
+      const bs = iniBtns(grps); if (!bs.length) return '';
+      const gh = document.querySelector('.tabs > .navgrp[data-grp="' + grps[0] + '"] > .grph'), ic = gh && gh.querySelector('svg:not(.chev)');
+      const telas = [...new Set(bs.map(iniTxt).filter(Boolean))];
+      return '<button type="button" class="inicard" data-inimod="' + k + '"><span class="iniic">' + (ic ? ic.outerHTML : '') + '</span><span class="ininm">' + esc(acModNome(k)) + '</span>' +
+        '<span class="initl">' + esc(telas.slice(0, 4).join(' · ')) + (telas.length > 4 ? ' · +' + (telas.length - 4) : '') + '</span>' +
+        '<span class="inin">' + telas.length + (telas.length === 1 ? ' tela' : ' telas') + '</span></button>';
+    }).join('');
+    app.innerHTML = '<section class="today"><h1>Olá' + (nome ? ', ' + esc(nome) : '') + '</h1><span class="sub">Escolha o módulo para começar.</span></section>' +
+      (cards ? '<div class="inigrid">' + cards + '</div>' : '<div class="cpalert warn"><b>Seu usuário ainda não tem acesso a nenhum módulo.</b><span>Peça para quem administra o sistema liberar em Configurações › Acessos.</span></div>');
+  }
+  function iniAbre(k){
+    const grps = (INI_MODS.find((m) => m[0] === k) || [k, [k]])[1], bs = iniBtns(grps); if (!bs.length) return;
+    navAberto = {}; grps.forEach((g) => { navAberto[g] = true; });
+    bs[0].click(); window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest) return;
+    const m = e.target.closest('[data-inimod]'); if (m) { iniAbre(m.dataset.inimod); return; }
+    const i = e.target.closest('[data-inicio]'); if (i) { view.tela = 'inicio'; view.modal = null; navAberto = {}; navFlyFecha(); render(); window.scrollTo(0, 0); }
+  });
   // ----- menu recolhido: só os ícones; clicar no ícone abre a lista do grupo ao lado -----
   const NAVC_KEY = 'mrbl-nav-curta';
   let navCurta = false; try { navCurta = localStorage.getItem(NAVC_KEY) === '1'; } catch (e) {}
@@ -3159,7 +3191,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const b = document.getElementById('navTog');
     if (b) { b.setAttribute('aria-expanded', String(!navCurta)); b.setAttribute('aria-label', navCurta ? 'Expandir menu' : 'Recolher menu'); b.title = navCurta ? 'Expandir menu' : 'Recolher menu'; b.querySelector('span').textContent = navCurta ? 'Expandir' : 'Recolher menu'; }
     document.querySelectorAll('.tabs .grph').forEach((h) => { h.title = navCurta ? h.querySelector('span').textContent : ''; });
-    const cfgB = document.querySelector('.tabs .navsolo'); if (cfgB) cfgB.title = navCurta ? 'Configurações' : '';
+    const cfgB = document.querySelector('.tabs .navsolo[data-tela="cfg"]'); if (cfgB) cfgB.title = navCurta ? 'Configurações' : '';
+    const iniB = document.querySelector('.tabs [data-inicio]'); if (iniB) iniB.title = navCurta ? 'Início' : '';
     navFlyFecha();
   }
   function navFlyFecha(){ document.querySelectorAll('.navgrp.fly').forEach((g) => g.classList.remove('fly')); }

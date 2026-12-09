@@ -83,3 +83,15 @@ p.cphint{margin:6px 0 0}
 .cpalert b{font-weight:700}
 .cpalert i{color:var(--ink);margin-top:3px}
 .cpalert.warn{border-color:var(--yellow);background:var(--warn-soft);color:var(--warn-ink)}
+/* Início: escolher o módulo (09/12) */
+.tabs .navini{margin-bottom:6px}
+.inigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:6px}
+.inicard{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-height:168px;padding:22px 22px 18px;background:#fff;border:1px solid var(--line);border-radius:14px;transition:border-color .15s,box-shadow .15s,transform .15s}
+.inicard:hover{border-color:var(--navy);box-shadow:0 6px 18px rgba(16,37,116,.10);transform:translateY(-2px)}
+.inicard:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.inicard .iniic{width:44px;height:44px;border-radius:11px;background:var(--navy);color:var(--yellow);display:grid;place-items:center;margin-bottom:8px}
+.inicard .iniic svg{width:22px;height:22px}
+.inicard .ininm{font-size:19px;font-weight:800;color:var(--navy)}
+.inicard .initl{font-size:13px;color:var(--muted);line-height:1.45}
+.inicard .inin{margin-top:auto;padding-top:8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em}
+@media (prefers-reduced-motion:reduce){.inicard{transition:none}.inicard:hover{transform:none}}
