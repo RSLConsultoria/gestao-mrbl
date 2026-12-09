@@ -1510,7 +1510,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // data e de realocação) e as observações de follow-up da assessoria (vão para os cards das OS abertas nela).
   // =====================================================================
   let logAnt = null, obsAnt = null;
-  const COMENT = /(^|\n)Obs: |^Follow-up/;
+  // toda alteração feita no sistema vai para o card (pedido do Lucca, 09/12); o que veio do próprio Ploomes não volta para lá
+  const DO_PLOOMES = /^(Veio do Ploomes|Ploomes:)/;
   function comentFoto(){ const s = ctx.getS(); logAnt = {}; (s.facp || []).forEach((p) => { logAnt[p.id] = (p.log || []).length; });
     obsAnt = {}; Object.keys(s.facFUObs || {}).forEach((of) => { obsAnt[of] = (s.facFUObs[of] || []).length; }); }
   const osN = (v) => String(v == null ? '' : v).replace(/^0+/, '');
@@ -1523,12 +1524,17 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   function comentEnvia(){
     const s = ctx.getS(); if (!s.pcp) return; if (!logAnt) { comentFoto(); return; }
-    const itens = [], visto = new Set();
-    const add = (deal, texto, por) => { const k = deal + '|' + texto; if (!deal || visto.has(k)) return; visto.add(k); itens.push({ deal: String(deal), texto, por: por || '' }); };
+    // um registro de interação por card a cada salvamento, com todas as alterações daquele salvamento
+    const porCard = new Map();
+    const add = (p, txt, por, of) => { if (!p.deal || !String(txt || '').trim()) return; const k = String(p.deal);
+      const c = porCard.get(k) || { os: p.os, of: '', linhas: [], por: '' }; if (!porCard.has(k)) porCard.set(k, c);
+      if (!c.of && of) c.of = of; if (!c.por && por) c.por = por; if (c.linhas.indexOf(txt) < 0) c.linhas.push(txt); };
     (s.facp || []).forEach((p) => { const L = p.log || [], n0 = logAnt[p.id] == null ? 0 : logAnt[p.id];
-      L.slice(n0).forEach((l) => { if (l && COMENT.test(l.txt || '')) add(p.deal, 'PCP SP · OS ' + p.os + (p.oficina && !FACP_ALOCAR.test(p.oficina) ? ' · ' + p.oficina : '') + '\n' + comentTxt(p, l.txt), l.por); }); });
+      L.slice(n0).forEach((l) => { if (l && l.txt && !DO_PLOOMES.test(l.txt)) add(p, comentTxt(p, l.txt), l.por, p.oficina && !FACP_ALOCAR.test(p.oficina) ? p.oficina : ''); }); });
     Object.keys(s.facFUObs || {}).forEach((of) => { const L = s.facFUObs[of] || [], n0 = obsAnt[of] || 0;
-      L.slice(n0).forEach((o) => { if (!o || !String(o.txt || '').trim()) return; facpFUProds(of).forEach((p) => add(p.deal, 'PCP SP · OS ' + p.os + ' · ' + of + '\nObservação do follow-up da assessoria: ' + o.txt, o.por)); }); });
+      L.slice(n0).forEach((o) => { if (!o || !String(o.txt || '').trim()) return; facpFUProds(of).forEach((p) => add(p, 'Observação do follow-up da assessoria: ' + o.txt, o.por, of)); }); });
+    const itens = [...porCard.entries()].map(([deal, c]) => ({ deal, por: c.por,
+      texto: 'PCP SP · OS ' + c.os + (c.of ? ' · ' + c.of : '') + '\n' + (c.linhas.length === 1 ? c.linhas[0] : c.linhas.map((x) => '• ' + x).join('\n')) }));
     comentFoto();
     if (!itens.length) return;
     const lotes = []; for (let i = 0; i < itens.length; i += 40) lotes.push(itens.slice(i, i + 40));
