@@ -771,3 +771,7 @@ body.pcpx .pr-tab td .pr-of{margin:0}
 body.pcpx .pr-dt div.pr-sub{padding-top:0;font-size:11px}
 body.pcpx .pr-dt dd{white-space:nowrap}
 body.pcpx .pr-tab td.pr-c{text-align:center}
+/* alocação com menos peças que o corte: grade inteira ou parcial (09/12) */
+body.pcpx .fa-algi{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:4px 0 12px}
+body.pcpx .fa-algi[hidden]{display:none}
+body.pcpx .fa-algi>span{font-weight:700;font-size:13px;color:var(--navy)}
