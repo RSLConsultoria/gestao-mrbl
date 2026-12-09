@@ -21,7 +21,17 @@ var PLOOMES_CAMPOS = {
   tipo: 'deal_AE5FF153-734F-4E32-984F-F75F984A8E87',      // "Produto" (produto do grupo Modelo Roupas: "02 - CALÇA")
   vpeca: 'deal_D27D3AFA-BB42-4AFC-9498-63CEA33C5A71',     // "Valor por peça" (base do intervalo da mão de obra: 15% a 25%)
   moPago: 'deal_F44D67AA-0E4F-4DF4-BF29-F253A2679818',    // "Valor pago por peça" (mão de obra da alocação; o sistema grava)
-  tipoGrade: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8'  // tipo de grade (Numérica 34 a 48, Alfa PP a XG, 1 a 7)
+  tipoGrade: 'deal_9BC5A42B-449E-4D79-ADA8-FA4FA3412CE8', // tipo de grade (Numérica 34 a 48, Alfa PP a XG, 1 a 7)
+  // datas das etapas (PCP › Produção, espelho do funil)
+  corte: 'deal_7B24A588-6DCD-459A-9A34-1EB4942489E0',     // Data do corte
+  prepIni: 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1',   // Início Preparação 1
+  prepFim: 'deal_F09C90F1-F7D6-4DDD-8B11-2BAC6C852088',   // Data de conclusão Preparação 1
+  ppIni: 'deal_181CB9F8-4B3D-43BE-BD25-174D52A5A7BF',     // Início 1ª Peça
+  ppFim: 'deal_BA20A9BF-01BA-4684-A3C5-95F6E3858D5B',     // Data de conclusão da 1ª peça
+  costFim: 'deal_AB04E39F-D056-417B-9318-81225FBF04DC',   // Data de conclusão da costura (o início é "inicio")
+  acabIni: 'deal_8D1C715A-1549-4C57-89F4-5DFDF1B746CD',   // Início do acabamento
+  acabFim: 'deal_44666895-7582-46D4-BD83-97E2D08DE5F1',   // Data de conclusão do acabamento
+  prevFat: 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB'    // Previsão de faturamento
 };
 // grade do corte real: campos "Nro Peças NN | X | n Corte Real" (32 a 46), na ordem
 var PLOOMES_GRADE = [
@@ -84,7 +94,9 @@ var Ploomes = {
       oficina: of, acordada: Ploomes.data_(V(d, C.acordada)), inicio: Ploomes.data_(V(d, C.inicio)), lead: String(V(d, C.lead) || ''),
       status: d.StatusId == null ? null : +d.StatusId, atualizado: String(d.LastUpdateDate || '').slice(0, 19),
       tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca)),
-      grade: Ploomes.grade_(d)
+      grade: Ploomes.grade_(d),
+      corte: Ploomes.data_(V(d, C.corte)), prepIni: Ploomes.data_(V(d, C.prepIni)), prepFim: Ploomes.data_(V(d, C.prepFim)), ppIni: Ploomes.data_(V(d, C.ppIni)), ppFim: Ploomes.data_(V(d, C.ppFim)),
+      costFim: Ploomes.data_(V(d, C.costFim)), acabIni: Ploomes.data_(V(d, C.acabIni)), acabFim: Ploomes.data_(V(d, C.acabFim)), prevFat: Ploomes.data_(V(d, C.prevFat))
     };
   },
   buscar_: function (chave) {

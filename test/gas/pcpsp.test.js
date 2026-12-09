@@ -274,3 +274,20 @@ describe('PCP › Faturamento (Semanal e Off acabamento)', () => {
     expect(chamar(g, 'sync.aplicar', { tela: 'fat', mud: { PcpFatItens: { up: [fat] } } }, tok.Bia).ok).toBe(true);
   });
 });
+
+describe('PCP › Produção: datas das etapas do card', () => {
+  it('lê data do corte, início e conclusão de preparação, 1ª peça, costura, acabamento e a previsão de faturamento', () => {
+    const g = carregarServidor();
+    const d = card(77, '18. Acabamento', '000777', 'ASSESSORIA TESTE');
+    const add = (k, v) => d.OtherProperties.push({ FieldKey: k, DateTimeValue: v + 'T00:00:00-03:00' });
+    add('deal_7B24A588-6DCD-459A-9A34-1EB4942489E0', '2026-11-02');
+    add('deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1', '2026-11-03'); add('deal_F09C90F1-F7D6-4DDD-8B11-2BAC6C852088', '2026-11-05');
+    add('deal_181CB9F8-4B3D-43BE-BD25-174D52A5A7BF', '2026-11-06'); add('deal_BA20A9BF-01BA-4684-A3C5-95F6E3858D5B', '2026-11-07');
+    add('deal_92FBE0E7-E136-41BF-AE47-1E427B178727', '2026-11-08'); add('deal_AB04E39F-D056-417B-9318-81225FBF04DC', '2026-11-28');
+    add('deal_8D1C715A-1549-4C57-89F4-5DFDF1B746CD', '2026-12-01'); add('deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB', '2026-12-12');
+    const l = g.Ploomes.linha(d);
+    expect(l).toMatchObject({ etapaOrd: 18, oficina: 'ASSESSORIA TESTE', corte: '2026-11-02', prepIni: '2026-11-03', prepFim: '2026-11-05', ppIni: '2026-11-06', ppFim: '2026-11-07',
+      inicio: '2026-11-08', costFim: '2026-11-28', acabIni: '2026-12-01', acabFim: '', prevFat: '2026-12-12' });
+    expect(g.SCHEMA.PcpPloomes).toEqual(expect.arrayContaining(['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat']));
+  });
+});
