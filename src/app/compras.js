@@ -3,10 +3,12 @@
 //  - as faltas e as caixas que saíram do almoxarifado vêm do servidor (planilha que o n8n alimenta: FALTANTES e
 //    CAIXAS GANHAS), sem dados de exemplo; o que Compras cria ou muda fica nas abas Cmp* e na Config cmpCfg;
 //  - a prioridade usa o lead time e a previsão de faturamento da OS no funil Produção do Ploomes (S.cmpPlo);
+//  - só Solicitações de compras no menu (Devoluções saiu em 10/12/2026);
 //  - a lista de filtro com busca é a mesma da Diretoria (msfDef exportado).
 /* eslint-disable */
-export const CMP_TELAS = ['cpf', 'cpd'];
-export const CMP_TITULO = { cpf: 'Solicitações de compras', cpd: 'Devoluções' };
+// Devoluções ficou fora da produção a pedido do Lucca (10/12/2026); o código continua aqui, sem tela no menu.
+export const CMP_TELAS = ['cpf'];
+export const CMP_TITULO = { cpf: 'Solicitações de compras' };
 
 export function criarCompras(ctx){
   const { view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar } = ctx;
