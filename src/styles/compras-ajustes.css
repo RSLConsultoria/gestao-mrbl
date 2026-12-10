@@ -10,3 +10,12 @@ body.cmpx .cpgrid td small{margin-top:0;font-size:11px}
 /* uma linha por registro: texto que não cabe na coluna termina em "…" (o texto inteiro aparece ao parar o mouse) */
 body.cmpx .cpgrid tbody td{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
 body.cmpx .cpgrid tbody td .cpqs{white-space:nowrap}
+
+/* 10/12/2026: busca, + Novo, Filtros e Kanban/Planilha na mesma linha e com a mesma altura */
+body.cmpx #topBar .topacts{align-items:center}
+body.cmpx #topBar .topacts>.cptop{display:flex;align-items:center;gap:8px;margin:0!important;padding:0!important;align-self:center}
+body.cmpx #topBar .topacts>.cptop>*{margin-top:0!important;margin-bottom:0!important}
+body.cmpx #topBar #btnNew,body.cmpx #topBar .cptop .cpfbtn,body.cmpx #topBar .cptop .seg{height:38px;min-height:38px;box-sizing:border-box;margin-top:0;margin-bottom:0}
+body.cmpx #topBar .cptop .seg{display:inline-flex;align-items:stretch;padding:3px}
+body.cmpx #topBar .cptop .seg button{display:inline-flex;align-items:center;min-height:0;height:auto}
+body.cmpx #topBar .cptop .cpmulti{display:flex;align-items:center}
