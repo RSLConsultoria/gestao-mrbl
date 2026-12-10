@@ -1,13 +1,16 @@
 // Sincronização das telas com a planilha.
 // As telas carregam tudo ao entrar (dados.carregar) e, a cada ação, mandam só o que mudou (sync.aplicar).
-var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU', PcpSemanas: 'fatSem', PcpFatItens: 'fatItens', PcpOffItens: 'offItens', PcpOffPlo: 'ploOff' };
+var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU', PcpSemanas: 'fatSem', PcpFatItens: 'fatItens', PcpOffItens: 'offItens', PcpOffPlo: 'ploOff', CmpPedidos: 'cmpPed', CmpFaltas: 'cmpFal', CmpChaves: 'cmpCh', CmpSuprimentos: 'cmpSup', CmpDevolucoes: 'cmpDev', CmpFornecedores: 'cmpForn' };
 // Abas e configurações do RH (salários): só vão para quem tem o módulo RH (ou é administrador), e só essas pessoas gravam.
 var ABAS_RH = ['Colaboradores'];
 var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
 // PCP SP (assessorias): só para quem tem o módulo PCP SP (ou é administrador).
 var ABAS_PCP = ['PcpPedidos', 'PcpFollowups', 'PcpSemanas', 'PcpFatItens', 'PcpOffItens', 'PcpOffPlo'];
 var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas'];
-var CONFIG_EDITAVEL = ['prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval', 'pcpFatMetas'];
+// Compras: só para quem tem o módulo Compras (ou é administrador).
+var ABAS_CMP = ['CmpPedidos', 'CmpFaltas', 'CmpChaves', 'CmpSuprimentos', 'CmpDevolucoes', 'CmpFornecedores'];
+var CONFIG_CMP = ['cmpCfg'];
+var CONFIG_EDITAVEL = ['cmpCfg', 'prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval', 'pcpFatMetas'];
 // Configurações que só administrador grava.
 var CONFIG_ADMIN = ['acesso'];
 
@@ -25,7 +28,7 @@ var Sync = {
   // Linha da aba -> objeto do app.
   doLinha: function (aba, r) {
     var o = {};
-    Object.keys(r).forEach(function (k) { if (k !== 'extra' && k !== 'criadoEm' && k !== 'criadoPor') o[k] = r[k]; });
+    Object.keys(r).forEach(function (k) { if (k !== 'extra' && k !== 'criadoEm' && k !== 'criadoPor' && k !== 'gravadoEm') o[k] = r[k]; });
     if (r.extra && typeof r.extra === 'object') Object.keys(r.extra).forEach(function (k) { o[k] = r.extra[k]; });
     return o;
   },
@@ -68,12 +71,19 @@ var Sync = {
     var ac = Sync.config().acesso;
     return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('pcpsp') >= 0);
   },
+  // Quem vê e grava Compras: administrador ou quem tem o módulo "cmp" nos acessos.
+  podeCmp: function (usuario) {
+    if (Sync.admins().indexOf(usuario) >= 0) return true;
+    var ac = Sync.config().acesso;
+    return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('cmp') >= 0);
+  },
   carregar: function (sess) {
     var out = { usuario: sess.usuario, hoje: hoje_(), config: Sync.config() };
-    var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario);
+    var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario), cmp = Sync.podeCmp(sess.usuario);
     Object.keys(ABAS_APP).forEach(function (aba) {
       if (ABAS_RH.indexOf(aba) >= 0 && !rh) return;
       if (ABAS_PCP.indexOf(aba) >= 0 && !pcp) return;
+      if (ABAS_CMP.indexOf(aba) >= 0 && !cmp) return;
       out[ABAS_APP[aba]] = Db.todos(aba).map(function (r) { return Sync.doLinha(aba, r); });
     });
     if (!rh) CONFIG_RH.forEach(function (k) { delete out.config[k]; });
@@ -81,6 +91,13 @@ var Sync = {
     if (!pcp) CONFIG_PCP.forEach(function (k) { delete out.config[k]; });
     out.pcp = pcp;
     if (pcp) out.pcpPlo = Db.todos('PcpPloomes');
+    if (!cmp) CONFIG_CMP.forEach(function (k) { delete out.config[k]; });
+    out.cmp = cmp;
+    if (cmp) {
+      out.cmpPlo = Compras.plo();
+      try { var cb = Compras.carregar(); out.cmpFaltasBase = cb.faltas; out.cmpCaixasBase = cb.caixas; out.cmpRespsBase = cb.resps; }
+      catch (e) { out.cmpFaltasBase = []; out.cmpCaixasBase = {}; out.cmpOrigemErro = 'Não consegui ler a planilha do almoxarifado: ' + e.message; }
+    }
     out.dreHistorico = Db.todos('DreHistorico');
     out.fatHistorico = Db.todos('FatHistorico');
     var admin = Sync.admins().indexOf(sess.usuario) >= 0;
@@ -103,6 +120,8 @@ var Sync = {
     var mexeRh = ABAS_RH.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_RH.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
     if (mexeRh && !Sync.podeRh(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao RH pode mexer nos colaboradores.');
     var mexePcp = ABAS_PCP.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_PCP.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
+    var mexeCmp = ABAS_CMP.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_CMP.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
+    if (mexeCmp && !Sync.podeCmp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso a Compras pode mexer nos pedidos, faltas e devoluções.');
     if (mexePcp && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode mexer nos pedidos das assessorias e no faturamento.');
     return mutar_(sess, d.tela || '', function () {
       var agora = agora_(), novosClientes = {};
@@ -125,6 +144,7 @@ var Sync = {
           if (aba === 'SaldosBanco') { r.em = agora; r.por = sess.usuario; }
           if (aba === 'ContasSemData') { r.criadoEm = antes ? antes.criadoEm : agora; r.criadoPor = antes ? antes.criadoPor : sess.usuario; }
           if (aba === 'Colaboradores' || ABAS_PCP.indexOf(aba) >= 0) r.criadoEm = antes ? antes.criadoEm : agora;
+          if (ABAS_CMP.indexOf(aba) >= 0) r.gravadoEm = agora;
           if (aba === 'Contas') { r.criadoEm = antes ? antes.criadoEm : agora; r.criadoPor = antes ? antes.criadoPor : sess.usuario; }
           return r;
         });

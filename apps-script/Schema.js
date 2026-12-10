@@ -30,6 +30,16 @@ var SCHEMA = {
   PcpOffPlo: ['id', 'extra', 'criadoEm'],
   // cards do funil Produção do Ploomes (Corte a Faturados), regravados pelo servidor a cada leitura (Ploomes.js)
   PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado', 'tipo', 'contato', 'vpeca', 'grade', 'corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'],
+  // Compras (Solicitações de compras e Devoluções). Só quem tem o módulo Compras lê e grava. As faltas e as caixas
+  // que saíram com falta vêm da planilha do almoxarifado (Compras.js); aqui fica o que Compras cria ou muda.
+  CmpPedidos: ['id', 'etapa', 'solA', 'verup', 'valor', 'resp', 'log', 'extra', 'gravadoEm'],
+  // faltas criadas por Compras (restante de pedido, suprimentos) ou alteradas; apagada = a falta da origem foi tirada
+  CmpFaltas: ['id', 'os', 'sec', 'item', 'falta', 'extra', 'gravadoEm'],
+  // chaves soltas: cx:<OS|SEÇÃO> (caixa de suprimentos), pv:<OS> (prioridade manual), cb:<OS|SEÇÃO> (cobrança)
+  CmpChaves: ['id', 'extra', 'gravadoEm'],
+  CmpSuprimentos: ['id', 'numero', 'etapa', 'log', 'extra', 'gravadoEm'],
+  CmpDevolucoes: ['id', 'numero', 'etapa', 'os', 'log', 'extra', 'gravadoEm'],
+  CmpFornecedores: ['id', 'nome', 'extra', 'gravadoEm'],
   Clientes: ['nome'],
   Config: ['chave', 'valor'],
   Logs: ['em', 'por', 'tela', 'txt']
@@ -43,7 +53,7 @@ var CHAVES = { Usuarios: 'nome', Sessoes: 'token', Clientes: 'nome', Config: 'ch
 function chaveDe_(aba) { return Object.prototype.hasOwnProperty.call(CHAVES, aba) ? CHAVES[aba] : 'id'; }
 
 // Colunas guardadas como texto (datas aaaa-mm-dd e ids), para a planilha não converter.
-var COLUNAS_TEXTO = ['id', 'data', 'orig', 'pagoEm', 'dreId', 'entrega', 'recebidoEm', 'criadoEm', 'contaId', 'em', 'mes', 'token', 'nf', 'convite', 'forn', 'nome', 'cli', 'obs', 'chave', 'numero', 'banco', 'por', 'os', 'canal', 'prod', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'vinc', 'pa', 'sit', 'ate', 'nota', 'deal', 'oficina', 'of', 'tipo', 'desc', 'ref', 'etapa', 'acordada', 'inicio', 'lead', 'atualizado', 'grade', 'ini', 'fim', 'label', 'sem', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+var COLUNAS_TEXTO = ['verup', 'sec', 'item', 'gravadoEm', 'id', 'data', 'orig', 'pagoEm', 'dreId', 'entrega', 'recebidoEm', 'criadoEm', 'contaId', 'em', 'mes', 'token', 'nf', 'convite', 'forn', 'nome', 'cli', 'obs', 'chave', 'numero', 'banco', 'por', 'os', 'canal', 'prod', 'apel', 'loc', 'adm', 'fn', 'setor', 'lid', 'vinc', 'pa', 'sit', 'ate', 'nota', 'deal', 'oficina', 'of', 'tipo', 'desc', 'ref', 'etapa', 'acordada', 'inicio', 'lead', 'atualizado', 'grade', 'ini', 'fim', 'label', 'sem', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 // Colunas com listas ou objetos, guardadas como JSON.
 var COLUNAS_JSON = ['hist', 'histEnt', 'log', 'subs', 'extra', 'prov'];
 

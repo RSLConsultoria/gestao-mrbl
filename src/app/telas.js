@@ -7,8 +7,9 @@ import { criarRh, RH_TELAS, RH_TITULO } from './rh.js';
 import { criarPcpSp, PCPSP_TELAS } from './pcpsp.js';
 import { criarPcpFat, FAT_TELAS, FAT_TITULO } from './pcpfat.js';
 import { iniciarOrdenacao } from './ordenar.js';
+import { criarCompras, CMP_TELAS, CMP_TITULO } from './compras.js';
 import { criarShowroom, SHOW_TELAS, SHOW_TITULO, SHOW_MODAL } from './showroom.js';
-import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, comCfg, comRh, comPcp } from './acessos.js';
+import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, comCfg, comRh, comPcp, comCmp } from './acessos.js';
 const LISTAS = {"DESPESAS COM FUNCIONARIOS": ["SALARIOS", "SALARIOS PJ", "PLANO DE SAUDE", "CONVENIOS FARMACIA / LOJA", "PREMIO", "REEMBOLSO", "RESCISÃO", "ACORDO TRABALHISTA", "UNIFORME/SAPATOS/EPI", "FERIAS", "VALE ALIMETAÇÃO/ VALE REFEIÇÃO", "SEGURO DE VIDA", "PENSÃO", "EMPRESTIMOS", "HORAS EXTRAS", "VALE TRANSPORTE", "CURSOS/ TREINAMENTOS", "OUTRAS DIVERSAS RH (ALIMENTAÇÃO)", "ATESTADO MEDICO ADMIS / DEMISSIONAL /EXAME MEDICO", "13 SALARIO"], "ENCARGOS SOCIAIS": ["INSS / GPS", "IRRF", "IRRF ( PARCELAMENTO)", "DARF", "GRRF", "SINDICATO / ISS", "FGTS (PARCELAMENTO)", "FGTS"], "DESPESAS COM UTILITARIOS E SERVIÇOS": ["AGUA E ESGOTO", "ENERGIA ELETRICA", "TELEFONE FIXO", "TELEFONE CELULAR", "INTERNET", "OUTROS / DIVERSOS"], "DESPESAS TRIBUTARIAS FEDERAIS": ["PIS", "COFINS", "IRPJ", "CSSLL", "DAS", "IPI", "DAE", "ICMS", "PARCELAMENTO ICMS"], "DESPESAS TRIBUTARIAS MUNICIPAIS": ["IPTU (OUTRAS TAXAS EM GERAL)"], "DESPESAS COM VENDAS E MKT": ["PATROCINIO", "PROPAGANDA/MARKETING", "VEICULOS DE COMUNICAÇÃO", "BONIFICAÇÃO PARA PARCEIROS", "CONSULTAS DE CREDITO (SERASA)", "COMISSOES/GRATIFICAÇÕES", "ASSOCIAÇÕES E SINDICATOS", "OUTRAS"], "DESPESAS ADMINISTRATIVA": ["MATERIAL DE ESCRITORIO", "CARTÃO DE CREDITO", "CORREIO", "MOTOTAXI / ENTREGAS RAPIDAS", "CONSULTORIA/ADVOGADOS", "CONTABILIDADE", "CAIXA INTERNO", "COMPRA EQUIPAMENTOS / MOVÉIS E UTENSÍLIOS", "MANUTENÇÃO DE MÁQUINAS", "MATERIAL USO CONSUMO", "MATERIAL DE EMBALAGENS", "INFORMATICA/SISTEMA", "RECRUTAMENTO ( PUPLICAÇÃO VAGA EMPREGO)", "DESPESA DE VIAGEM / HOSPEDAGEM / CONDOMINIO", "SEM PARAR", "SEGURO EMPRESA", "TAXAS DIVERSAS (CARTORIO)", "ALARME MONITORADO/SEGURANÇA", "LIMPEZA EM GERAL", "TAXAS DIVERSAS"], "ACESSORIAS": ["ACESSORIAS EM GERAL (OF)", "ACESSORIAS EM GERAL (OF) SN", "TERCEIRIZADOS (PJ)", "PASSIVOS DIVERSOS (CO/ST)"], "MANUTENCAO PREDIAL": ["MATERIAIS P/ CONSTRUÇÃO E FERRAMENTAS", "COLETA DE RESIDUOS", "ELEVADOR"], "PREJUIZOS": ["USO E CONSUMO", "PERDAS EM GERAL"], "DESPESAS FINANCEIRAS": ["CAPITALIZAÇÃO E SEGUROS", "TARIFA DIVERSAS + JUROS", "AMORTIZAÇÃO CONTA GARANTIA", "DEVOLUÇÕES DUPLICIDADE TÍTULOS", "ESTORNO", "BLOQUEIO JUDICIAL", "TAXA DE ANTECIPAÇÃO DE RECEBIVEIS", "PROFINANCE ( EMPRESTIMO)", "TRANSFERENCIA"], "FINANCIAMENTOS": ["FINANCIAMENTO BNDES / PRONAMPE", "CONSÓRCIO / EMPRÉSTIMOS", "VEICULOS E OUTROS"], "PRÓ-LABORE": ["DIRETORIA", "INVESTIMENTOS PESSOAIS"], "AQUISIÇÕES / INVESTIMENTOS": ["COMPRA DE MAQUINAS", "ANIMALE ( EMPRESTIMO SEDA )", "CONSTRUÇÃO EM ANDAMENTO"], "MANUTENÇAO VEICULAR": ["TRIBUTOS (IPVA / LICENCIAMENTO / OUTROS / MULTAS )", "SEGURO CARRO", "COMBUSTÍVEL", "MANUTENÇÃO / PEÇAS DE VEÍCULOS"], "PROVISAO": ["FESTA FINAL DE ANO", "13º SALARIO", "FÉRIAS"], "ALUGUEL": ["ALUGUEL"], "FORNECEDORES (CMV)": ["FORNECEDORES"], "FRETE": ["FRETE"]};
 const EMPS = ["MRBL", "STOFFA"];
 const ECATS = ["RECEBIMENTO DE CLIENTE", "DEVOLUÇÃO", "RECEBIMENTO MRBL", "RECEBIMENTO STOFFA", "EMPRÉSTIMO PROFINANCE", "ANTECIPAÇÃO"];
@@ -69,10 +70,15 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     facAval: dados.pcp && CFG.pcpAval && typeof CFG.pcpAval === 'object' ? CFG.pcpAval : (dados.pcp ? {} : undefined),
     // PCP › Faturamento (Semanal e Off acabamento)
     fatSem: dados.pcp ? (dados.fatSem || []) : undefined, fatItens: dados.pcp ? (dados.fatItens || []) : undefined, offItens: dados.pcp ? (dados.offItens || []) : undefined, ploOff: dados.pcp ? (dados.ploOff || []) : undefined,
-    fatMetas: dados.pcp ? (CFG.pcpFatMetas && typeof CFG.pcpFatMetas === 'object' ? CFG.pcpFatMetas : {}) : undefined
+    fatMetas: dados.pcp ? (CFG.pcpFatMetas && typeof CFG.pcpFatMetas === 'object' ? CFG.pcpFatMetas : {}) : undefined,
+    // Compras: o servidor só manda para quem tem o módulo Compras (dados.cmp). Faltas e caixas vêm da planilha do almoxarifado (n8n).
+    cmp: !!dados.cmp, cmpFaltasBase: dados.cmp ? (dados.cmpFaltasBase || []) : undefined, cmpCaixasBase: dados.cmp ? (dados.cmpCaixasBase || {}) : undefined,
+    cmpPlo: dados.cmp ? (dados.cmpPlo || []) : undefined, cmpPed: dados.cmp ? (dados.cmpPed || []) : undefined, cmpFal: dados.cmp ? (dados.cmpFal || []) : undefined,
+    cmpCh: dados.cmp ? (dados.cmpCh || []) : undefined, cmpSup: dados.cmp ? (dados.cmpSup || []) : undefined, cmpDev: dados.cmp ? (dados.cmpDev || []) : undefined,
+    cmpForn: dados.cmp ? (dados.cmpForn || []) : undefined, cmpCfg: dados.cmp && CFG.cmpCfg && typeof CFG.cmpCfg === 'object' ? CFG.cmpCfg : null, cmpOrigemErro: dados.cmp ? (dados.cmpOrigemErro || '') : '', cmpRespsBase: dados.cmp ? (dados.cmpRespsBase || []) : undefined
   };
   // níveis de acesso (Configurações › Acessos); antes de salvos, administradores com tudo e os demais com Financeiro
-  S.acesso = acessoValido(CFG.acesso) ? comPcp(comRh(CFG.acesso)) : acessoPadrao(S.usuarios, (Array.isArray(CFG.admins) && CFG.admins.length ? CFG.admins : ['Lucca']).concat(dados.admin ? [dados.usuario] : []));
+  S.acesso = acessoValido(CFG.acesso) ? comCmp(comPcp(comRh(CFG.acesso))) : acessoPadrao(S.usuarios, (Array.isArray(CFG.admins) && CFG.admins.length ? CFG.admins : ['Lucca']).concat(dados.admin ? [dados.usuario] : []));
   S.previsoes.forEach((p) => { if (!Array.isArray(p.subs)) p.subs = p.subs ? String(p.subs).split(';').map((x) => x.trim()).filter(Boolean) : []; });
   S.contas.forEach((c) => { if (!c.hist) c.hist = c.orig && c.orig !== c.data ? [{ de: c.orig, para: c.data, em: null }] : []; });
   const OFSUBS = [OF, OFSN];
@@ -118,8 +124,9 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     S.fornecedores = (S.fornecedores || []).filter((f) => { const a = troca('Fornecedores', f.cat, f.nome); if (a) f.nome = a; const k = dpKey(f.cat + '|' + (f.sub || ''), '', f.nome); if (vistos.has(k)) return false; vistos.add(k); return true; });
   }
   let FAT = null;   // PCP › Faturamento (Semanal e Off acabamento)
+  let CMP = null;   // Compras (Solicitações de compras e Devoluções)
   let PCP = null;   // PCP SP (criado no fim): antes de gravar, junta os follow-ups nas linhas da aba
-  const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; sync.salvar(S, msg, view.tela); };
+  const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); if (CMP) CMP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; sync.salvar(S, msg, view.tela); };
   const logar = (txt, tela) => { S.logs.unshift({ em: agora(), por: S.user, txt, tela }); api.chamar('logs.registrar', { txt, tela }).catch(() => {}); };
     // oficina que passou a ser fixa: a conta volta para a data da entrega (que era a data do pagamento) e sai do controle de entrega
   function converterFixos(){
@@ -295,6 +302,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (view.modal === 'pvimp') return pvImpHTML();
     if (view.modal === 'dir:imp') return DIR.modal();
     if (view.modal === SHOW_MODAL) return SHOW.modal();
+    if (CMP && CMP.ehModal(view.modal)) return CMP.modal();
     if (FAT && FAT.ehModal(view.modal)) return FAT.modal();
     if (/^rh:/.test(view.modal)) return RH.modal();
     if (PCP && PCP.ehModal(view.modal)) return PCP.modal();
@@ -972,6 +980,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       const ta = document.querySelector('#topBar .topacts'); if (ta) { ta.querySelectorAll(':scope > .cptop').forEach((x) => x.remove()); const ct = document.querySelector('#app > .cptop'); if (ct) ta.appendChild(ct); document.getElementById('topBar').classList.toggle('cp1', !!ct); } }
     document.getElementById('modalHost').innerHTML = modalHTML();
     if (PCP && PCP.ehModal(view.modal)) PCP.depois();
+    if (CMP && (CMP_TELAS.includes(view.tela) || CMP.ehModal(view.modal))) CMP.depois();
     const el1 = anchorSel ? document.querySelector(anchorSel) : null;
     if (el1 && top0 != null) window.scrollBy(0, el1.getBoundingClientRect().top - top0);
     else window.scrollTo(0, y0);
@@ -980,6 +989,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     acAplica();
     document.querySelectorAll('[data-tela]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.facpvis && PCP ? PCP.pressed(b) : b.dataset.tela === view.tela)));
     if (PCP) PCP.badge();
+    if (CMP) CMP.badge();
     navGrupos();
     document.getElementById('btnNew').textContent = view.tela === 'of' ? '+ Nova entrega' : view.tela === 'parc' ? '+ Novo parcelamento' : FAT_TELAS.includes(view.tela) ? '+ Novo item' : '+ Nova conta';
     { const gs = document.getElementById('gSearch'); if (gs) gs.placeholder = view.tela === 'of' ? 'Buscar oficina' : 'Buscar fornecedor ou categoria'; }
@@ -990,9 +1000,11 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     document.body.classList.toggle('pfx', FAT_TELAS.includes(view.tela) || !!(FAT && FAT.ehModal(view.modal)));
     document.body.classList.toggle('pcpx', PCPSP_TELAS.includes(view.tela) || !!(PCP && PCP.ehModal(view.modal)));
     document.body.classList.toggle('cpx', PCPSP_TELAS.includes(view.tela)); document.body.dataset.vtela = view.tela || '';
+    document.body.classList.toggle('cmpx', CMP_TELAS.includes(view.tela) || !!(CMP && CMP.ehModal(view.modal)) || (view.tela === 'cfg' && view.cfgTab === 'cp'));
+    { const cs = document.getElementById('cpSearchBox'); if (cs) cs.hidden = !CMP_TELAS.includes(view.tela); }
     document.body.classList.toggle('rhx', RH_TELAS.includes(view.tela) || /^rh:/.test(view.modal || ''));
     document.body.classList.toggle('shx', SHOW_TELAS.includes(view.tela) || view.modal === SHOW_MODAL);
-    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela); }
+    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela) || CMP_TELAS.includes(view.tela); }
     document.getElementById('btnPdf').hidden = view.tela !== 'rel';
     { const bs = document.getElementById('btnPdfSem'); if (bs) bs.hidden = view.tela !== 'pagar'; }
     document.getElementById('btnXls').hidden = view.tela !== 'dre' && view.tela !== 'drel';
@@ -1012,6 +1024,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (RH_TELAS.includes(view.tela)) { RH.render(); return; }
     if (PCPSP_TELAS.includes(view.tela)) { PCP.render(); return; }
     if (FAT_TELAS.includes(view.tela)) { FAT.render(); return; }
+    if (CMP_TELAS.includes(view.tela)) { CMP.render(); return; }
     const app = document.getElementById('app');
     // oficina que ainda não chegou fica só na tela Oficinas; entra em Contas a pagar quando chega (ou se já foi paga)
     const CP = S.contas.filter(naPagar);
@@ -1179,12 +1192,12 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const app = document.getElementById('app');
     // abas por módulo: Minha conta para todos; Listas e Previsões com Financeiro; Diretoria com Diretoria; Acessos e Usuários só administrador
     const m = modsDe(S.acesso, S.user), adm = m.includes('cfg');
-    const abas = [['conta', 'Minha conta', true], ['listas', 'Listas de fornecedores', adm || m.includes('fin')], ['prev', 'Previsões', adm || m.includes('fin')], ['ac', 'Acessos', adm], ['dir', 'Diretoria', adm || m.includes('dir')], ['rh', 'RH', !!S.colaboradores && (adm || m.includes('rh'))], ['logs', 'Usuários e logs', adm]].filter((x) => x[2]);
+    const abas = [['conta', 'Minha conta', true], ['listas', 'Listas de fornecedores', adm || m.includes('fin')], ['prev', 'Previsões', adm || m.includes('fin')], ['ac', 'Acessos', adm], ['dir', 'Diretoria', adm || m.includes('dir')], ['rh', 'RH', !!S.colaboradores && (adm || m.includes('rh'))], ['cp', 'Compras', !!S.cmp && (adm || m.includes('cmp'))], ['logs', 'Usuários e logs', adm]].filter((x) => x[2]);
     if (!abas.some((x) => x[0] === view.cfgTab)) view.cfgTab = abas.some((x) => x[0] === 'listas') ? 'listas' : abas[0][0];
     const tab = view.cfgTab;
     let h = '<div class="today"><h1>Configurações</h1></div>';
     h += '<div class="seg" role="tablist" aria-label="Seções">' + abas.map(([k, n]) => '<button type="button" role="tab" data-cfgtab="' + k + '" aria-selected="' + (tab === k) + '">' + n + (k === 'prev' && reviewPending() ? ' <i class="dotp" title="Revisão pendente"></i>' : '') + '</button>').join('') + '</div>';
-    h += tab === 'prev' ? cfgPrev() : tab === 'logs' ? cfgLogs() : tab === 'conta' ? cfgConta() : tab === 'ac' ? cfgAcessos() : tab === 'dir' ? DIR.cfg() : tab === 'rh' ? RH.cfg() : cfgListas();
+    h += tab === 'prev' ? cfgPrev() : tab === 'logs' ? cfgLogs() : tab === 'conta' ? cfgConta() : tab === 'ac' ? cfgAcessos() : tab === 'dir' ? DIR.cfg() : tab === 'rh' ? RH.cfg() : tab === 'cp' ? CMP.cfg() : cfgListas();
     app.innerHTML = h;
   }
   function cfgListas(){
@@ -3086,7 +3099,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const acPerfil = (id) => (S.acesso.perfis || []).find((p) => p.id === id);
   const acAdmin = () => modsDe(S.acesso, S.user).includes('cfg');
   function acAplica(){
-    const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t)))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp' };
+    const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t))) && (S.cmp || !CMP_TELAS.includes(t))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp', cmp: 'cmp' };
     document.querySelectorAll('.tabs [data-tela]').forEach((b) => { const g = b.closest('.navgrp'), mk = g && GRP[g.dataset.grp]; b.hidden = !ok.includes(b.dataset.tela) || (mk ? !mods.includes(mk) : false); });
     document.querySelectorAll('.tabs .navgrp').forEach((g) => { g.hidden = !g.querySelector('[data-tela]:not([hidden])'); });
     if (view.tela !== 'inicio' && !ok.includes(view.tela)) { view.tela = ok[0]; view.modal = null; }
@@ -3159,7 +3172,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     });
   }
   // ----- Início (09/12): ao abrir o sistema, "Olá, <nome>" e um card por módulo liberado; o card abre o módulo -----
-  const INI_MODS = [['dir', ['dir']], ['fin', ['fin']], ['pcpsp', ['pcpsp']], ['rh', ['rh']]];
+  const INI_MODS = [['dir', ['dir']], ['fin', ['fin']], ['pcpsp', ['pcpsp']], ['cmp', ['cmp']], ['rh', ['rh']]];
   const iniBtns = (grps) => grps.flatMap((g) => [...document.querySelectorAll('.tabs > .navgrp[data-grp="' + g + '"] [data-tela]')]).filter((b) => !b.hidden);
   const iniTxt = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
   function renderInicio(){
@@ -3215,13 +3228,14 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   navCurtaAplica();
 
   const SHOW = criarShowroom({ view, esc, api, render });
-  const DIR = criarDiretoria({ getS: () => S, view, render, act, toast, api, esc, money, num, pad, cap, MESES, MES3, mesNome, mAdd, CUR, agora, cellVal, normTxt, msfExtra: (k) => SHOW.msfDef(k) || (PCP ? PCP.msfDef(k) : null),
+  const DIR = criarDiretoria({ getS: () => S, view, render, act, toast, api, esc, money, num, pad, cap, MESES, MES3, mesNome, mAdd, CUR, agora, cellVal, normTxt, msfExtra: (k) => SHOW.msfDef(k) || (PCP ? PCP.msfDef(k) : null) || (CMP ? CMP.msfDef(k) : null),
     carregarExcel: () => loadJs(XLS), admin: ADMIN, fat: dados.fatHistorico || [], imp: CFG.dirFatImp,
     DRE_ANO: +DRE_MESES[0].slice(0, 4), dreData, histAno, parcInfo, chqSit, chqValor, abrirLanc: (k, id) => openLanc(k, id) });
   const RH = criarRh({ getS: () => S, view, render, act, toast, save, esc, money, dmy, dm, parse, iso, addDays, agora, quando, HOJE, cellVal, carregarExcel: () => loadJs(XLS) });
   PCP = criarPcpSp({ getS: () => S, view, render, act, toast, api, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS,
     salvarCom: (msg) => { msgPendente = msg; save(); } });
   PCP.iniciar();
+  CMP = criarCompras({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar });
   FAT = criarPcpFat({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, mesNome, CUR, AC, OFSUBS });
   render();
   return { recarregar: (d) => d };

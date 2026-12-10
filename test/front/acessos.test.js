@@ -4,7 +4,7 @@ import { acessoPadrao, modsDe, telasDe, comCfg } from '../../src/app/acessos.js'
 describe('níveis de acesso', () => {
   const A = acessoPadrao(['Lucca', 'Viviane', 'Cris'], ['Lucca']);
   it('antes de salvar: administrador com tudo, os demais com Financeiro', () => {
-    expect(modsDe(A, 'Lucca')).toEqual(['dir', 'fin', 'pcpsp', 'rh', 'cfg']);
+    expect(modsDe(A, 'Lucca')).toEqual(['dir', 'fin', 'pcpsp', 'cmp', 'rh', 'cfg']);
     expect(modsDe(A, 'Viviane')).toEqual(['fin']);
     expect(modsDe(A, 'Ninguém')).toEqual([]);
   });
