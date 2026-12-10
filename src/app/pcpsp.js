@@ -101,7 +101,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (F.cli && p.cli !== F.cli) return false;
       return !q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina, p.nf].join(' ')).includes(q); });
   }
-  function renderFacp(){ const F0 = facpF(), all = S.facp; S.facp = all.filter((p) => F0.vis === 'acomp' ? true : F0.vis === 'acompbg' ? p.bg || FACP_ALOCAR.test(p.oficina || '') : !p.bg); try { renderFacp0(); } finally { S.facp = all; } }
+  function renderFacp(){ const F0 = facpF(), all = S.facp; S.facp = all.filter((p) => !p.fora && (F0.vis === 'acomp' ? true : F0.vis === 'acompbg' ? p.bg || FACP_ALOCAR.test(p.oficina || '') : !p.bg)); try { renderFacp0(); } finally { S.facp = all; } }
   function renderFacp0(){
     ensureFacp(); if (/^(carga|lista|oficina)$/.test(facpF().vis)) facpF().vis = 'aloc'; if (facpF().vis === 'gantt') { facpF().vis = 'acomp'; facpF().acv = 'gantt'; }
     const app = document.getElementById('app'), F = facpF();
@@ -1105,6 +1105,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const its = s.facp.filter((p) => String(p.deal || '') === String(d.deal));
       // card que já passou da costura (Acabamento/Faturados) sem assessoria no Ploomes não tem o que alocar
       if (alocar && +d.etapaOrd >= PLO_RET) {
+        // já faturado sem assessoria em lugar nenhum: sai da Alocação (o pedido fica, com o registro) — 10/12
+        if (+d.etapaOrd >= 19) its.forEach((p) => { if (FACP_ALOCAR.test(p.oficina || '') && !p.fora) { p.fora = 'faturado'; cpLog(p, 'Ploomes: card em ' + (d.etapa || '19. Faturados') + ' sem assessoria; saiu da Alocação'); n++; } });
         const k = its.findIndex((p) => p.id === 'pl' + d.deal && FACP_ALOCAR.test(p.oficina || '') && (p.log || []).length === 1 && /^Veio do Ploomes/.test(p.log[0].txt || ''));
         if (k >= 0 && its.length === 1) { s.facp.splice(s.facp.indexOf(its[k]), 1); n++; }
         return;
@@ -1116,6 +1118,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         if (!alocar && +d.etapaOrd >= PLO_RET) p.entregaX = true;
         cpLog(p, 'Veio do Ploomes (' + (d.etapa || 'funil Produção') + ')' + (alocar ? ': a alocar' : ': assessoria ' + p.oficina + (p.acordada ? ', acordada ' + dmy(p.acordada) : '')));
         s.facp.push(p); n++; return;
+      }
+      // OS inteira ainda a alocar no sistema, mas já alocada direto no Ploomes: o sistema segue o Ploomes (pedido do Lucca, 10/12)
+      if (!alocar && its.every((p) => FACP_ALOCAR.test(p.oficina || ''))) {
+        its.forEach((p) => { p.oficina = bg ? 'BRAGANÇA' : of; p.bg = bg ? 1 : 0; if (p.fora) delete p.fora;
+          if (!p.saida) p.saida = d.inicio || ''; if (!p.acordada) p.acordada = d.acordada || ''; if (+d.etapaOrd >= PLO_RET) p.entregaX = true;
+          cpLog(p, 'Ploomes: alocado direto no Ploomes para ' + p.oficina + (p.acordada ? ', acordada ' + dmy(p.acordada) : '')); n++; });
+        return;
       }
       // pedido inteiro ainda a alocar: acompanha o corte do Ploomes
       if (its.length === 1 && FACP_ALOCAR.test(its[0].oficina || '') && +d.qtd > 0 && +its[0].qtd !== +d.qtd && !its[0].qtdCort) {
@@ -1135,6 +1144,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ctx.api.chamar('pcp.ploomes', { forcar: !!forcar }).then((r) => {
       const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; if (Array.isArray(r.tipos) && r.tipos.length) s2.pcpTipos = r.tipos; ploLendo = false;
       const n = ploSincroniza();
+      if (n) domAnt = fDom(); // o que veio do Ploomes não volta para o card
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       if (forcar && !quieto) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
@@ -1709,7 +1719,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
     pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
     // número no menu: produtos para alocar
-    badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
+    badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
       nb.hidden = !n; nb.textContent = n ? String(n) : ''; nb.title = n ? n + (n === 1 ? ' produto para alocar' : ' produtos para alocar') : ''; nb.parentElement.setAttribute('aria-label', 'Alocação' + (n ? ', ' + n + ' para alocar' : '')); },
     depois(){ try { facpPvRows(); } catch (e) {} }
   };
