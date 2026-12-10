@@ -122,6 +122,8 @@ var Sync = {
     var mexePcp = ABAS_PCP.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_PCP.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
     var mexeCmp = ABAS_CMP.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_CMP.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
     if (mexeCmp && !Sync.podeCmp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso a Compras pode mexer nos pedidos, faltas e devoluções.');
+    // excluir pedido ou solicitação de Compras: só o Administrador (10/12/2026)
+    if (['CmpPedidos', 'CmpFaltas'].some(function (x) { return mud[x] && (mud[x].del || []).length; }) && Sync.admins().indexOf(sess.usuario) < 0) throw Auth.erro('sem_permissao', 'Só o Administrador exclui pedidos e solicitações de Compras.');
     if (mexePcp && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode mexer nos pedidos das assessorias e no faturamento.');
     return mutar_(sess, d.tela || '', function () {
       var agora = agora_(), novosClientes = {};

@@ -52,6 +52,9 @@ describe('Compras', () => {
     expect(v.cmpPed).toBeUndefined();
     expect(v.cmpFaltasBase).toBeUndefined();
     expect(v.config.cmpCfg).toBeUndefined();
+    r = chamar(g, 'sync.aplicar', { tela: 'cpf', msg: 'x', mud: { CmpPedidos: { del: ['PED-0001'] } } }, tok.Fa);
+    expect(r.ok).toBe(false);
+    expect(chamar(g, 'sync.aplicar', { tela: 'cpf', msg: 'x', mud: { CmpPedidos: { del: ['PED-0001'] } } }, tok.Lucca).ok).toBe(true);
     r = chamar(g, 'sync.aplicar', { tela: 'cpf', msg: 'x', mud: { CmpPedidos: { up: [{ id: 'PED-0002', etapa: 'aprovacao' }] } } }, tok.Viviane);
     expect(r.ok).toBe(false);
     expect(r.codigo).toBe('sem_permissao');
