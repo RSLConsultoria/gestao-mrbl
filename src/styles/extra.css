@@ -100,3 +100,12 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 .lg2 .utab td.r{width:1%!important;white-space:nowrap}
 .lg2 .utab td:first-child{max-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .utab .usem{color:var(--muted);line-height:1.35;display:inline-block;text-align:right}
+
+/* Contas a pagar: contas criadas por Compras em destaque até o financeiro conferir (10/12/2026) */
+.cmpnovas{border:2px solid #D4A21A;background:#FFFBEA;margin-bottom:14px}
+.cmpnovas .ph{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.cmpnovas .ph span{color:var(--muted);font-size:13px}
+.cmpn-row{display:grid;grid-template-columns:minmax(160px,1.4fr) 70px 110px minmax(160px,1.6fr) minmax(90px,.8fr) auto;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid #F1E2B3;font-size:14px}
+.cmpn-row .num{text-align:right}
+.cmpn-ped{color:var(--muted);font-size:13px}
+.chip.c-cmp{display:inline-block;margin-left:6px;background:#FFF4CC;color:#7A5A00;border:1px solid #D4A21A;font-weight:700}

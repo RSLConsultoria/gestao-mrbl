@@ -1098,6 +1098,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     h += '<div class="legend"><span><i style="background:var(--blue)"></i>Pago</span><span><i style="border:1.5px solid var(--blue)"></i>A pagar</span><span><i style="background:var(--yellow)"></i>Prorrogado</span><span><i style="background:var(--danger)"></i>Vencido</span><span><i style="background:repeating-linear-gradient(135deg,var(--blue-2) 0 2px,transparent 2px 6px);border:1.5px dashed var(--blue)"></i>Previsão ainda não lançada, dividida pelas semanas que faltam</span><span>Clique numa barra para abrir a semana.</span></div></section>';
 
     // layout: mês em cima (largura total); vencidas à esquerda e semana à direita; previsões embaixo (scroll único)
+    // contas criadas por Compras (Realizar compra) ficam em destaque até o financeiro conferir (10/12/2026)
+    { const cn = S.contas.filter((c) => c.cmpNovo).sort((a, b) => a.data.localeCompare(b.data));
+      if (cn.length) h += '<section class="panel cmpnovas" aria-labelledby="cmph"><div class="ph"><h2 id="cmph">Novas de Compras · ' + cn.length + '</h2><span>Criadas quando Compras registrou a compra. Confira categoria, vencimento e valor e marque como conferida.</span></div>' +
+        cn.map((c) => '<div class="cmpn-row" data-id="' + c.id + '"><button type="button" class="rowopen" data-edit="' + c.id + '" title="Abrir para editar"><b>' + esc(c.forn) + '</b></button><span class="num">' + dm(c.data) + '</span><span class="num">' + money(c.valor) + '</span><span>' + esc(c.cat || 'sem categoria') + (c.sub ? ' › ' + esc(c.sub) : '') + '</span><span class="cmpn-ped">' + esc(c.cmpPed || '') + (c.cmpParc ? ' · ' + esc(c.cmpParc) : '') + '</span><button type="button" class="btn sm y" data-a="cmpok">Conferida</button></div>').join('') + '</section>'; }
     h += '<div class="cols"><aside class="vcol">' + vencH + sdPanelHTML() + '</aside><div class="wcol">';
     // semana
     const rows = CP.filter((c) => inWeek(c, view.week)).sort((a,b) => a.data.localeCompare(b.data) || a.forn.localeCompare(b.forn));
@@ -1137,7 +1141,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
         '<td class="ro"><button type="button" class="rowopen" data-edit="' + c.id + '" title="Abrir para editar">' + esc(c.forn) + '</button></td>' +
         '<td class="ro"><span class="cat1">' + (c.cat ? esc(c.cat) : '<i style="color:var(--muted)">sem categoria</i>') + '</span><span class="cat2">' + esc(c.sub || '') + '</span></td>' +
         '<td class="ro num r">' + num(c.valor) + '</td>' +
-        '<td>' + chip + (c.estim && !c.pago ? '<small style="display:block;color:var(--muted);font-size:12px;line-height:16px">valor estimado</small>' : '') + (isOf(c) && (c.recebidoEm || c.entrega) ? '<small style="display:block;color:var(--muted);font-size:12px;line-height:16px">' + (c.recebidoEm ? 'chegou ' + dm(c.recebidoEm) : 'entrega ' + dm(c.entrega)) + '</small>' : '') + '</td>' +
+        '<td>' + chip + (c.cmpNovo ? '<span class="chip c-cmp" title="Conta criada por Compras (' + esc(c.cmpPed || '') + '). Confira e marque como conferida.">Nova de Compras</span>' : '') + (c.estim && !c.pago ? '<small style="display:block;color:var(--muted);font-size:12px;line-height:16px">valor estimado</small>' : '') + (isOf(c) && (c.recebidoEm || c.entrega) ? '<small style="display:block;color:var(--muted);font-size:12px;line-height:16px">' + (c.recebidoEm ? 'chegou ' + dm(c.recebidoEm) : 'entrega ' + dm(c.entrega)) + '</small>' : '') + '</td>' +
         '<td><div class="rowacts">' + (c.pago
           ? '<button type="button" class="btn sm" data-a="unpay">Desfazer</button>'
           : '<button type="button" class="btn sm pri" data-a="pay">Pagar</button>' + (c.data <= HOJE ? '<button type="button" class="btn sm" data-a="prorPick">Prorrogar</button>' : '')) +
@@ -2081,6 +2085,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       if (a === 'cancel') { view.paying = view.removing = view.proring = null; render(); }
       if (a === 'prorOpen') { view.proring = c.id; view.paying = view.removing = null; render(); const d = document.getElementById('prorNew'); if (d) d.focus(); }
       if (a === 'prorOk') { const d = document.getElementById('prorNew').value; if (!d || d < HOJE) { toast('Escolha uma data a partir de hoje.', false); return; } act(c.forn + ' prorrogada para ' + dm(d) + (weekOf(d) !== view.week ? ', semana de ' + weekLabel(weekOf(d)) : '') + '.', () => setDate(c, d)); }
+      if (a === 'cmpok') { act(c.forn + ' (' + (c.cmpPed || 'Compras') + ') conferida.', () => { delete c.cmpNovo; logC(c, 'Conferida pelo financeiro (veio de Compras)'); }); return; }
       if (a === 'hist') { view.histOpen = view.histOpen === c.id ? null : c.id; render(); }
       if (a === 'unpay') { if (c.dreId) { toast('Essa conta já está lançada no Fluxo de Caixa. Remova o lançamento em Lançamentos de Caixa para desfazer.', false); return; } act('Pagamento de ' + c.forn + ' desfeito.', () => despagar(c)); }
       if (a === 'pror') act(c.forn + ' prorrogada para ' + dm(b.dataset.d) + '.', () => setDate(c, b.dataset.d));
@@ -3028,6 +3033,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       if ((ed.prev || '') !== (c.prevNome || '')) { logC(c, ed.prev ? 'Passa a descontar da previsão ' + ed.prev + ' (categoria continua ' + (ed.sub || ed.cat) + ')' : 'Volta a descontar da previsão pela categoria'); if (ed.prev) c.prevNome = ed.prev; else delete c.prevNome; }
       if (obsTxt) logC(c, 'Obs: ' + obsTxt);
       c.forn = ed.forn.trim(); c.cat = ed.cat; c.sub = ed.sub; c.valor = ed.valor; c.estim = false;
+      if (c.cmpNovo) { delete c.cmpNovo; logC(c, 'Conferida pelo financeiro (veio de Compras)'); }
       syncOf(c);
     });
   }

@@ -13,6 +13,25 @@ export const CMP_TITULO = { cpf: 'Solicitações de compras' };
 export function criarCompras(ctx){
   const { view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar } = ctx;
   const S = new Proxy({}, { get: (_, k) => ctx.getS()[k], set: (_, k, v) => { ctx.getS()[k] = v; return true; }, has: (_, k) => k in ctx.getS(), deleteProperty: (_, k) => { delete ctx.getS()[k]; return true; } });
+  // Compra registrada (Realizar compra) vira conta em Contas a pagar, em destaque (cmpNovo) até o financeiro conferir.
+  // Vencimento: data do pagamento informada no pedido (sem ela, a previsão de entrega). Parcelado: uma conta por mês.
+  // Categoria: suprimentos em Despesas administrativas › Material uso consumo; faltas em Fornecedores (CMV); o financeiro ajusta.
+  function cpContasPagar(p, forn, dCompra){
+    if (p.solA === 'CLIENTE' || !(+p.valor > 0) || !Array.isArray(S.contas)) return;
+    if (S.contas.some((c) => c.cmpPed === p.id)) return;
+    const pg = p.pagto || {}, n = pg.forma === 'parcelado' && +pg.parcelas > 1 ? +pg.parcelas : 1, d0 = pg.data || p.prev || dCompra || HOJE;
+    const sup = (p.itens || []).length && p.itens.every((i) => i.orig === 'sup' || cpIsSup(i.os));
+    const cat = sup ? 'DESPESAS ADMINISTRATIVA' : 'FORNECEDORES (CMV)', sub = sup ? 'MATERIAL USO CONSUMO' : 'FORNECEDORES';
+    const mes = (iso0, k) => { const [y, m, dd] = iso0.split('-').map(Number), x = new Date(y, m - 1 + k, 1), ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); return iso(new Date(x.getFullYear(), x.getMonth(), Math.min(dd, ult))); };
+    const parte = Math.floor((+p.valor / n) * 100) / 100;
+    for (let k = 0; k < n; k++) {
+      const v = k === n - 1 ? Math.round((+p.valor - parte * (n - 1)) * 100) / 100 : parte, dt = mes(d0, k);
+      const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), data: dt, orig: null, forn, cat, sub, valor: v, pago: false, pagoEm: null, hist: [],
+        cmpNovo: 1, cmpPed: p.id, cmpParc: n > 1 ? (k + 1) + '/' + n : '', log: [{ txt: 'Criada por Compras: ' + p.id + (p.verup ? ' (VERUP ' + p.verup + ')' : '') + (n > 1 ? ' · parcela ' + (k + 1) + '/' + n : '') + ' · vencimento ' + dmy(dt) + ' · ' + money(v), em: agora(), por: S.user }] };
+      S.contas.push(c);
+    }
+    cpLog(p, 'Enviado para Contas a pagar' + (n > 1 ? ' em ' + n + ' parcelas' : '') + ' · ' + money(+p.valor) + ' · vencimento ' + dmy(d0) + ' · para o financeiro conferir');
+  }
   let cpWaManual = 0;   // resposta do diretor registrada direto na prévia, sem enviar pelo WhatsApp
   const pxDias = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
   // =====================================================================
@@ -1118,7 +1137,7 @@ export function criarCompras(ctx){
     if (s.t === 'papr') { const vv = (p.cotacoes || []).filter((c) => !c.reprovada), v = cpxVenc(p), forns = S.cp.forn.map((f) => f.nome).sort();
       return cpShell('Realizar compra · ' + p.id, 'Registrar compra realizada', '<div class="fbody cpsubf">' + fld('Quem fez a compra *', '<select id="cpsQuem">' + S.usuarios.map((u) => '<option' + (u === S.user ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>') + fld('Data da compra *', '<input type="date" id="cpsData" max="' + HOJE + '" value="' + HOJE + '">') +
         (p.solA === 'CLIENTE' ? '<p class="cphint">Pedido ao cliente' + (p.para ? ' ' + esc(p.para) : '') + ': depois de aprovado, vai para “Aguardando entrega do cliente”.</p>' : vv.length ? fld('Cotação aprovada *', '<select id="cpsCot">' + vv.map((c) => '<option value="' + c.id + '"' + (v && v.id === c.id ? ' selected' : '') + '>' + esc(c.fornecedor) + ' · ' + money(+c.valor) + (c.prazo ? ' · ' + c.prazo + ' dias' : '') + (c.pagamento ? ' · ' + esc(c.pagamento) : '') + '</option>').join('') + '</select>')
-          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-novo="1" autocomplete="off" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>')) +
+          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-novo="1" autocomplete="off" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + (p.pagto ? '' : fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>'))) + (p.solA === 'CLIENTE' ? '' : '<p class="cphint">Ao salvar, a compra entra em Contas a pagar (no vencimento do pagamento) em destaque para o financeiro conferir.</p>') +
         '</div>', '<span class="grow"></span><button type="button" class="btn y" data-cpx="aprOk">Salvar compra</button>', '', true); }
     if (s.t === 'prep') return cpShell('Reprovar ' + p.id, 'Motivo da reprovação', '<div class="fbody cpsubf">' + fld('Motivo *', '<textarea id="cpsObs" rows="3"></textarea>') + '<p class="cphint">O pedido volta para Compras refazer a cotação. A cotação reprovada fica no histórico.</p></div>', '<span class="grow"></span><button type="button" class="btn del" data-cpx="repOk">Reprovar</button>', '', true);
     return '';
@@ -1198,8 +1217,8 @@ export function criarCompras(ctx){
       let forn, valor, pag, cot = null;
       if (p.solA === 'CLIENTE') { forn = p.para || 'Cliente'; valor = NaN; pag = ''; }
       else if (s('cpsCot')) { cot = p.cotacoes.find((c) => c.id === s('cpsCot').value); forn = cot.fornecedor; valor = +cot.valor; pag = cot.pagamento; }
-      else { forn = String(s('cpsForn').value || '').trim(); valor = s('cpsValor') ? parseVal(s('cpsValor').value) : (p.valor != null && p.valor !== '' ? +p.valor : NaN); { const ps = s('cpsPagSel'); pag = ps && ps.value === 'outro' ? s('cpsPag').value.trim() : ps ? ps.value : ''; if (ps && ps.value === 'outro' && !pag) return cpErr('Escreva a forma de pagamento (Outro).', 1); } if (!forn) return cpErr('Sem cotação, o fornecedor é obrigatório.', 1); }
-      act('Pedido ' + p.id + ' aprovado: ' + forn + '.', () => { p.etapa = 'aguardando'; p.etapaDesde = agora(); p.para = forn; p.valor = isNaN(valor) ? null : valor; p.pagamento = pag || ''; if (cot) p.vencedora = cot.id; p.aprov = { quem, data: d, em: agora() };
+      else { forn = String(s('cpsForn').value || '').trim(); valor = s('cpsValor') ? parseVal(s('cpsValor').value) : (p.valor != null && p.valor !== '' ? +p.valor : NaN); { const ps = s('cpsPagSel'); if (p.pagto) pag = cpPagTxt(p.pagto); else pag = ps && ps.value === 'outro' ? s('cpsPag').value.trim() : ps ? ps.value : ''; if (ps && ps.value === 'outro' && !pag) return cpErr('Escreva a forma de pagamento (Outro).', 1); } if (!forn) return cpErr('Sem cotação, o fornecedor é obrigatório.', 1); }
+      act('Pedido ' + p.id + ' aprovado: ' + forn + '.', () => { p.etapa = 'aguardando'; p.etapaDesde = agora(); p.para = forn; p.valor = isNaN(valor) ? null : valor; p.pagamento = pag || ''; if (cot) p.vencedora = cot.id; p.aprov = { quem, data: d, em: agora() }; cpContasPagar(p, forn, d);
         if (p.solA !== 'CLIENTE' && !S.cp.forn.some((f) => cpNorm(f.nome) === cpNorm(forn))) S.cp.forn.push({ id: 'cf' + Date.now(), nome: forn, endereco: '', telefone: '', contato: '' });
         cpLog(p, 'Aprovado por ' + quem + ' em ' + dmy(d) + ' · ' + forn + (p.valor ? ' · ' + money(p.valor) : '') + (p.pagamento ? ' · ' + p.pagamento : '')); view.cpSub = null; view.modal = null; }); return; }
     if (a === 'repOk') { const mo = document.getElementById('cpsObs').value.trim(); if (!mo) return cpErr('Escreva o motivo da reprovação.', 1);
