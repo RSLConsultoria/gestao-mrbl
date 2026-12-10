@@ -1163,7 +1163,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       return n;
     }
     const k = cpNorm(alvo);
-    if (!soma[k]) aloc.filter((p) => nome(p) === princ).forEach((p) => { // trocou a assessoria no Ploomes
+    if (!(k in soma)) aloc.filter((p) => nome(p) === princ).forEach((p) => { // trocou a assessoria no Ploomes
       cpLog(p, 'Ploomes: "Será produzido por" mudou de ' + (p.bg ? 'BRAGANÇA' : p.oficina) + ' para ' + alvo); p.oficina = alvo; p.bg = bg ? 1 : 0; n++; });
     const ac = String(d.acordada || '').slice(0, 10);
     if (ac) aloc.filter((p) => nome(p) === k && p.acordada !== ac).forEach((p) => {
