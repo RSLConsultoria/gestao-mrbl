@@ -1131,6 +1131,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
           cpLog(p, 'Ploomes: alocado direto no Ploomes para ' + p.oficina + (p.acordada ? ', acordada ' + dmy(p.acordada) : '')); n++; });
         return;
       }
+      // o sistema bate com o Ploomes (pedido do Lucca, 10/12): "Será produzido por" e data combinada mudados no Ploomes
+      // mudam o pedido aberto. Card que o próprio sistema acabou de mudar e ainda não foi relido fica de fora.
+      if (+d.etapaOrd < PLO_RET && !ploSegura(d)) n += ploSegue(d, its, alocar ? '' : (bg ? 'BRAGANÇA' : of), bg);
       // pedido inteiro ainda a alocar: acompanha o corte do Ploomes
       if (its.length === 1 && FACP_ALOCAR.test(its[0].oficina || '') && +d.qtd > 0 && +its[0].qtd !== +d.qtd && !its[0].qtdCort) {
         cpLog(its[0], 'Ploomes: corte real ' + int(its[0].qtd) + ' → ' + int(+d.qtd) + ' peças'); its[0].qtd = +d.qtd; n++;
@@ -1140,6 +1143,31 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         p.entregaX = true; cpLog(p, 'Ploomes: card em ' + (d.etapa || 'Acabamento') + ' (voltou da assessoria)'); n++;
       });
     });
+    return n;
+  }
+  // mudanças de alocação feitas aqui e ainda não confirmadas por uma leitura do Ploomes (card -> quando mudou)
+  const ploMudLocal = {};
+  function ploSegura(d){ const m = ploMudLocal[String(d.deal)]; if (!m) return false;
+    const sy = ctx.getS().pcpPloSync, em = sy && sy.em ? new Date(sy.em + ':00-03:00').getTime() : 0;
+    if (em && em > m + 60000) { delete ploMudLocal[String(d.deal)]; return false; } return true; }
+  function ploSegue(d, its, alvo, bg){
+    const abertos = its.filter((p) => !p.entrega && !p.entregaX && !p.fora), aloc = abertos.filter((p) => !FACP_ALOCAR.test(p.oficina || ''));
+    if (!aloc.length) return 0; // nada alocado no sistema: o bloco de cima já trata
+    const nome = (p) => cpNorm(p.bg ? 'BRAGANÇA' : p.oficina || '');
+    // parte principal no sistema = assessoria com mais peças (a mesma que vai para o Ploomes)
+    const soma = {}; aloc.forEach((p) => { const k = nome(p); soma[k] = (soma[k] || 0) + (+p.qtd || 0); });
+    const princ = Object.keys(soma).sort((x, y) => soma[y] - soma[x])[0];
+    let n = 0;
+    if (!alvo) { // voltou para ALOCAR no Ploomes: o que estava alocado volta para a Alocação
+      aloc.forEach((p) => { cpLog(p, 'Ploomes: "Será produzido por" voltou para ALOCAR (estava ' + (p.bg ? 'BRAGANÇA' : p.oficina) + ')'); p.oficina = 'ALOCAR'; p.bg = 0; n++; });
+      return n;
+    }
+    const k = cpNorm(alvo);
+    if (!soma[k]) aloc.filter((p) => nome(p) === princ).forEach((p) => { // trocou a assessoria no Ploomes
+      cpLog(p, 'Ploomes: "Será produzido por" mudou de ' + (p.bg ? 'BRAGANÇA' : p.oficina) + ' para ' + alvo); p.oficina = alvo; p.bg = bg ? 1 : 0; n++; });
+    const ac = String(d.acordada || '').slice(0, 10);
+    if (ac) aloc.filter((p) => nome(p) === k && p.acordada !== ac).forEach((p) => {
+      cpLog(p, 'Ploomes: data combinada ' + (p.acordada ? dmy(p.acordada) : 'sem data') + ' → ' + dmy(ac)); p.acordada = ac; n++; });
     return n;
   }
   let ploLendo = false;
@@ -1515,6 +1543,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (a.mo != null && v.mo !== a.mo) it.mo = a.mo;
       if (Object.keys(it).length > 1) itens.push(it); });
     domAnt = atual; if (!itens.length) return;
+    itens.forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
     setTimeout(() => ctx.api.chamar('pcp.oficinaPloomes', { itens }).then((r) => {
       const ruins = (r.itens || []).filter((x) => !x.ok);
       (r.itens || []).filter((x) => x.ok).forEach((x) => { const d = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === x.deal); if (!d) return; if (x.oficina) d.oficina = x.oficina; if (x.acordada) d.acordada = x.acordada; });
@@ -1711,7 +1740,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     telas: PCPSP_TELAS, msfDef,
     prepara, antesDeSalvar, ploSincroniza,
     // primeira carga: cria os pedidos que faltam com o que o servidor já mandou e pede uma leitura nova (se passou de 15 min)
-    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
+    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) domAnt = fDom(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
     render(){
       const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
