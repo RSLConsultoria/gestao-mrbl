@@ -517,3 +517,11 @@ tr.wkhead td .s{float:right;font-family:var(--mono);font-weight:500;color:var(--
 /* Fluxo de Caixa: linha Faturamento digitada */
 table.dre tr.dfcfat td{background:var(--gold-soft)}table.dre tr.dfcfat td:first-child{background:var(--gold-soft);font-weight:700}table.dre tr.dfcfat td small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
 table.dre input.dfi{width:112px;min-height:28px;border:1px solid var(--line);border-radius:0;background:#fff;text-align:right;padding:0 6px;font-size:13px}table.dre input.dfi:focus{outline:none;border-color:var(--navy)}
+
+/* Ordenar tabelas pelo título da coluna (todas as telas) */
+th.tsort{cursor:pointer;user-select:none}
+th.tsort:hover{color:var(--ink);background:rgba(11,26,85,.04)}
+th.tsort:focus-visible{outline:2px solid var(--accent,#2b50d8);outline-offset:-2px}
+th.tsort::after{content:"↕";display:inline-block;margin-left:4px;font-size:10px;opacity:.3;font-weight:400}
+th.tsort[aria-sort="ascending"]::after{content:"▲";opacity:.8}
+th.tsort[aria-sort="descending"]::after{content:"▼";opacity:.8}
