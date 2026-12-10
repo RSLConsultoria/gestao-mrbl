@@ -13,6 +13,7 @@ export const CMP_TITULO = { cpf: 'Solicitações de compras' };
 export function criarCompras(ctx){
   const { view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar } = ctx;
   const S = new Proxy({}, { get: (_, k) => ctx.getS()[k], set: (_, k, v) => { ctx.getS()[k] = v; return true; }, has: (_, k) => k in ctx.getS(), deleteProperty: (_, k) => { delete ctx.getS()[k]; return true; } });
+  let cpWaManual = 0;   // resposta do diretor registrada direto na prévia, sem enviar pelo WhatsApp
   const pxDias = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
   // =====================================================================
   // COMPRAS (migrado do PCP MRBL): Solicitação de faltas do almoxarifado,
@@ -314,7 +315,7 @@ export function criarCompras(ctx){
       '<div class="cpc-top"><b class="cpc-id">' + esc(cpIsSup(c.os) ? c.os : 'OS ' + c.os) + '</b><span class="cpc-sec">' + cpSec(c.sec) + '</span>' + cpDiasTag(c.desde) + '</div>' +
       (sm ? '<p class="cpc-peca"><b>' + esc(sm.titulo || c.peca) + '</b><span>' + [sm.setor, sm.solicitante ? 'Solic.: ' + sm.solicitante : '', 'aberta ' + dm(c.desde)].filter(Boolean).map(esc).join(' · ') + '</span></p>'
         : '<p class="cpc-peca"><b>' + esc(c.peca) + '</b><span>' + esc(c.cli) + ' · ' + (c.et === 'saiu' ? 'saiu ' : 'lançada ') + dm(c.desde) + '</span></p>') +
-      '<ul class="cpc-meta">' + cpPrioMeta(p, true) + '<li class="cpm-et">' + esc(CP_ETQK[c.et] || CP_ETQ[c.et]) + '</li>' + (cob ? '<li class="cpm-cob"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Cobrado ' + quando(cob.em) + '</li>' : '') + '</ul>' +
+      '<ul class="cpc-meta">' + cpPrioMeta(p, true) + (c.et === 'sup' ? '' : '<li class="cpm-et">' + esc(CP_ETQK[c.et] || CP_ETQ[c.et]) + '</li>') + (cob ? '<li class="cpm-cob"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Cobrado ' + quando(cob.em) + '</li>' : '') + '</ul>' +
       '<footer><span><b class="num">' + c.abertos.length + '</b> ' + (sm ? (c.abertos.length === 1 ? 'item sem pedido' : 'itens sem pedido') : c.abertos.length === 1 ? 'falta sem pedido' : 'faltas sem pedido') + (sm && sm.necessidade ? ' · precisa até <b class="num">' + dm(sm.necessidade) + '</b>' : '') + (sm && sm.origem === 'forms' ? ' · via formulário' : '') + '</span>' + (pedidos.length ? '<small>parte em ' + pedidos.join(', ') + '</small>' : '') + '</footer></article>';
   }
   function cpCardPed(p){
@@ -620,7 +621,7 @@ export function criarCompras(ctx){
       view.modal = null; view.cpg = null;
     });
     if (id) { const p0 = S.cp.pedidos.find((x) => x.id === id), inf = cpWaInfo(p0, 'ped', { force: true });
-      if (p0 && inf) { p0.wa = { valor: inf.valor, enviadoEm: agora(), por: S.user, forcado: !inf.obrig }; cpLog(p0, 'Aprovação enviada ao diretor pelo WhatsApp' + (inf.valor ? ' · ' + money(inf.valor) : '')); save(); }
+      if (p0 && inf) { p0.wa = { valor: inf.valor, enviadoEm: agora(), por: S.user, forcado: !inf.obrig }; cpLog(p0, cpWaManual ? 'Resposta do diretor registrada no sistema (sem enviar pelo WhatsApp)' : 'Aprovação enviada ao diretor pelo WhatsApp' + (inf.valor ? ' · ' + money(inf.valor) : '')); save(); }
       view.cpPdf = id; view.cpPdfVolta = 'fim'; view.modal = 'cp:pdf'; render(); }
   }
   // PDF do pedido: abre depois de salvar (e pelo botão no modal do pedido) para baixar se precisar
@@ -1044,8 +1045,8 @@ export function criarCompras(ctx){
   function cpModalWaPrev(){ const w = view.cpWaPrev; if (!w) { view.modal = null; return ''; }
     const o = w.o, inf = cpWaInfo(o, w.tipo, { force: true }) || { valor: null, forn: '' }, cfg = cpWaCfg(), fone = String(cfg.fone || '').replace(/\D/g, ''), msg = cpWaMsg(o, w.tipo, inf);
     const corpo = '<div class="cpwa ok0"><p class="cpwa-r">Antes de salvar, ' + (w.tipo === 'ped' ? 'o pedido' : 'a solicitação') + ' precisa ir para a aprovação do diretor' + (cfg.diretor ? ' (' + esc(cfg.diretor) + ')' : '') + '. Confira a mensagem que vai pelo WhatsApp. Ao clicar em <b>Enviar</b>, ' + (w.tipo === 'ped' ? 'o pedido é salvo' : 'a solicitação é salva') + ' e vai para <b>Aguardando aprovação</b>.</p>' +
-      '<pre class="cpwa-msg">' + esc(msg) + '</pre>' + (fone ? '' : '<div class="cpalert warn"><b>Falta o WhatsApp do diretor</b><span>Cadastre em Configurações › Compras › Aprovação do diretor para poder enviar.</span></div>') + '</div>';
-    const foot = '<button type="button" class="btn" data-cp="waPrevVolta">‹ Voltar e corrigir</button><span class="grow"></span>' + (fone ? '<a class="btn y" href="https://wa.me/' + fone + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener" data-cp="waPrevEnv">📱 Enviar para o diretor no WhatsApp</a>' : '<button type="button" class="btn y" disabled>📱 Enviar para o diretor no WhatsApp</button>');
+      '<pre class="cpwa-msg">' + esc(msg) + '</pre>' + (fone ? '' : '<div class="cpalert warn"><b>Falta o WhatsApp do diretor</b><span>Cadastre em Configurações › Compras › Aprovação do diretor para poder enviar, ou registre a resposta do diretor nos botões abaixo.</span></div>') + '</div>';
+    const foot = '<button type="button" class="btn" data-cp="waPrevVolta">‹ Voltar e corrigir</button><span class="grow"></span><button type="button" class="btn cpwa-rp" data-cp="waPrevDec:rep" title="O diretor já respondeu: salva e registra a reprovação">❌ Diretor reprovou</button><button type="button" class="btn cpwa-ap" data-cp="waPrevDec:ok" title="O diretor já respondeu: salva e registra a aprovação">✅ Diretor aprovou</button>' + (fone ? '<a class="btn y" href="https://wa.me/' + fone + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener" data-cp="waPrevEnv">📱 Enviar para o diretor no WhatsApp</a>' : '<button type="button" class="btn y" disabled>📱 Enviar para o diretor no WhatsApp</button>');
     return cpShell('Aprovação do diretor', 'Prévia da mensagem do WhatsApp', corpo, foot, 'wide'); }
   function cpModalWa(){
     const w = view.cpWa || {}, o = cpWaObj(w.tipo, w.id), inf = cpWaInfo(o, w.tipo, { force: true }); if (!inf) { view.modal = null; return ''; }
@@ -1304,6 +1305,13 @@ export function criarCompras(ctx){
 
   // ============================ EVENTOS ============================
   const cpRerender = (id) => { const el = document.getElementById(id), pos = el ? el.selectionStart : null; render(); const n = document.getElementById(id); if (n) { n.focus(); if (pos != null) try { n.setSelectionRange(pos, pos); } catch (e) {} } };
+  function cpWaPrevEnviar(w){ view.cpWaPrev = null;
+        if (w.tipo === 'ped' && w.reenv) { const p = S.cp.pedidos.find((x) => x.id === w.reenv); if (!p) return; const m = cpxMenor(p.cotacoes || []);
+          act('Pedido ' + p.id + ' reenviado para aprovação pelo WhatsApp.', () => { p.etapa = 'aprovacao'; p.etapaDesde = agora(); p.vencedora = m ? m.id : ''; p.valor = w.valor; p.refazendo = 0; p.reprov = null; if ((w.cotArq || []).length) { p.cotArq = (p.cotArq || []).concat(w.cotArq.map((x) => Object.assign({}, x, { nova: 1 }))); if (view.cpxEd && view.cpxEd.id === p.id) view.cpxEd.cotArq = []; }
+            cpLog(p, 'Reenviado para aprovação' + (m ? ' · cotação de ' + m.fornecedor + ' · ' + money(+m.valor) : ' · sem cotação') + (w.valor ? ' · valor ' + money(w.valor) : '') + ((w.cotArq || []).length ? ' · nova cotação anexada: ' + w.cotArq.map((x) => x.nome).join(', ') : ''));
+            const inf = cpWaInfo(p, 'ped', { force: true }); p.wa = { valor: inf ? inf.valor : null, enviadoEm: agora(), por: S.user, forcado: false }; cpLog(p, 'Aprovação enviada ao diretor pelo WhatsApp'); view.modal = null; }); return; }
+        if (w.tipo === 'ped') { view.modal = 'cp:g2'; cpGerar(true); return; }
+        cpRcEnviar(true); return;   }
   function cpEmail(o){ view.cpSub = Object.assign({ t: 'email' }, o); render(); }
   document.addEventListener('click', (e) => {
     if (!cpTela() && !/^cp:/.test(view.modal || '') && view.tela !== 'cfg') return;
@@ -1344,13 +1352,10 @@ export function criarCompras(ctx){
           else cpConfirma('Desistir da compra', 'Tem certeza que quer desistir desta compra? A solicitação ' + r.numero + ' vai para Concluído como “Compra reprovada e sem continuidade” e não volta para aprovação.', 'Sim, desistir da compra', () => cpRcGravar((x) => { x.reprDec = 0; x.semCont = 1; x.etapa = 'recebido'; x.motivoReprova = mot; cpLog(x, '🔴 Compra reprovada e sem continuidade · motivo: ' + mot); }, r.numero + ': compra reprovada e sem continuidade.'), 'del', 'Voltar', '!');
           return; } return; }
       case 'waPrevVolta': { const w = view.cpWaPrev || {}; view.modal = w.volta || null; view.cpWaPrev = null; render(); return; }
-      case 'waPrevEnv': { const w = view.cpWaPrev || {}; if (!w.tipo) return; view.cpWaPrev = null;
-        if (w.tipo === 'ped' && w.reenv) { const p = S.cp.pedidos.find((x) => x.id === w.reenv); if (!p) return; const m = cpxMenor(p.cotacoes || []);
-          act('Pedido ' + p.id + ' reenviado para aprovação pelo WhatsApp.', () => { p.etapa = 'aprovacao'; p.etapaDesde = agora(); p.vencedora = m ? m.id : ''; p.valor = w.valor; p.refazendo = 0; p.reprov = null; if ((w.cotArq || []).length) { p.cotArq = (p.cotArq || []).concat(w.cotArq.map((x) => Object.assign({}, x, { nova: 1 }))); if (view.cpxEd && view.cpxEd.id === p.id) view.cpxEd.cotArq = []; }
-            cpLog(p, 'Reenviado para aprovação' + (m ? ' · cotação de ' + m.fornecedor + ' · ' + money(+m.valor) : ' · sem cotação') + (w.valor ? ' · valor ' + money(w.valor) : '') + ((w.cotArq || []).length ? ' · nova cotação anexada: ' + w.cotArq.map((x) => x.nome).join(', ') : ''));
-            const inf = cpWaInfo(p, 'ped', { force: true }); p.wa = { valor: inf ? inf.valor : null, enviadoEm: agora(), por: S.user, forcado: false }; cpLog(p, 'Aprovação enviada ao diretor pelo WhatsApp'); view.modal = null; }); return; }
-        if (w.tipo === 'ped') { view.modal = 'cp:g2'; cpGerar(true); return; }
-        cpRcEnviar(true); return; }
+      case 'waPrevEnv': { const w = view.cpWaPrev || {}; if (!w.tipo) return; cpWaPrevEnviar(w); return; }
+      case 'waPrevDec': { const w = view.cpWaPrev || {}; if (!w.tipo) return; const L = () => (w.tipo === 'ped' ? S.cp.pedidos : S.cp.sup), antes = new Set(L().map((x) => x.id));
+        cpWaManual = 1; try { cpWaPrevEnviar(w); } finally { cpWaManual = 0; } const o = w.reenv ? L().find((x) => x.id === w.reenv) : L().find((x) => !antes.has(x.id)); if (!o) return;
+        const b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.dataset.wa = arg + ':' + w.tipo + ':' + o.id; document.body.appendChild(b); b.click(); b.remove(); return; }
       case 'pdfBaixar': cpPdfBaixar(e.target.closest('button')); return;
       case 'gerarCx': { const m = cpPedMap(), c = cpCaixas(m).find((x) => x.key === arg); cpGerAbrir(c ? c.abertos.map((f) => f.id) : [], 2); return; }
       case 'g1limpar': Object.assign(view.cpg, { q: '', fSit: [], fCli: [], fTipos: [], fDem: [], tipoOpen: false, fOs: [] }); render(); return;
