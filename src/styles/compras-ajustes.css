@@ -1,0 +1,12 @@
+/* Compras · ajustes feitos depois do porte (compras.css é gerado do protótipo; aqui fica o que é só da produção). */
+
+/* 10/12/2026: planilha mais compacta, para caber mais linhas por tela (a paginação se ajusta sozinha à altura) */
+body.cmpx .cpgrid tbody td{padding:3px 8px;line-height:1.2;font-size:13px;vertical-align:middle}
+body.cmpx .cpgrid tbody td.ck{padding-top:0;padding-bottom:0}
+body.cmpx .cpgrid tbody td.ck input{width:16px;height:16px!important;min-height:0!important}
+body.cmpx .cpgrid .cpp{font-size:10px;padding:1px 6px;line-height:13px;white-space:nowrap}
+body.cmpx .cpgrid .cpqs{flex-direction:row;align-items:baseline;gap:6px;line-height:1.2}
+body.cmpx .cpgrid td small{margin-top:0;font-size:11px}
+/* uma linha por registro: texto que não cabe na coluna termina em "…" (o texto inteiro aparece ao parar o mouse) */
+body.cmpx .cpgrid tbody td{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+body.cmpx .cpgrid tbody td .cpqs{white-space:nowrap}

@@ -6,6 +6,7 @@ import './styles/rh.css';
 import './styles/pcpsp.css';
 import './styles/pcpfat.css';
 import './styles/compras.css';
+import './styles/compras-ajustes.css';
 import './styles/showroom.css';
 import { criarApi } from './api/client.js';
 import { montarLogin } from './ui/login.js';

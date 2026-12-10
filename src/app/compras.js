@@ -1212,7 +1212,7 @@ export function criarCompras(ctx){
     const sec = document.querySelector('#app .cpplan[data-pgt]'); if (!sec || !view.cp) { cpPgFitN = 0; return; }
     const tela = sec.dataset.pgt, trs = [...sec.querySelectorAll('tbody tr[data-cp]')]; if (!trs.length) { cpPgFitN = 0; return; }
     const PPF = view.cp.ppFix || (view.cp.ppFix = {}), cur = trs.length, rowH = trs.reduce((a, r) => a + r.getBoundingClientRect().height, 0) / cur;
-    const sobra = window.innerHeight - document.documentElement.scrollHeight;
+    const sobra = document.documentElement.scrollHeight > window.innerHeight ? window.innerHeight - document.documentElement.scrollHeight : Math.floor(window.innerHeight - sec.getBoundingClientRect().bottom - 16);
     let alvo = cur;
     if (sobra < 0) alvo = cur - Math.ceil(-sobra / rowH);
     else if (sobra > rowH && sec.querySelector('.cppg')) alvo = cur + Math.floor(sobra / rowH);
@@ -1583,6 +1583,8 @@ export function criarCompras(ctx){
     }
   });
 
+  // planilha em uma linha por registro: o texto cortado aparece inteiro ao parar o mouse na célula
+  document.addEventListener('mouseover', (e) => { const td = e.target.closest && e.target.closest('.cpgrid tbody td'); if (!td || td.title) return; if (td.scrollWidth > td.clientWidth + 1) td.title = td.innerText.replace(/\s+/g, ' ').trim(); });
   return {
     telas: CMP_TELAS, msfDef, cfg: () => cfgCompras(),
     ehModal: (m) => /^cp:/.test(m || ''),
