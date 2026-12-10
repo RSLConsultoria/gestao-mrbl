@@ -1312,7 +1312,6 @@ export function criarCompras(ctx){
       if (view.tela === 'cpf') { if (view.cp.f.vis === 'planilha' && view.cp.sel.length) cpGerAbrir(view.cp.sel, 2); else { view.modal = 'cp:novo'; render(); } }
       else if (view.tela === 'cps') cpRcAbrir(null); else cpDvAbrir(null);
       return; }
-    if (t.matches('[data-cpsub-bg]')) { e.stopPropagation(); view.cpSub = null; render(); return; }
     if (view.cp && view.cp.tipoOpen && !t.closest('.cpmulti')) { view.cp.tipoOpen = false; render(); }
     if (view.cpg && view.cpg.tipoOpen && !t.closest('.cpgmulti')) { view.cpg.tipoOpen = false; render(); }
     if (view.cpg && view.cpg.fOpen && !t.closest('.cpg1filt') && !t.closest('#cmpAviso')) { view.cpg.fOpen = false; render(); }

@@ -2135,7 +2135,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (e.target.id === 'btnNew' && FAT_TELAS.includes(view.tela)) { FAT.novo(view.tela); return; }
     if (e.target.id === 'btnNew' && view.tela === 'parc') { view.sdFrom = null; view.modal = 'parcnew'; view.pf = blankPF(); render(); const f = document.getElementById('pcNome'); if (f) f.focus(); return; }
     if (e.target.id === 'btnNew') { view.modal = view.tela === 'of' ? 'of' : 'conta'; render(); const f = document.getElementById(view.modal === 'of' ? 'oForn' : 'nForn'); if (f) f.focus(); return; }
-    if (e.target.closest('[data-modal-close]') || e.target.matches('[data-modal-bg]')) { view.modal = null; render(); return; }
+    // modal só fecha pelo X (ou Cancelar); clicar fora não fecha (pedido do Lucca, 10/12/2026)
+    if (e.target.closest('[data-modal-close]')) { view.modal = null; render(); return; }
     const gp = e.target.closest('[data-gopay]'); if (gp) { const c = byId(gp.dataset.gopay); if (c) goPay(c); return; }
     const gt = e.target.closest('[data-goto]'); if (gt) { view.tela = 'pagar'; view.week = weekOf(gt.dataset.goto); render(); const t = document.getElementById('wh'); if (t) t.scrollIntoView({block:'start'}); return; }
     const db = e.target.closest('[data-dre]');
