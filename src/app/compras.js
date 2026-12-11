@@ -32,6 +32,12 @@ export function criarCompras(ctx){
     }
     cpLog(p, 'Enviado para Contas a pagar' + (n > 1 ? ' em ' + n + ' parcelas' : '') + ' · ' + money(+p.valor) + ' · vencimento ' + dmy(d0) + ' · para o financeiro conferir');
   }
+  // cadastro de fornecedor aberto pelo "+ Criar novo fornecedor" da lista (por cima do modal aberto)
+  function cpFornNovoHTML(){ const fn = view.cpFornNovo; if (!fn) return '';
+    const f = (lab, id, v, ph) => '<label class="ffv"><span>' + lab + '</span><input id="' + id + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" autocomplete="off"></label>';
+    return cpShell('Compras · fornecedores', 'Novo fornecedor', '<div class="fbody cpsubf">' + f('Nome *', 'cpfnN', fn.nome, 'Ex.: Mercado Livre') + f('Telefone', 'cpfnT', '', 'Ex.: (11) 99999-9999') + f('Endereço', 'cpfnE', '', 'Rua, número, bairro') + f('Cidade', 'cpfnC', '', 'Ex.: São Paulo') + '</div>',
+      '<span class="grow"></span><button type="button" class="btn y" data-cp="fornNovoSalvar">Salvar fornecedor</button>', '', true).replace('data-cp="subx"', 'data-cp="fornNovoX"'); }
+  document.addEventListener('cbxcria', (e) => { const t = e.target; if (!t || !/^cp[gs]Forn$/.test(t.id)) return; view.cpFornNovo = { campo: t.id, nome: t.value.trim() }; render(); setTimeout(() => { const n = document.getElementById(view.cpFornNovo && view.cpFornNovo.nome ? 'cpfnT' : 'cpfnN'); if (n) n.focus(); }, 0); });
   let cpWaManual = 0;   // resposta do diretor registrada direto na prévia, sem enviar pelo WhatsApp
   const pxDias = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
   // =====================================================================
@@ -567,7 +573,7 @@ export function criarCompras(ctx){
     const forns = S.cp.forn.map((f) => f.nome).sort();
     let b = '<section class="cpbox"><h3 class="cph3 up">Informações do pedido</h3><div class="cpform3 cpform4">' +
       '<label class="ffv"><span>Solicitado ao *</span><select id="cpgSolA"' + req(g.solA) + '><option value="">Selecionar</option><option value="CLIENTE"' + (g.solA === 'CLIENTE' ? ' selected' : '') + (multi || temSup ? ' disabled' : '') + '>Cliente</option><option value="FORNECEDOR"' + (g.solA === 'FORNECEDOR' ? ' selected' : '') + '>Fornecedor</option></select></label>' +
-      (g.solA === 'FORNECEDOR' ? '<label class="ffv"><span>Fornecedor *</span><input id="cpgForn" data-cbx="cpgFornL" data-novo="1" value="' + esc(g.forn || '') + '" placeholder="Escolha ou digite o fornecedor" autocomplete="off"' + req(String(g.forn || '').trim()) + '><datalist id="cpgFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' : '') +
+      (g.solA === 'FORNECEDOR' ? '<label class="ffv"><span>Fornecedor *</span><input id="cpgForn" data-cbx="cpgFornL" data-cbxcria="Criar novo fornecedor" value="' + esc(g.forn || '') + '" placeholder="Escolha ou digite o fornecedor" autocomplete="off"' + req(String(g.forn || '').trim()) + '><datalist id="cpgFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' : '') +
       '<label class="ffv"><span>Nº pedido VERUP *</span><input id="cpgVerup" value="' + esc(g.verup || '') + '" placeholder="Ex.: 12345" autocomplete="off" inputmode="numeric"' + req(g.verup) + '></label>' +
       '<label class="ffv"><span>Previsão de entrega *</span><input type="date" id="cpgPrev" min="' + HOJE + '" value="' + esc(g.prev) + '"' + req(g.prev) + '></label>' +
       '<label class="ffv"><span>Valor do pedido (R$)</span><input id="cpgValor" class="r num" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>' +
@@ -977,7 +983,7 @@ export function criarCompras(ctx){
         '<div class="lfoot cpwafoot"><span>Se o pedido tiver itens de tipos diferentes, vale o menor limite entre eles. Pedido ao cliente não passa por aqui (não tem valor).</span><span class="grow"></span><span id="cpwaSt" class="cpwa-st"></span><button type="button" class="btn y" id="cpwaSalvar">Salvar</button></div>';
     } else if (k === 'forn') {
       h += '<table class="ltab"><thead><tr><th>Fornecedor</th><th>Endereço</th><th>Telefone</th><th>Contato</th><th></th></tr></thead><tbody><tr class="ladd"><td><input id="cpcfN" placeholder="Nome" autocomplete="off"></td><td><input id="cpcfE" placeholder="Endereço"></td><td><input id="cpcfT" placeholder="Telefone"></td><td><input id="cpcfC" placeholder="Contato"></td><td class="r"><button type="button" class="btn sm y" data-cp="cfgFornAdd">Adicionar</button></td></tr>' +
-        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc(f.endereco || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
+        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc([f.endereco, f.cidade].filter(Boolean).join(' · ') || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
     } else if (k === 'adms') {
       h += '<table class="ltab"><tbody>' + S.usuarios.map((u) => '<tr><td>' + esc(u) + '</td><td class="r"><label class="cpchk"><input type="checkbox" data-cpadm="' + esc(u) + '"' + (S.cp.adms.includes(u) ? ' checked' : '') + '>aprova compras</label></td></tr>').join('') + '</tbody></table>';
     } else {
@@ -1139,7 +1145,7 @@ export function criarCompras(ctx){
     if (s.t === 'papr') { const vv = (p.cotacoes || []).filter((c) => !c.reprovada), v = cpxVenc(p), forns = S.cp.forn.map((f) => f.nome).sort();
       return cpShell('Realizar compra · ' + p.id, 'Registrar compra realizada', '<div class="fbody cpsubf">' + fld('Quem fez a compra *', '<select id="cpsQuem">' + S.usuarios.map((u) => '<option' + (u === S.user ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>') + fld('Data da compra *', '<input type="date" id="cpsData" max="' + HOJE + '" value="' + HOJE + '">') +
         (p.solA === 'CLIENTE' ? '<p class="cphint">Pedido ao cliente' + (p.para ? ' ' + esc(p.para) : '') + ': depois de aprovado, vai para “Aguardando entrega do cliente”.</p>' : vv.length ? fld('Cotação aprovada *', '<select id="cpsCot">' + vv.map((c) => '<option value="' + c.id + '"' + (v && v.id === c.id ? ' selected' : '') + '>' + esc(c.fornecedor) + ' · ' + money(+c.valor) + (c.prazo ? ' · ' + c.prazo + ' dias' : '') + (c.pagamento ? ' · ' + esc(c.pagamento) : '') + '</option>').join('') + '</select>')
-          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-novo="1" autocomplete="off" value="' + esc(p.fornecedor || '') + '" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + (p.pagto ? '' : fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>'))) + (p.solA === 'CLIENTE' ? '' : '<p class="cphint">Ao salvar, a compra entra em Contas a pagar (no vencimento do pagamento) em destaque para o financeiro conferir.</p>') +
+          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-cbxcria="Criar novo fornecedor" autocomplete="off" value="' + esc(view.cpsFornPre || p.fornecedor || '') + '" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + (p.pagto ? '' : fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>'))) + (p.solA === 'CLIENTE' ? '' : '<p class="cphint">Ao salvar, a compra entra em Contas a pagar (no vencimento do pagamento) em destaque para o financeiro conferir.</p>') +
         '</div>', '<span class="grow"></span><button type="button" class="btn y" data-cpx="aprOk">Salvar compra</button>', '', true); }
     if (s.t === 'prep') return cpShell('Reprovar ' + p.id, 'Motivo da reprovação', '<div class="fbody cpsubf">' + fld('Motivo *', '<textarea id="cpsObs" rows="3"></textarea>') + '<p class="cphint">O pedido volta para Compras refazer a cotação. A cotação reprovada fica no histórico.</p></div>', '<span class="grow"></span><button type="button" class="btn del" data-cpx="repOk">Reprovar</button>', '', true);
     return '';
@@ -1212,7 +1218,7 @@ export function criarCompras(ctx){
       if (vt && !(vv > 0)) return cpErr('Valor do pedido inválido. Use só números, ex.: 1.250,00.');
       const arqN = ((view.cpxEd && view.cpxEd.id === p.id && view.cpxEd.cotArq) || []).slice();
       view.cpWaPrev = { tipo: 'ped', reenv: p.id, valor: vv, cotArq: arqN, volta: 'cp:ped', o: Object.assign({}, p, { wa: null, valor: vv, vencedora: m ? m.id : '' }) }; view.modal = 'cp:waprev'; render(); return; }
-    if (a === 'apr') { if (cpWaTrava(cpWaInfo(p, 'ped'))) return toast('Falta o “aprovado” do diretor pelo WhatsApp.', false); view.cpSub = { t: 'papr', id: p.id }; render(); return; }
+    if (a === 'apr') { if (cpWaTrava(cpWaInfo(p, 'ped'))) return toast('Falta o “aprovado” do diretor pelo WhatsApp.', false); view.cpSub = { t: 'papr', id: p.id }; view.cpsFornPre = null; render(); return; }
     if (a === 'rep') { view.cpSub = { t: 'prep', id: p.id }; render(); return; }
     if (a === 'aprOk') { const s = (id) => document.getElementById(id), quem = s('cpsQuem').value, d = s('cpsData').value;
       if (!d) return cpErr('Informe a data da aprovação.', 1); if (d > HOJE) return cpErr('A data da aprovação não pode ser no futuro.', 1);
@@ -1399,7 +1405,13 @@ export function criarCompras(ctx){
       case 'snSalvar': cpSnSalvar(); return;
       case 'g2tudo': { const m = cpPedMap(); view.cpg.sel.forEach((id) => { const f = cpFalta(id); if (f && !String(view.cpg.qtd[id] || '').trim()) view.cpg.qtd[id] = cpN(cpAPedir(f, m)); view.cpg.prevIt[id] = view.cpg.prev; }); render(); return; }
       case 'g2ok': cpGerar(); return;
-      case 'subx': view.cpSub = null; render(); return;
+      case 'subx': view.cpSub = null; view.cpsFornPre = null; render(); return;
+      case 'fornNovoX': view.cpFornNovo = null; render(); return;
+      case 'fornNovoSalvar': { const g = (id) => (document.getElementById(id) || {}).value || '', nome = g('cpfnN').trim().toUpperCase(), fn = view.cpFornNovo; if (!fn) return;
+        if (!nome) return cpErr('Informe o nome do fornecedor.');
+        if (S.cp.forn.some((f) => cpNorm(f.nome).trim() === cpNorm(nome))) return cpErr(nome + ' já está na lista de fornecedores.');
+        act('Fornecedor ' + nome + ' cadastrado em Compras.', () => { S.cp.forn.push({ id: 'cf' + Date.now(), nome, telefone: g('cpfnT').trim(), endereco: g('cpfnE').trim(), cidade: g('cpfnC').trim(), contato: '', criadoPor: S.user, criadoEm: agora() });
+          if (fn.campo === 'cpgForn' && view.cpg) view.cpg.forn = nome; if (fn.campo === 'cpsForn') view.cpsFornPre = nome; view.cpFornNovo = null; }); return; }
       case 'concluir': { const p = ped(); if (cpProbN(p)) return cpErr('Há ' + (cpProbN(p) === 1 ? 'um item com problema ainda não resolvido' : cpProbN(p) + ' itens com problema ainda não resolvidos') + '. Clique em “Marcar como resolvido” no item antes de registrar um novo recebimento.'); view.cpSub = { t: 'rec', id: p.id, local: p.local, lo: p.local || '', d: HOJE, qm: '', modo: '', mk: {}, conf: null }; render(); return; }
       case 'recModo': { const p = ped(), s0 = view.cpSub; cpRecCab(); if (arg === 'tudo') { if (s0.modo !== 'tudo') s0.conf = null; s0.modo = 'tudo'; s0.mk = {}; render(); return; }
         view.cpSub = Object.assign(s0, { t: 'recParc', mk: s0.modo === 'parc' ? s0.mk || {} : {} }); render(); return; }
@@ -1626,7 +1638,7 @@ export function criarCompras(ctx){
   return {
     telas: CMP_TELAS, msfDef, cfg: () => cfgCompras(),
     ehModal: (m) => /^cp:/.test(m || ''),
-    modal: () => cpModalHTML(),
+    modal: () => cpModalHTML() + cpFornNovoHTML(),
     render(){ const s = ctx.getS(); if (!s.cmp) { document.getElementById('app').innerHTML = '<div class="today"><h1>Compras</h1></div><p>Sem acesso a Compras.</p>'; return; }
       if (!CMP_TELAS.includes(view.tela)) view.tela = 'cpf'; renderCp(); },
     badge(){ try { if (ctx.getS().cmp) { ensureCp(); cpBadges(); } } catch (e) {} },

@@ -109,3 +109,7 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 .cmpn-row .num{text-align:right}
 .cmpn-ped{color:var(--muted);font-size:13px}
 .chip.c-cmp{display:inline-block;margin-left:6px;background:#FFF4CC;color:#7A5A00;border:1px solid #D4A21A;font-weight:700}
+
+/* lista de opções: "+ Criar novo…" no fim (fornecedores de Compras) */
+#cbxHost li.cbxcria{font-weight:700;color:var(--navy,#14287A);border-top:1px solid var(--line,#E3E6ED);cursor:pointer}
+#cbxHost li.cbxcria:hover{background:var(--blue-soft,#EEF2FB)}

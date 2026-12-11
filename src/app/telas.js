@@ -2787,12 +2787,13 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const host = document.getElementById('cbxHost');
     const cur = inp.value.trim().toUpperCase();
     const novo = inp.dataset.novo && cur && !items.some((x) => x.toUpperCase() === cur);
-    if (!f.length && !novo) { cbxClose(); return; }
+    const cria = !!inp.dataset.cbxcria; // lista com "+ Criar novo…" (ex.: fornecedores de Compras)
+    if (!f.length && !novo && !cria) { cbxClose(); return; }
     let act = f.findIndex((x) => x.toUpperCase() === cur);
     cbx = { inp, f, act };
     const r = inp.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom, h = Math.min(240, f.length * 30 + 4 + (novo ? 44 : 0)), up = below < h + 8 && r.top > below;
-    host.innerHTML = '<ul class="cbx" role="listbox" style="left:' + r.left + 'px;width:' + r.width + 'px;' + (up ? 'bottom:' + (window.innerHeight - r.top + 2) + 'px' : 'top:' + (r.bottom + 2) + 'px') + '">' + f.map((x, i) => '<li role="option" data-i="' + i + '"' + (i === act ? ' class="on" aria-selected="true"' : '') + '>' + esc(x) + '</li>').join('') + (novo ? '<li class="novo" aria-disabled="true">+ “' + esc(inp.value.trim()) + '” não está na lista. Ao salvar, entra como fornecedor novo.</li>' : '') + '</ul>';
+    const below = window.innerHeight - r.bottom, h = Math.min(240, f.length * 30 + 4 + (novo ? 44 : 0) + (cria ? 34 : 0)), up = below < h + 8 && r.top > below;
+    host.innerHTML = '<ul class="cbx" role="listbox" style="left:' + r.left + 'px;width:' + r.width + 'px;' + (up ? 'bottom:' + (window.innerHeight - r.top + 2) + 'px' : 'top:' + (r.bottom + 2) + 'px') + '">' + f.map((x, i) => '<li role="option" data-i="' + i + '"' + (i === act ? ' class="on" aria-selected="true"' : '') + '>' + esc(x) + '</li>').join('') + (novo ? '<li class="novo" aria-disabled="true">+ “' + esc(inp.value.trim()) + '” não está na lista. Ao salvar, entra como fornecedor novo.</li>' : '') + '' + (cria ? '<li class="cbxcria" data-cria="1">+ ' + esc(inp.dataset.cbxcria) + '</li>' : '') + '</ul>';
     inp.setAttribute('aria-expanded', 'true');
     const on = host.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
@@ -2800,7 +2801,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   function cbxPick(i){ const c = cbx; if (!c) return; c.inp.value = c.f[i]; cbxClose(); c.inp.dispatchEvent(new Event('change', { bubbles: true })); }
   function cbxMove(d){ if (!cbx) return; cbx.act = Math.max(0, Math.min(cbx.f.length - 1, cbx.act + d)); document.querySelectorAll('#cbxHost li').forEach((li, i) => { li.classList.toggle('on', i === cbx.act); if (i === cbx.act) li.scrollIntoView({ block: 'nearest' }); }); }
   document.addEventListener('mousedown', (e) => {
-    const li = e.target.closest && e.target.closest('#cbxHost li'); if (li) { e.preventDefault(); if (li.dataset.i != null) cbxPick(+li.dataset.i); return; }
+    const li = e.target.closest && e.target.closest('#cbxHost li'); if (li && li.dataset.cria && cbx) { e.preventDefault(); const inp = cbx.inp; cbxClose(); inp.dispatchEvent(new CustomEvent('cbxcria', { bubbles: true })); return; }
+    if (li) { e.preventDefault(); if (li.dataset.i != null) cbxPick(+li.dataset.i); return; }
     // clique na barra de rolagem da lista: mantém a lista aberta
     if (e.target.closest && e.target.closest('#cbxHost')) { e.preventDefault(); return; }
     const inp = e.target.closest && e.target.closest('input[data-cbx]');
