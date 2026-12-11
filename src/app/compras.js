@@ -424,7 +424,7 @@ export function criarCompras(ctx){
     // paginação: linhas por página cabem na tela, sem rolar
     const PG = view.cp.pg || (view.cp.pg = {}), SG = view.cp.pgSig || (view.cp.pgSig = {}), sig = JSON.stringify(pf) + '|' + vis.length + '|' + (view.cp.f && view.cp.f.q || '');
     if (SG[tela] !== sig) { SG[tela] = sig; PG[tela] = 1; }
-    const PPF = view.cp.ppFix || (view.cp.ppFix = {}), pp = PPF[tela] || Math.max(5, Math.floor(((window.innerHeight || 900) - 330) / 52)), nPg = Math.max(1, Math.ceil(vis.length / pp)), pg = Math.min(Math.max(1, PG[tela] || 1), nPg); PG[tela] = pg;
+    const PPF = view.cp.ppFix || (view.cp.ppFix = {}), pp = Math.max(1, vis.length), nPg = Math.max(1, Math.ceil(vis.length / pp)), pg = Math.min(Math.max(1, PG[tela] || 1), nPg); PG[tela] = pg;
     vis.slice((pg - 1) * pp, pg * pp).forEach((r) => {
       h += '<tr data-cp="' + r.open + '"' + (r.late ? ' class="late"' : '') + '>' + (ck ? '<td class="ck">' + (r.sel ? '<input type="checkbox" data-cpsel="' + r.sel + '"' + (view.cp.sel.includes(r.sel) ? ' checked' : '') + ' aria-label="Marcar para o pedido">' : '') + '</td>' : '') +
         cols.map((c) => { const v = r.v[c[0]]; let x; if (r.h && r.h[c[0]] != null) x = r.h[c[0]]; else if (v == null || v === '') x = '—'; else if (c[0] === 'qtd') x = cpQH(v); else x = esc(v); return '<td' + (c[2] ? ' class="' + c[2] + '"' : '') + '>' + x + '</td>'; }).join('') + '</tr>';
@@ -432,7 +432,7 @@ export function criarCompras(ctx){
     const pb = (n, lab, dis, cur) => '<button type="button" class="cppg-b' + (cur ? ' on' : '') + '" data-cp="pg:' + tela + ':' + n + '"' + (dis ? ' disabled' : '') + (cur ? ' aria-current="page"' : '') + ' aria-label="' + (typeof lab === 'number' ? 'Página ' + lab : lab === '‹' ? 'Página anterior' : 'Próxima página') + '">' + lab + '</button>';
     const nums = []; for (let i = 1; i <= nPg; i++) if (i === 1 || i === nPg || Math.abs(i - pg) <= 1) nums.push(i); else if (nums[nums.length - 1] !== '…') nums.push('…');
     const pager = nPg > 1 ? '<nav class="cppg" aria-label="Páginas">' + pb(pg - 1, '‹', pg === 1) + nums.map((i) => i === '…' ? '<span class="cppg-e">…</span>' : pb(i, i, false, i === pg)).join('') + pb(pg + 1, '›', pg === nPg) + '</nav>' : '';
-    h += '</tbody></table></div><div class="cpfoot"><span>' + (vis.length ? ((pg - 1) * pp + 1) + '–' + Math.min(pg * pp, vis.length) + ' de ' : '') + vis.length + (vis.length === rows.length ? ' linhas' : ' linhas filtradas (de ' + rows.length + ')') + (opts && opts.nota ? ' · ' + opts.nota : '') + '</span>' + pager + '</div></section>';
+    h += '</tbody></table></div><div class="cpfoot"><span>' + vis.length + (vis.length === rows.length ? ' linhas' : ' linhas filtradas (de ' + rows.length + ')') + (opts && opts.nota ? ' · ' + opts.nota : '') + '</span>' + pager + '</div></section>';
     return h;
   }
   function cpPlanF(cx, peds, ax){
@@ -1236,7 +1236,7 @@ export function criarCompras(ctx){
 
 
   let cpPgFitN = 0;
-  function cpPgFit(){
+  function cpPgFit(){ cpPlanAltura(); return;
     const sec = document.querySelector('#app .cpplan[data-pgt]'); if (!sec || !view.cp) { cpPgFitN = 0; return; }
     const tela = sec.dataset.pgt, trs = [...sec.querySelectorAll('tbody tr[data-cp]')]; if (!trs.length) { cpPgFitN = 0; return; }
     const PPF = view.cp.ppFix || (view.cp.ppFix = {}), cur = trs.length, rowH = trs.reduce((a, r) => a + r.getBoundingClientRect().height, 0) / cur;
@@ -1249,6 +1249,11 @@ export function criarCompras(ctx){
     else cpPgFitN = 0;
   }
   window.addEventListener('resize', (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => { if (view.cp && view.cp.ppFix && document.querySelector('#app .cpplan[data-pgt]')) { view.cp.ppFix = {}; render(); } }, 200); }; })());
+  // a planilha ocupa até o fim da tela e rola por dentro (o cabeçalho fica fixo)
+  function cpPlanAltura(){ const sc = document.querySelector('#app .cpplan .pscroll'); if (!sc) return; const ft = sc.parentElement.querySelector('.cpfoot');
+    const h = Math.max(240, Math.floor(window.innerHeight - sc.getBoundingClientRect().top - (ft ? ft.getBoundingClientRect().height : 0) - 18)); sc.style.maxHeight = h + 'px'; const sobra = document.documentElement.scrollHeight - window.innerHeight; if (sobra > 0) sc.style.maxHeight = Math.max(240, h - sobra) + 'px'; }
+  window.addEventListener('resize', () => { try { cpPlanAltura(); } catch (e) {} });
+
   async function cpPdfBaixar(btn){
     const doc = document.getElementById('cpPedDoc'); if (!doc) return; const lbl = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Gerando PDF…'; }

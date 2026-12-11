@@ -19,3 +19,9 @@ body.cmpx #topBar #btnNew,body.cmpx #topBar .cptop .cpfbtn,body.cmpx #topBar .cp
 body.cmpx #topBar .cptop .seg{display:inline-flex;align-items:stretch;padding:3px}
 body.cmpx #topBar .cptop .seg button{display:inline-flex;align-items:center;min-height:0;height:auto}
 body.cmpx #topBar .cptop .cpmulti{display:flex;align-items:center}
+
+/* 11/12/2026: planilha numa página só, rolando dentro do quadro, com o cabeçalho (títulos e filtros) fixo */
+body.cmpx .cpplan .pscroll{overflow:auto;overscroll-behavior:contain}
+body.cmpx .cpplan .cpgrid thead{position:sticky;top:0;z-index:3}
+body.cmpx .cpplan .cpgrid thead th{background:#F3F5FA;box-shadow:inset 0 -1px 0 var(--xr,#C5CBD8)}
+body.cmpx .cpplan table.cpgrid{border-collapse:separate;border-spacing:0}
