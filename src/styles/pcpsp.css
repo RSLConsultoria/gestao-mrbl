@@ -151,6 +151,7 @@ body.pcpx .ptab input.cin:disabled{background:transparent;border-color:transpare
 body.pcpx .btn:disabled{opacity:.45;cursor:not-allowed}
 body.pcpx .ptab input[type=date]::-webkit-calendar-picker-indicator{display:none}
 body.pcpx .ptab input[type=date]{cursor:pointer}
+body.pcpx .cpbadge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:999px;background:var(--danger);color:#fff;font-size:11px;font-weight:800;font-style:normal;line-height:1;vertical-align:1px}
 body.pcpx .cptool{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px}
 body.pcpx .topbar.cp1 .topacts{flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;min-width:0}
 body.pcpx .topacts>.cptop{flex:1 1 auto;min-width:0;margin:0;flex-wrap:nowrap}
@@ -809,3 +810,16 @@ body.pcpx .fa-pmod .pr-dt div.pr-sub,body.pcpx .fa-alm .pr-dt div.pr-sub{display
 .fa-prd.p-prod{background:#e5f4ea;color:#17663a;border-color:#bfe3cc}
 .fa-prd.p-vai{background:#fff5d6;color:#7a5a00;border-color:#f0dc9a}
 .fa-prd.p-feito{background:#eef0f3;color:#4a5568;border-color:#dde1e7}
+/* card da OS em edição (datas das etapas, acordada, R$/peça, chegada) — 11/12 */
+.fpe-ed{margin-left:10px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0}
+.cph3 small{margin-left:8px;font-size:11px;font-weight:600;color:#7a5a00;text-transform:none;letter-spacing:0}
+.fpe-box{border-color:#e2c25c;background:#fffdf5}
+.fpe-dts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.fpe-col{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line,#dde1e7);padding:8px;background:#fff}
+.fpe-col>b{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5b6473)}
+.fpe-col .ffv input{width:100%;min-width:0}
+.fpe-mut{display:block;padding-top:6px;color:var(--muted,#5b6473);font-size:12px}
+.fpe-ac{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;font-size:13px}
+.fpe-ac input[type=text],.fpe-ac #fpe_acobs{flex:1 1 220px;min-width:180px;padding:7px 9px;border:1px solid var(--line,#dde1e7)}
+.fpe-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
+.fpe-bar .cperr{margin-right:auto;color:var(--danger-ink,#a12020);font-size:13px}

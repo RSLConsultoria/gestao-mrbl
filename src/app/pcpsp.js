@@ -230,7 +230,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     let h = '';
     if (pl && !semPlo) h += '<section class="cpbox"><h3 class="cph3">Card no Ploomes</h3>' + pxInfo((semEtapa ? [] : [['Etapa', esc(pl.et)]]).concat([['Assessoria no Ploomes', esc(pl.of)], ['Início da costura', pl.ini ? dmy(pl.ini) : ''], ['Data combinada', pl.comb ? dmy(pl.comb) : ''], ['Lead time', pl.lead ? dmy(pl.lead) : ''], ['Em costura', pl.emCost === 'SIM' ? 'Sim' : 'Não']])) +
       (pl.of && p.oficina && cpNorm(pl.of) !== cpNorm(p.oficina) && !FACP_ALOCAR.test(p.oficina) ? '<p class="cphint">A assessoria no Ploomes (' + esc(pl.of) + ') é diferente da deste pedido.</p>' : '') + '</section>';
-    { const pd = prodDeP(p); if (pd) h += '<section class="cpbox"><h3 class="cph3">Datas das etapas</h3>' + prodLinhasDatas(pd) + '</section>'; }
+    { const pd = prodDeP(p); if (pd) h += '<section class="cpbox' + (fpeEditando(p) ? ' fpe-box' : '') + '"><h3 class="cph3">Datas das etapas' + (fpeEditando(p) ? ' <small>editando</small>' : fpeBtn(p)) + '</h3>' + (fpeEditando(p) ? fpeDatas(p, fpeRow(p) || {}) + fpeBarra() : prodLinhasDatas(pd)) + '</section>'; }
     if (fx.length) h += '<div class="cpalert red"><b>' + fx.reduce((a, c) => a + c.abertos.length, 0) + ' aviamentos faltando nesta OS</b><span>' + fx.map((c) => cpSec(c.sec) + ': ' + c.abertos.length).join(' · ') + ' · <button type="button" class="lnk" data-px="cx:' + esc(fx[0].key) + '">Abrir caixa ›</button></span></div>';
     return h;
   }
@@ -839,8 +839,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const cheg = ls.length ? ls.map((l) => (l.data ? dm(l.data) : 'sem data') + (ls.length > 1 || rec < (r.qtd || 0) ? ' · ' + int(l.qtd) + ' pç' : '')).join('<br>') + (rec < (r.qtd || 0) ? '<br><small class="fa-late">parcial: ' + int(rec) + ' de ' + int(r.qtd) + ' pç</small>' : '') : '';
       b = '<section class="cpbox fa-pview"><h3 class="cph3">Pedido</h3>' + pxInfo([['OS', esc(r.os)], ['Cliente', esc(r.cli)], ['Tipo de demanda', esc(r.canal)], ['Qtd cortada', int(r.qtd) + ' pç'],
           ['Ref. Stoffa', esc(r.refStoffa)], ['Ref. cliente', esc(r.refCli)], ['Etapa no Ploomes', pl ? esc(pl.et) : 'não encontrada'], ['Lead time', pl && pl.lead ? dmy(pl.lead) : '']]) + '</section>' +
-        '<section class="cpbox fa-pview fa-pv3"><h3 class="cph3">Assessoria</h3>' + pxInfo([['Assessoria', esc(r.oficina)], ['Valor pago por peça', r.mo != null ? money(r.mo) : ''], ['Status', FACP_ET[facpEtapa(r)]],
-          ['Chegou na assessoria', r.saida ? dmy(r.saida) : ''], ['Data acordada', r.acordada ? dmy(r.acordada) : ''], ['Chegada no acabamento', cheg]]) + '</section>';
+        (fpeEditando(r) ? fpeAssessoria(r) + (prodDeP(r) ? '' : fpeBarra()) : '<section class="cpbox fa-pview fa-pv3"><h3 class="cph3">Assessoria' + fpeBtn(r) + '</h3>' + pxInfo([['Assessoria', esc(r.oficina)], ['Valor pago por peça', r.mo != null ? money(r.mo) : ''], ['Status', FACP_ET[facpEtapa(r)]],
+          ['Chegou na assessoria', r.saida ? dmy(r.saida) : ''], ['Data acordada', r.acordada ? dmy(r.acordada) : ''], ['Chegada no acabamento', cheg]]) + '</section>');
     } else {
     b = '<section class="cpbox"><h3 class="cph3">Pedido</h3><div class="cpform3">' + f('OS *', 'fpe_os', p.os, ' inputmode="numeric"') + f('Cliente *', 'fpe_cli', p.cli) + f('Tipo de demanda', 'fpe_canal', p.canal) +
       f('Descrição do produto *', 'fpe_desc', p.desc, '', 's2') + f('Qtd cortada *', 'fpe_qtd', p.qtd ? int(p.qtd) : '', ' inputmode="numeric" class="r num"') +
@@ -1652,6 +1652,86 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       return '<div' + (k === o ? ' class="on"' : '') + '><dt' + (k === 19 ? ' title="Previsão de faturamento"' : '') + '>' + n + '</dt><dd class="num">' + v + '</dd></div>' + (k === 17 && d.acordada ? '<div class="pr-sub"><dt>combinada</dt><dd class="num">' + prodD(d.acordada) + '</dd></div>' : '');
     }).join('') + '</dl>';
   }
+  // =====================================================================
+  // Card da OS: editar datas das etapas, data acordada, valor pago por peça e chegada na assessoria (pedido do Lucca, 11/12).
+  // O pedido muda no sistema (com registro na linha do tempo, que vira registro de interação no Ploomes); data acordada e
+  // R$/peça vão para o card pelo envio da alocação; chegada na assessoria (= início da costura) e as datas das etapas vão
+  // pelo pcp.etapasPloomes, que também leva o card para a etapa que as datas indicam (só para frente).
+  // =====================================================================
+  const FPE_DATAS = ['corte', 'prepIni', 'prepFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+  const fpeEditando = (p) => !!(view.fpeEd && p && view.fpeEd === p.id && view.facpEd && view.facpEd.id === p.id);
+  const fpeBtn = (p) => (p && p.id && view.facpEd && view.facpEd.id === p.id && view.modal === 'facp' && !fpeEditando(p) ? '<button type="button" class="lnk fpe-ed" data-fpe="editar">✎ Editar</button>' : '');
+  const fpeRow = (p) => { const s = ctx.getS(), k = String(p.os || '').replace(/^0+/, ''); return (s.pcpPlo || []).find((d) => (p.deal && String(d.deal) === String(p.deal))) || (s.pcpPlo || []).find((d) => String(d.os).replace(/^0+/, '') === k && +d.status === 1) || null; };
+  function fpeAssessoria(r){
+    const d = (l, id, v) => '<label class="ffv"><span>' + l + '</span><input type="date" id="' + id + '" value="' + esc(v || '') + '"></label>';
+    return '<section class="cpbox fpe-box"><h3 class="cph3">Assessoria <small>editando</small></h3><div class="cpform3">' +
+      '<div class="ffv"><span>Assessoria</span><b style="padding-top:8px">' + esc(r.oficina) + '</b></div>' +
+      '<label class="ffv"><span>Valor pago por peça (R$)</span><input id="fpe_mo2" inputmode="decimal" class="r num" value="' + (r.mo != null ? esc(num(r.mo)) : '') + '"></label>' +
+      '<div class="ffv"><span>Status</span><b style="padding-top:8px">' + esc(FACP_ET[facpEtapa(r)]) + '</b></div>' +
+      d('Chegou na assessoria', 'fpe_saida2', r.saida) + d('Data acordada', 'fpe_acord2', r.acordada) + '<div></div></div>' +
+      (r.acordada ? '<div class="fpe-ac"><span>Se mudar a data acordada:</span><label><input type="radio" name="fpe_por" value="assessoria"> por conta da assessoria</label><label><input type="radio" name="fpe_por" value="stoffa"> por conta da Stoffa</label>' +
+        '<input id="fpe_acobs" placeholder="Por que a data mudou?" autocomplete="off"></div>' : '') +
+      '<p class="cphint">Chegou na assessoria é o início da costura no Ploomes: ao salvar, o card vai para 17. Costura se ainda estiver antes.</p></section>';
+  }
+  function fpeDatas(p, d){
+    const inp = (k, l) => '<label class="ffv"><span>' + l + '</span><input type="date" id="fpeD_' + k + '" value="' + esc((d && d[k]) || '') + '"></label>';
+    const col = (n, x) => '<div class="fpe-col"><b>' + n + '</b>' + x + '</div>';
+    return '<div class="fpe-dts">' + col('Corte', inp('corte', 'Data do corte')) + col('Preparação', inp('prepIni', 'Início') + inp('prepFim', 'Conclusão')) +
+      col('Costura', '<div class="ffv"><span>Início</span><small class="fpe-mut">= chegou na assessoria</small></div>' + inp('costFim', 'Conclusão')) +
+      col('Acabamento', inp('acabIni', 'Início') + inp('acabFim', 'Conclusão')) + col('Faturamento', inp('prevFat', 'Previsão')) + '</div>' +
+      '<p class="cphint">Ao salvar, as datas vão para o card do Ploomes e o card anda para a etapa que elas indicam (só para frente): data do corte → Corte; início da preparação → Preparação 1; chegou na assessoria → Costura; conclusão da costura ou início do acabamento → Acabamento.</p>';
+  }
+  const fpeBarra = () => '<div class="fpe-bar"><button type="button" class="btn" data-fpe="sair">Descartar</button><button type="button" class="btn y" data-fpe="salvar">Salvar alterações</button></div>';
+  function fpeSalvar(){
+    const s = ctx.getS(), p = (s.facp || []).find((x) => view.facpEd && x.id === view.facpEd.id); if (!p) return;
+    const g = (id) => document.getElementById(id), d = fpeRow(p), deal = String(p.deal || (d && d.deal) || '');
+    const moTxt = (g('fpe_mo2') || {}).value || '', mo = moTxt.trim() === '' ? null : +moTxt.replace(/\./g, '').replace(',', '.');
+    if (mo != null && !(mo >= 0)) return cpErr('Valor pago por peça inválido.');
+    const saida = (g('fpe_saida2') || {}).value || '', acord = (g('fpe_acord2') || {}).value || '';
+    const porEl = document.querySelector('input[name="fpe_por"]:checked'), por = porEl ? porEl.value : '', acObs = ((g('fpe_acobs') || {}).value || '').trim();
+    const mudaAc = acord !== (p.acordada || '') && !!acord;
+    if (mudaAc && p.acordada && !por) return cpErr('Escolha se a mudança da data acordada foi por conta da assessoria ou da Stoffa.');
+    if (mudaAc && p.acordada && !acObs) return cpErr('Escreva por que a data acordada mudou.');
+    if (!acord && p.acordada) return cpErr('A data acordada não pode ficar vazia.');
+    const datas = {};
+    if (d) FPE_DATAS.forEach((k) => { const e = g('fpeD_' + k); if (!e) return; const v = e.value || ''; if (v !== (d[k] || '')) datas[k] = v; });
+    if (saida !== (p.saida || '')) datas.inicio = saida;
+    const r2m = (v) => (v == null ? null : Math.round(v * 100) / 100), mudaMo = r2m(mo) !== r2m(p.mo == null ? null : +p.mo);
+    if (!mudaMo && !mudaAc && !Object.keys(datas).length) { view.fpeEd = null; render(); return; }
+    if (Object.keys(datas).length && !deal) return cpErr('Esta OS não tem card no Ploomes; as datas das etapas não têm para onde ir.');
+    const nomes = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria (início da costura)', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento' };
+    act('OS ' + p.os + ': alterações do card salvas.', () => {
+      if (mudaMo) { cpLog(p, 'Valor pago por peça: ' + (p.mo != null ? money(+p.mo) : '—') + ' → ' + (mo != null ? money(mo) : '—')); p.mo = mo; }
+      if (saida !== (p.saida || '')) { cpLog(p, 'Chegou na assessoria: ' + (p.saida ? dmy(p.saida) : '—') + ' → ' + (saida ? dmy(saida) : '—')); p.saida = saida; }
+      if (mudaAc) {
+        if (p.acordada) { (p.acAlt = p.acAlt || []).push({ de: p.acordada, para: acord, por, obs: acObs, em: agora(), quem: S.user });
+          cpLog(p, 'Data acordada alterada de ' + dmy(p.acordada) + ' para ' + dmy(acord) + ' · por conta ' + (por === 'stoffa' ? 'da Stoffa' : 'da assessoria') + ' (' + p.acAlt.length + 'ª alteração)\nObs: ' + acObs); }
+        else cpLog(p, 'Data acordada: ' + dmy(acord));
+        p.acordada = acord; }
+      Object.keys(datas).filter((k) => k !== 'inicio').forEach((k) => cpLog(p, 'Data das etapas · ' + nomes[k] + ': ' + (d && d[k] ? dmy(d[k]) : '—') + ' → ' + (datas[k] ? dmy(datas[k]) : '—')));
+      view.fpeEd = null; view.facpEd = p;
+    });
+    if (!Object.keys(datas).length) return;
+    ploMudLocal[deal] = Date.now();
+    toast('Gravando as datas no card do Ploomes…', true);
+    ctx.api.chamar('pcp.etapasPloomes', { itens: [{ deal, datas }] }).then((r) => {
+      const x = (r.itens || [])[0]; if (!x) return toast('O Ploomes não recebeu as datas.', false);
+      const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === deal);
+      if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
+      ploMudLocal[deal] = Date.now();
+      const msgs = [];
+      if (!x.ok) msgs.push('datas: ' + x.erro);
+      if (x.erroEtapa) msgs.push('etapa: ' + x.erroEtapa);
+      if (msgs.length) toast('OS ' + p.os + ' no Ploomes: ' + msgs.join(' · '), false);
+      else toast('OS ' + p.os + ': datas gravadas no Ploomes' + (x.etapaPedida ? ' · card foi para ' + x.etapaPedida : '') + '.', true);
+      render();
+    }).catch((err) => toast('Não consegui gravar as datas no Ploomes: ' + ((err && err.message) || err), false));
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-fpe]'); if (!b) return; e.stopPropagation(); e.preventDefault();
+    const a = b.dataset.fpe;
+    if (a === 'editar') { view.fpeEd = view.facpEd && view.facpEd.id; render(); return; }
+    if (a === 'sair') { view.fpeEd = null; render(); return; }
+    if (a === 'salvar') fpeSalvar(); }, true);
   // card do funil sem datas: clicar abre o card único da OS (alocação se está a alocar, pedido se já está alocada); as datas ficam lá e na Tabela
   function prodAlvo(d){
     const ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar');

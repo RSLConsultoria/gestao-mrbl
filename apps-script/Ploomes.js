@@ -309,6 +309,77 @@ var PloomesOficina = {
 };
 acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s); });
 
+// ---------- datas das etapas registradas no card da OS -> card do Ploomes (11/12) ----------
+// Grava as datas e leva o card para a etapa que elas indicam (só para frente): data do corte → 14. Corte;
+// início da preparação → 15. Preparação 1; início da costura (chegada na assessoria) → 17. Costura;
+// conclusão da costura ou início do acabamento → 18. Acabamento. Conclusão da preparação e do acabamento e a
+// previsão de faturamento só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
+// preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, inicio: 17, costFim: 18, acabIni: 18 };
+var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+var PloomesEtapas = {
+  etapas_: function (chave) {
+    var c = CacheService.getScriptCache(), k = 'ploomes:etapas:' + PLOOMES_FUNIL_PRODUCAO, x = c.get(k);
+    if (x) return JSON.parse(x);
+    var L = Ploomes.get_('DealsStages?$filter=PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + '&$select=Id,Name,Ordination', chave)
+      .map(function (s) { return { id: s.Id, nome: String(s.Name || '').trim(), ord: Ploomes.etapaNum_(s.Name) }; });
+    c.put(k, JSON.stringify(L), 21600);
+    return L;
+  },
+  // itens: [{ deal, datas: { corte|prepIni|prepFim|inicio|costFim|acabIni|acabFim|prevFat: 'aaaa-mm-dd' ou '' (apaga) } }]
+  gravar: function (d, sess) {
+    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode alterar o Ploomes.');
+    var chave = Ploomes.chave_(), out = [], C = PLOOMES_CAMPOS;
+    (d.itens || []).slice(0, 20).forEach(function (it) {
+      var dealId = parseInt(it.deal, 10), datas = {}, props = [];
+      PLOOMES_DATAS_EDITAVEIS.forEach(function (k) {
+        if (!it.datas || !Object.prototype.hasOwnProperty.call(it.datas, k)) return;
+        var v = String(it.datas[k] || '');
+        if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+        datas[k] = v; props.push({ FieldKey: C[k], DateTimeValue: v ? v + 'T00:00:00-03:00' : null });
+      });
+      if (!dealId || !props.length) return;
+      var res = { deal: String(dealId), ok: true, datas: datas, erro: '' };
+      // etapa que as datas indicam (só para frente)
+      var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
+      var atual = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId&$expand=Stage($select=Id,Name)', chave)[0] || {};
+      var ordAtual = Ploomes.etapaNum_((atual.Stage || {}).Name) || 0;
+      if (alvo && alvo > ordAtual) {
+        var st = PloomesEtapas.etapas_(chave).filter(function (s) { return s.ord === alvo; })[0];
+        if (!st) res.erroEtapa = 'não achei a etapa ' + alvo + ' no funil Produção';
+        else {
+          var muda = function (id) { return UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')', { method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: JSON.stringify({ StageId: id }) }); };
+          var rs = muda(st.id);
+          if (rs.getResponseCode() >= 300) { // funil que exige passar por todas as etapas: vai uma a uma
+            var passos = PloomesEtapas.etapas_(chave).filter(function (s) { return s.ord > ordAtual && s.ord <= alvo; }).sort(function (x, y) { return x.ord - y.ord; });
+            for (var i = 0; i < passos.length; i++) { rs = muda(passos[i].id); Utilities.sleep(250); if (rs.getResponseCode() >= 300) break; }
+          }
+          if (rs.getResponseCode() >= 300) res.erroEtapa = 'o Ploomes não deixou mudar para ' + st.nome + ' (' + rs.getResponseCode() + ': ' + String(rs.getContentText() || '').slice(0, 160) + ')';
+          else res.etapaPedida = st.nome;
+          Utilities.sleep(300);
+        }
+      }
+      var r = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')', { method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: JSON.stringify({ OtherProperties: props }) });
+      if (r.getResponseCode() >= 300) { res.ok = false; res.erro = 'Ploomes respondeu ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 160); }
+      // confere lendo o card de novo
+      var filtro = Object.keys(datas).map(function (k) { return "FieldKey eq '" + C[k] + "'"; }).join(' or ');
+      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId&$expand=Stage($select=Id,Name),' + encodeURIComponent('OtherProperties($filter=' + filtro + ')'), chave)[0] || {};
+      var difs = [];
+      Object.keys(datas).forEach(function (k) { var ag = Ploomes.data_(Ploomes.valor_(v, C[k])); if (ag !== datas[k]) difs.push(k + ' ficou "' + (ag || 'vazia') + '"'); });
+      if (res.ok && difs.length) { res.ok = false; res.erro = 'o Ploomes não ficou igual: ' + difs.join(', '); }
+      res.etapa = String((v.Stage || {}).Name || '').trim(); res.etapaOrd = Ploomes.etapaNum_(res.etapa);
+      if (res.etapaPedida && res.etapa !== res.etapaPedida) res.erroEtapa = 'o card continuou em ' + res.etapa;
+      try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { Object.keys(datas).forEach(function (k) { row[k] = Ploomes.data_(Ploomes.valor_(v, C[k])); }); if (res.etapa) { row.etapa = res.etapa; row.etapaOrd = res.etapaOrd; } Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ }
+      out.push(res);
+      Utilities.sleep(300);
+    });
+    var feitos = out.filter(function (x) { return x.ok; });
+    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: datas das etapas gravadas (' + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : ''); }).join('; ') + ')');
+    return { itens: out };
+  }
+};
+acao_('pcp.etapasPloomes', function (d, s) { return PloomesEtapas.gravar(d, s); });
+
 // ---------- comentários do sistema -> registro de interação no card do Ploomes ----------
 var PloomesInteracao = {
   // itens: [{ deal, texto, por }]

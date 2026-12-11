@@ -293,3 +293,49 @@ describe('PCP › Produção: datas das etapas do card', () => {
     expect(g.SCHEMA.PcpPloomes).toEqual(expect.arrayContaining(['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat']));
   });
 });
+
+describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (11/12)', () => {
+  const PREP = 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1', INI = 'deal_92FBE0E7-E136-41BF-AE47-1E427B178727', FAT = 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB';
+  const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }, { Id: 4, Name: '17. Costura' }, { Id: 5, Name: '18. Acabamento' }];
+  function servidor(g, opts = {}) {
+    const st = { etapa: opts.etapa || '15. Preparação 1', props: [], patches: [] };
+    g.fetches.responder = (url, o) => {
+      const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
+      if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: STG }) };
+      if (m === 'patch') { const c = JSON.parse(o.payload); st.patches.push(c);
+        if (c.StageId) { if (opts.recusaPulo && c.StageId === 4 && st.etapa !== '16. Primeira Peça') return { code: 400, body: 'precisa passar por todas' }; st.etapa = STG.find((s) => s.Id === c.StageId).Name; }
+        else c.OtherProperties.forEach((x) => { st.props = st.props.filter((y) => y.FieldKey !== x.FieldKey); if (x.DateTimeValue) st.props.push(x); });
+        return { code: 200, body: '{}' }; }
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, Stage: { Name: st.etapa }, OtherProperties: st.props }] }) };
+      return { code: 404, body: '' };
+    };
+    return st;
+  }
+  it('muda a etapa para frente antes de gravar as datas e confere lendo o card', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const st = servidor(g);
+    const r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { inicio: '2026-12-10', prevFat: '2026-12-30', prepIni: '' } }] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(st.patches[0]).toEqual({ StageId: 4 });
+    expect(st.patches[1].OtherProperties).toEqual([{ FieldKey: PREP, DateTimeValue: null }, { FieldKey: INI, DateTimeValue: '2026-12-10T00:00:00-03:00' }, { FieldKey: FAT, DateTimeValue: '2026-12-30T00:00:00-03:00' }]);
+    expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, etapa: '17. Costura', etapaOrd: 17, etapaPedida: '17. Costura' });
+  });
+  it('não volta etapa e, se o funil exigir, passa etapa por etapa', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    let st = servidor(g, { etapa: '18. Acabamento' });
+    chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prepIni: '2026-12-03' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId)).toEqual([]);
+    st = servidor(g, { recusaPulo: true });
+    const r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { inicio: '2026-12-10' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId).map((c) => c.StageId)).toEqual([4, 3, 4]);
+    expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '17. Costura' });
+  });
+  it('quem não tem PCP não grava', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    chamar(g, 'sync.aplicar', { mud: { Config: { acesso } } }, tok.Lucca);
+    expect(chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '1', datas: { corte: '2026-12-01' } }] }, tok.Viviane).codigo).toBe('sem_permissao');
+  });
+});
