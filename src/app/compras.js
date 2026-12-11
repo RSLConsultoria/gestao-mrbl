@@ -553,8 +553,8 @@ export function criarCompras(ctx){
     const foot = '<span class="cphint" id="cpg1n">' + g.sel.length + (g.sel.length === 1 ? ' item marcado' : ' itens marcados') + '</span>' + pager + '<span class="grow"></span><button type="button" class="btn y" data-cp="g1ok"' + (g.sel.length ? '' : ' disabled') + '>Continuar</button>';
     return cpShell('Gerar pedido · passo 1 de 2', 'Escolha as faltas do pedido', b, foot, 'wide cpw');
   }
-  function cpG2Cab(){ const g = view.cpg; return !!(g.solA && String(g.verup || '').trim() && g.prev); }
-  const cpPara = (p) => p.para || (p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor');
+  function cpG2Cab(){ const g = view.cpg; return !!(g.solA && String(g.verup || '').trim() && g.prev && (g.solA !== 'FORNECEDOR' || String(g.forn || '').trim())); }
+  const cpPara = (p) => p.para || p.fornecedor || (p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor');
   const cpVer = (p) => p.verup ? 'VERUP ' + p.verup : '';
   function cpModalG2(){
     const g = view.cpg, m = cpPedMap();
@@ -567,6 +567,7 @@ export function criarCompras(ctx){
     const forns = S.cp.forn.map((f) => f.nome).sort();
     let b = '<section class="cpbox"><h3 class="cph3 up">Informações do pedido</h3><div class="cpform3 cpform4">' +
       '<label class="ffv"><span>Solicitado ao *</span><select id="cpgSolA"' + req(g.solA) + '><option value="">Selecionar</option><option value="CLIENTE"' + (g.solA === 'CLIENTE' ? ' selected' : '') + (multi || temSup ? ' disabled' : '') + '>Cliente</option><option value="FORNECEDOR"' + (g.solA === 'FORNECEDOR' ? ' selected' : '') + '>Fornecedor</option></select></label>' +
+      (g.solA === 'FORNECEDOR' ? '<label class="ffv"><span>Fornecedor *</span><input id="cpgForn" data-cbx="cpgFornL" data-novo="1" value="' + esc(g.forn || '') + '" placeholder="Escolha ou digite o fornecedor" autocomplete="off"' + req(String(g.forn || '').trim()) + '><datalist id="cpgFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' : '') +
       '<label class="ffv"><span>Nº pedido VERUP *</span><input id="cpgVerup" value="' + esc(g.verup || '') + '" placeholder="Ex.: 12345" autocomplete="off" inputmode="numeric"' + req(g.verup) + '></label>' +
       '<label class="ffv"><span>Previsão de entrega *</span><input type="date" id="cpgPrev" min="' + HOJE + '" value="' + esc(g.prev) + '"' + req(g.prev) + '></label>' +
       '<label class="ffv"><span>Valor do pedido (R$)</span><input id="cpgValor" class="r num" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>' +
@@ -608,7 +609,7 @@ export function criarCompras(ctx){
   }
   function cpGerar(enviado){
     const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean);
-    { const pe = document.getElementById('cpgVerup'); if (pe) g.verup = pe.value.trim(); const pv = document.getElementById('cpgValor'); if (pv) g.valor = pv.value.trim(); const pp = document.getElementById('cpgParc'); if (pp) g.parc = pp.value.replace(/\D/g, ''); const pd = document.getElementById('cpgDtPag'); if (pd) g.dtPag = pd.value; const po = document.getElementById('cpgPagOut'); if (po) g.pagOut = po.value.trim(); }
+    { const pf = document.getElementById('cpgForn'); if (pf) g.forn = pf.value.trim(); const pe = document.getElementById('cpgVerup'); if (pe) g.verup = pe.value.trim(); const pv = document.getElementById('cpgValor'); if (pv) g.valor = pv.value.trim(); const pp = document.getElementById('cpgParc'); if (pp) g.parc = pp.value.replace(/\D/g, ''); const pd = document.getElementById('cpgDtPag'); if (pd) g.dtPag = pd.value; const po = document.getElementById('cpgPagOut'); if (po) g.pagOut = po.value.trim(); }
     if (g.solA === 'FORNECEDOR' && g.pag === 'outro' && !String(g.pagOut || '').trim()) return cpErr('Escreva qual é a forma de pagamento (Outro).');
     if (g.solA === 'FORNECEDOR' && g.pag === 'parcelado' && !(+g.parc > 1)) return cpErr('Informe em quantas vezes o pagamento é parcelado (2 ou mais).');
     const pagto = g.solA === 'FORNECEDOR' && (g.pag || g.dtPag) ? { forma: g.pag || '', outro: g.pag === 'outro' ? String(g.pagOut || '').trim() : '', parcelas: g.pag === 'parcelado' ? +g.parc : 0, data: g.dtPag || '' } : null;
@@ -617,15 +618,16 @@ export function criarCompras(ctx){
     if (!cpG2Cab()) return cpErr('Preencha todas as informações do pedido.');
     const bad = its.find((f) => !(cpParseQ(g.qtd[f.id]) > 0));
     if (bad) return cpErr('Confira a quantidade de ' + bad.item + ' (OS ' + bad.os + ').');
-    const para = g.para.trim(), verup = String(g.verup || '').trim();
+    const para = g.para.trim(), verup = String(g.verup || '').trim(), fornP = g.solA === 'FORNECEDOR' ? String(g.forn || '').trim() : '';
     // antes de salvar: prévia da mensagem do WhatsApp; só ao enviar o pedido vai para Aguardando aprovação
     if (!enviado) { const vc = g.solA === 'FORNECEDOR' ? cpxMenor(g.cot || []) : null;
-      view.cpWaPrev = { tipo: 'ped', volta: 'cp:g2', o: { id: '', solA: g.solA, para, verup, valor: valorPed, pagto, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: vc ? vc.id : '', itens: its.map((f) => ({ fid: f.id, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]) })) } };
+      view.cpWaPrev = { tipo: 'ped', volta: 'cp:g2', o: { id: '', solA: g.solA, para, fornecedor: fornP, verup, valor: valorPed, pagto, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: vc ? vc.id : '', itens: its.map((f) => ({ fid: f.id, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]) })) } };
       view.modal = 'cp:waprev'; render(); return; }
     let id;
     act('Pedido salvo e enviado para aprovação (VERUP ' + verup + ') com ' + its.length + (its.length === 1 ? ' item' : ' itens') + ' (' + cpOsJ([...new Set(its.map((f) => f.os))]) + ').', () => {
       id = cpNum('ped', 'PED');
-      const p = { id, solA: g.solA, para, verup, valor: valorPed, pagto, cotArq: g.solA === 'FORNECEDOR' ? (g.cotArq || []).slice() : [], local: '', prev: g.prev, resp: S.user, criadoEm: agora(), criadoPor: S.user, etapa: 'aprovacao', etapaDesde: agora(), cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: g.solA === 'FORNECEDOR' && cpxMenor(g.cot || []) ? cpxMenor(g.cot || []).id : '', ger: {}, log: [],
+      if (fornP && !S.cp.forn.some((f) => cpNorm(f.nome) === cpNorm(fornP))) S.cp.forn.push({ id: 'cf' + Date.now(), nome: fornP, endereco: '', telefone: '', contato: '' });
+      const p = { id, solA: g.solA, para, fornecedor: fornP, verup, valor: valorPed, pagto, cotArq: g.solA === 'FORNECEDOR' ? (g.cotArq || []).slice() : [], local: '', prev: g.prev, resp: S.user, criadoEm: agora(), criadoPor: S.user, etapa: 'aprovacao', etapaDesde: agora(), cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: g.solA === 'FORNECEDOR' && cpxMenor(g.cot || []) ? cpxMenor(g.cot || []).id : '', ger: {}, log: [],
         itens: its.map((f) => ({ fid: f.id, os: f.os, sec: f.sec, cli: f.cli, peca: f.peca, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]), prev: g.prevIt[f.id] || g.prev, orig: cpOrig(f) })) };
       cpLog(p, 'Enviado para aprovação' + (g.solA === 'FORNECEDOR' ? (cpxVenc(p) ? ' · cotação de ' + cpxVenc(p).fornecedor + ' · ' + money(+cpxVenc(p).valor) : ' · sem cotação') : '') + ' · ' + 'Pedido gerado · VERUP ' + verup + (valorPed ? ' · valor ' + money(valorPed) : '') + (pagto ? ' · pagamento ' + cpPagTxt(pagto) : '') + (g.solA === 'FORNECEDOR' && (g.cotArq || []).length ? ' · cotação anexada: ' + g.cotArq.map((x) => x.nome).join(', ') : '') + ' · ' + (g.solA === 'CLIENTE' ? 'solicitado ao cliente' + (para ? ' ' + para : '') : 'solicitado ao fornecedor') + ' · entrega até ' + dmy(g.prev));
       S.cp.pedidos.push(p);
@@ -1137,7 +1139,7 @@ export function criarCompras(ctx){
     if (s.t === 'papr') { const vv = (p.cotacoes || []).filter((c) => !c.reprovada), v = cpxVenc(p), forns = S.cp.forn.map((f) => f.nome).sort();
       return cpShell('Realizar compra · ' + p.id, 'Registrar compra realizada', '<div class="fbody cpsubf">' + fld('Quem fez a compra *', '<select id="cpsQuem">' + S.usuarios.map((u) => '<option' + (u === S.user ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>') + fld('Data da compra *', '<input type="date" id="cpsData" max="' + HOJE + '" value="' + HOJE + '">') +
         (p.solA === 'CLIENTE' ? '<p class="cphint">Pedido ao cliente' + (p.para ? ' ' + esc(p.para) : '') + ': depois de aprovado, vai para “Aguardando entrega do cliente”.</p>' : vv.length ? fld('Cotação aprovada *', '<select id="cpsCot">' + vv.map((c) => '<option value="' + c.id + '"' + (v && v.id === c.id ? ' selected' : '') + '>' + esc(c.fornecedor) + ' · ' + money(+c.valor) + (c.prazo ? ' · ' + c.prazo + ' dias' : '') + (c.pagamento ? ' · ' + esc(c.pagamento) : '') + '</option>').join('') + '</select>')
-          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-novo="1" autocomplete="off" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + (p.pagto ? '' : fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>'))) + (p.solA === 'CLIENTE' ? '' : '<p class="cphint">Ao salvar, a compra entra em Contas a pagar (no vencimento do pagamento) em destaque para o financeiro conferir.</p>') +
+          : fld('Fornecedor *', '<input id="cpsForn" data-cbx="cpsFornL" data-novo="1" autocomplete="off" value="' + esc(p.fornecedor || '') + '" placeholder="Sem cotação: escolha o fornecedor"><datalist id="cpsFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>') + (p.pagto ? '' : fld('Forma de pagamento', '<select id="cpsPagSel"><option value="">Selecionar (opcional)</option>' + CP_PAGS.map((x) => '<option>' + x + '</option>').join('') + '<option value="outro">Outro</option></select><input id="cpsPag" class="cppagout" placeholder="Escreva a forma de pagamento" hidden>'))) + (p.solA === 'CLIENTE' ? '' : '<p class="cphint">Ao salvar, a compra entra em Contas a pagar (no vencimento do pagamento) em destaque para o financeiro conferir.</p>') +
         '</div>', '<span class="grow"></span><button type="button" class="btn y" data-cpx="aprOk">Salvar compra</button>', '', true); }
     if (s.t === 'prep') return cpShell('Reprovar ' + p.id, 'Motivo da reprovação', '<div class="fbody cpsubf">' + fld('Motivo *', '<textarea id="cpsObs" rows="3"></textarea>') + '<p class="cphint">O pedido volta para Compras refazer a cotação. A cotação reprovada fica no histórico.</p></div>', '<span class="grow"></span><button type="button" class="btn del" data-cpx="repOk">Reprovar</button>', '', true);
     return '';
@@ -1565,6 +1567,7 @@ export function criarCompras(ctx){
     if (t.dataset && t.dataset.cppf) { const [tela, c] = t.dataset.cppf.split(':'); view.cp.pf[tela][c] = t.value; cpRerender(t.id); const n = document.getElementById(t.id); if (n && n.dataset.cbx) cbxOpen(n, false); return; }
     if (t.id === 'cpgQ') { view.cpg.q = t.value; cpRerender('cpgQ'); return; }
     if (t.id === 'cpgQi') { view.cpg.qIt = t.value; cpRerender('cpgQi'); return; }
+    if (t.id === 'cpgForn') { const a = cpG2Cab(); view.cpg.forn = t.value; if (a !== cpG2Cab()) cpRerender('cpgForn'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.id === 'cpgVerup') { const a = cpG2Cab(); view.cpg.verup = t.value; if (a !== cpG2Cab()) cpRerender('cpgVerup'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.dataset && t.dataset.cpgq) { view.cpg.qtd[t.dataset.cpgq] = t.value; cpG2Atualiza(); return; }
   });
@@ -1603,6 +1606,7 @@ export function criarCompras(ctx){
       if (t.dataset.cpgit) { const s = new Set(g.sel); t.checked ? s.add(t.dataset.cpgit) : s.delete(t.dataset.cpgit); g.sel = [...s]; render(); return; }
       if (t.dataset.cpgcx) { const c = cpG1Lista().find((x) => x.key === t.dataset.cpgcx), s = new Set(g.sel); if (c) c.abertos.forEach((f) => t.checked ? s.add(f.id) : s.delete(f.id)); g.sel = [...s]; render(); return; }
       if (t.id === 'cpgSolA') { g.solA = t.value; g.para = ''; render(); return; }
+      if (t.id === 'cpgForn') { const a = cpG2Cab(); g.forn = t.value.trim(); if (a !== cpG2Cab()) render(); else t.classList.toggle('cpreq', !g.forn); return; }
       if (t.id === 'cpgVerup') { g.verup = t.value.trim(); return; }
       if (t.id === 'cpgValor') { g.valor = t.value.trim(); return; }
       if (t.id === 'cpgPag') { g.pag = t.value; render(); if (t.value === 'outro') { const x = document.getElementById('cpgPagOut'); if (x) x.focus(); } return; }
