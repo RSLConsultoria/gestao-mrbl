@@ -2783,7 +2783,9 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   function cbxOpen(inp, all){
     const q = all ? '' : inp.value.trim().toUpperCase();
     let items = cbxOpts(inp); items = [...new Set(items)];
-    const f = q ? items.filter((x) => x.toUpperCase().includes(q)) : items;
+    // busca sem acento; número procura pelo código quando a opção é "00012 - NOME" (12 acha 00012, 00120…)
+    const NQ = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), qn = NQ(q), dig = /^\d+$/.test(qn);
+    const f = q ? items.filter((x) => { const m = dig && /^(\d+) - /.exec(x); return m ? (m[1].startsWith(qn) || String(+m[1]).startsWith(qn)) : NQ(x).includes(qn); }) : items;
     const host = document.getElementById('cbxHost');
     const cur = inp.value.trim().toUpperCase();
     const novo = inp.dataset.novo && cur && !items.some((x) => x.toUpperCase() === cur);

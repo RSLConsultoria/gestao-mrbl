@@ -80,6 +80,14 @@ export function criarCompras(ctx){
   const r2 = (v) => Math.round((+v || 0) * 100) / 100;
   const cpN = (v) => r2(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const cpNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  // Configurações › Compras › Fornecedores: busca por código ou nome (só esconde linhas, não redesenha a tela)
+  document.addEventListener('input', (e) => {
+    if (!e.target || e.target.id !== 'cpfBusca') return;
+    const q = cpNorm(e.target.value.trim()), dig = /^\d+$/.test(q); let n = 0;
+    document.querySelectorAll('#cpfTab tbody tr[data-q]').forEach((tr) => { const v = tr.dataset.q, m = /^(\d+) - /.exec(v);
+      const ok = !q || (dig && m ? (m[1].startsWith(q) || String(+m[1]).startsWith(q)) : v.includes(q)); tr.hidden = !ok; if (ok) n++; });
+    const st = document.getElementById('cpfBuscaN'); if (st) st.textContent = q ? n + (n === 1 ? ' fornecedor' : ' fornecedores') : '';
+  });
   const cpTipo = (nome) => { const n = cpNorm(nome).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); const c = CP_TIPOS.find((x) => x[2].test(n)); return c ? c[0] : 'outros'; };
   const cpTipoNome = (k) => (CP_TIPOS.find((x) => x[0] === k) || [k, 'Outros'])[1];
   const cpSec = (s) => s === 'SUP' ? 'Suprimentos' : s === 'ACABAMENTO' ? 'Acabamento' : 'Costura';
@@ -990,8 +998,9 @@ export function criarCompras(ctx){
         '<table class="ltab"><thead><tr><th>Tipo de produto</th><th class="r" style="width:220px">Precisa do diretor a partir de</th></tr></thead><tbody>' + CP_WA_TIPOS().map(([kk, nn]) => '<tr><td>' + esc(nn) + '</td><td class="r"><input class="cpwalim" data-wacfg="lim:' + kk + '" value="' + (+cfg.lim[kk] > 0 ? num(+cfg.lim[kk]) : '') + '" placeholder="sem limite" inputmode="decimal"></td></tr>').join('') + '</tbody></table>' +
         '<div class="lfoot cpwafoot"><span>Se o pedido tiver itens de tipos diferentes, vale o menor limite entre eles. Pedido ao cliente não passa por aqui (não tem valor).</span><span class="grow"></span><span id="cpwaSt" class="cpwa-st"></span><button type="button" class="btn y" id="cpwaSalvar">Salvar</button></div>';
     } else if (k === 'forn') {
-      h += '<table class="ltab"><thead><tr><th>Fornecedor</th><th>Endereço</th><th>Telefone</th><th>Contato</th><th></th></tr></thead><tbody><tr class="ladd"><td><input id="cpcfN" placeholder="Nome" autocomplete="off"></td><td><input id="cpcfE" placeholder="Endereço"></td><td><input id="cpcfT" placeholder="Telefone"></td><td><input id="cpcfC" placeholder="Contato"></td><td class="r"><button type="button" class="btn sm y" data-cp="cfgFornAdd">Adicionar</button></td></tr>' +
-        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc([f.endereco, f.cidade].filter(Boolean).join(' · ') || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
+      h += '<div class="cpfbusca"><input id="cpfBusca" type="search" placeholder="Buscar por código ou nome (ex.: 00012 ou CPFL)" autocomplete="off" aria-label="Buscar fornecedor"><span id="cpfBuscaN" class="m"></span></div>';
+      h += '<table class="ltab" id="cpfTab"><thead><tr><th>Fornecedor</th><th>Endereço</th><th>Telefone</th><th>Contato</th><th></th></tr></thead><tbody><tr class="ladd"><td><input id="cpcfN" placeholder="Nome" autocomplete="off"></td><td><input id="cpcfE" placeholder="Endereço"></td><td><input id="cpcfT" placeholder="Telefone"></td><td><input id="cpcfC" placeholder="Contato"></td><td class="r"><button type="button" class="btn sm y" data-cp="cfgFornAdd">Adicionar</button></td></tr>' +
+        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '" data-q="' + esc(cpNorm(f.nome)) + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc([f.endereco, f.cidade].filter(Boolean).join(' · ') || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
     } else if (k === 'adms') {
       h += '<table class="ltab"><tbody>' + S.usuarios.map((u) => '<tr><td>' + esc(u) + '</td><td class="r"><label class="cpchk"><input type="checkbox" data-cpadm="' + esc(u) + '"' + (S.cp.adms.includes(u) ? ' checked' : '') + '>aprova compras</label></td></tr>').join('') + '</tbody></table>';
     } else {

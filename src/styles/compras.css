@@ -476,3 +476,8 @@ body.cmpx .cpcard footer>span{flex:1;min-width:0}
 html:has(#modalHost .modal-bg){overflow:hidden!important;scrollbar-gutter:stable}
 html:has(#modalHost .modal-bg) body{overflow:hidden!important}
 @keyframes flashrow{0%,40%{background:#fff3c4}100%{background:transparent}}
+
+/* Configurações › Compras › Fornecedores: busca (11/12) */
+body.cmpx .cpfbusca,.cpfbusca{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.cpfbusca input{flex:1;max-width:420px}
+.cpfbusca .m{font-size:13px;color:var(--muted)}
