@@ -1133,10 +1133,10 @@ export function criarCompras(ctx){
     const wa = !rep ? cpWaInfo(p, 'ped') : null; b += cpWaBox(p, 'ped', wa);
     b += '<div class="cpobsbx">' + cpObs('cpPedObs').replace('class="ff cpobs"', 'class="ff cpobs cpobsx"') + '<div class="fa-obsact"><button type="button" class="btn" data-cp="pedObs">Salvar observação</button></div></div>';
     b += '<h3 class="cph3">Itens do pedido</h3>' + cpItensTab(p, os);
-    const dir = (!rep && !adm ? '<p class="cphint">Só quem tem perfil Administrador aprova (Configurações › Acessos).</p>' : '') + cpTl(p.log);
+    const dir = cpTl(p.log);
     const esq = view.cpxCanc ? '<span style="font-size:13px;color:var(--danger-ink)">Cancelar o pedido? As faltas voltam para a fila.</span><button type="button" class="btn del" data-cpx="cancOk">Sim, cancelar</button><button type="button" class="btn" data-cpx="cancNo">Não</button>' : '<button type="button" class="btn del ghost" data-cpx="canc">' + LIXO + 'Cancelar pedido</button>' + (adm ? '<button type="button" class="btn del ghost" data-cp="pedDel:' + esc(p.id) + '" title="Excluir o pedido (só Administrador)">' + LIXO + 'Excluir</button>' : '');
     const acts = rep ? (p.refazendo ? '<button type="button" class="btn y" data-cpx="reenv">Salvar e enviar para aprovação</button>' : '')
-      : '<button type="button" class="btn del" data-cpx="rep"' + (adm ? '' : ' disabled title="Só o ADM reprova"') + '>Reprovar</button><button type="button" class="btn y" data-cpx="apr"' + (!adm ? ' disabled title="Só o ADM aprova"' : cpWaTrava(wa) ? ' disabled title="Falta o “aprovado” do diretor pelo WhatsApp"' : '') + '>Realizar compra</button>';
+      : '<button type="button" class="btn del" data-cpx="rep">Reprovar</button><button type="button" class="btn y" data-cpx="apr"' + (cpWaTrava(wa) ? ' disabled title="Falta o “aprovado” do diretor pelo WhatsApp"' : '') + '>Realizar compra</button>';
     return cpShell('Faltas · ' + CPX_ET[p.etapa], 'Pedido ' + esc(p.id) + ' · ' + esc(cpVer(p) || (p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor')), '<div class="egrid cpg2"><div>' + b + '</div><div class="cpdir">' + dir + '</div></div>', esq + '<button type="button" class="btn" data-cp="pdf:' + esc(p.id) + '">PDF do pedido</button><span class="grow"></span>' + acts, 'xwide') + cpSubHTML();
   }
   function cpxSub(s){
