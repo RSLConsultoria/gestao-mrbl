@@ -39,7 +39,7 @@ export function criarCompras(ctx){
       '<span class="grow"></span><button type="button" class="btn y" data-cp="fornNovoSalvar">Salvar fornecedor</button>', '', true).replace('data-cp="subx"', 'data-cp="fornNovoX"'); }
   document.addEventListener('cbxcria', (e) => { const t = e.target; if (!t || !/^cp[gs]Forn$/.test(t.id)) return; view.cpFornNovo = { campo: t.id, nome: t.value.trim() }; render(); setTimeout(() => { const n = document.getElementById(view.cpFornNovo && view.cpFornNovo.nome ? 'cpfnT' : 'cpfnN'); if (n) n.focus(); }, 0); });
   // faltas marcadas no card da caixa para entrar no pedido (começa com todas; o que ficar desmarcado continua como falta)
-  function cpCxSel(c){ const v = view.cpCxSel; if (!v || v.key !== c.key) view.cpCxSel = { key: c.key, ids: c.abertos.map((f) => f.id) };
+  function cpCxSel(c){ const v = view.cpCxSel; if (!v || v.key !== c.key) view.cpCxSel = { key: c.key, ids: [] };
     const ab = new Set(c.abertos.map((f) => f.id)); view.cpCxSel.ids = view.cpCxSel.ids.filter((id) => ab.has(id)); return new Set(view.cpCxSel.ids); }
   document.addEventListener('change', (e) => { const t = e.target; if (!t.dataset || !(t.dataset.cpcxsel || t.dataset.cpcxall) || !view.cpCxSel) return; e.stopPropagation();
     const c = cpCaixas(cpPedMap()).find((x) => x.key === view.cpCxSel.key); if (!c) return; const s = cpCxSel(c);
@@ -313,7 +313,7 @@ export function criarCompras(ctx){
     const cx = cpCaixas(m).filter((c) => c.abertos.length).map((c) => Object.assign({}, c, { abertos: c.abertos.filter(itemOk) })).filter((c) => c.abertos.length &&
       (!F.st || c.et === F.st) && (!F.cli || c.cli === F.cli) && (!(F.dem || []).length || F.dem.includes(cpDem(c.itens))) &&
       (!q || cpNorm(c.os + ' ' + c.peca + ' ' + c.cli + ' ' + c.ref + ' ' + c.abertos.map((f) => f.item + ' ' + f.cor).join(' ')).includes(q)));
-    const peds = S.cp.pedidos.filter((p) => p.etapa !== 'cancelado' && (['aguardando', 'aprovacao', 'reprovado'].includes(p.etapa) || cpDias(p.rec && p.rec.data) <= 30)).filter((p) =>
+    const peds = S.cp.pedidos.filter((p) => p.etapa !== 'cancelado' && (soBusca || ['aguardando', 'aprovacao', 'reprovado'].includes(p.etapa) || cpDias(p.rec && p.rec.data) <= 30)).filter((p) =>
       (!F.st || p.itens.some((i) => i.orig === F.st)) && (!(F.dem || []).length || F.dem.includes(cpDem(p.itens))) && (!F.cli || p.itens.some((i) => i.cli === F.cli)) && (!tipos.size || p.itens.some((i) => tipos.has(cpTipo(i.item)))) &&
       (!q || cpNorm(p.id + ' ' + (p.verup || '') + ' ' + p.para + ' ' + p.resp + ' ' + p.itens.map((i) => i.os + ' ' + i.item + ' ' + i.cor + ' ' + i.cli).join(' ')).includes(q)));
     return { cx, peds };
@@ -400,9 +400,9 @@ export function criarCompras(ctx){
   const msfBtnG = (id, k, vazio) => { const g = view.cpg, o = (g.opc || {})[k] || [], sel = g[k] || []; return '<button type="button" class="cpmbtn msfb' + (sel.length ? ' on' : '') + '" id="' + id + '" data-msf="g:' + k + '" aria-haspopup="dialog" aria-expanded="false"><span>' + MSF_G[k] + '</span><b>' + esc(msfTxt(sel, o, vazio)) + '</b></button>'; };
   // planilha: cada coluna tem filtro com busca e seleção múltipla
   // Colunas numéricas: filtro só digitado, sem lista de opções.
-  const CP_PF_LIVRE = ['qtd', 'val'];
+  const CP_PF_LIVRE = ['qtd', 'val', 'dcp', 'drc'];
   // Largura fixa de cada coluna da planilha (px); o texto quebra dentro da célula.
-  const CP_PF_W = { dem: 150, prio: 168, peca: 210, os: 92, cli: 140, item: 250, cor: 130, qtd: 120, ped: 100, sol: 120, forn: 150, st: 180, et: 170, prev: 96, dest: 120, resp: 130, rc: 104, tit: 240, setor: 120, nec: 104, pc: 104, val: 116, dv: 104, its: 280, nf: 96, cri: 100, dev: 110 };
+  const CP_PF_W = { dcp: 112, cqm: 130, drc: 112, dem: 150, prio: 168, peca: 210, os: 92, cli: 140, item: 250, cor: 130, qtd: 120, ped: 100, sol: 120, forn: 150, st: 180, et: 170, prev: 96, dest: 120, resp: 130, rc: 104, tit: 240, setor: 120, nec: 104, pc: 104, val: 116, dv: 104, its: 280, nf: 96, cri: 100, dev: 110 };
   // Ordem das colunas escolhida pelo usuário (arrastar o cabeçalho). Fica salva neste navegador.
   const CP_COLK = 'mrbl.cpColOrd';
   let cpColOrd = (() => { try { return JSON.parse(localStorage.getItem(CP_COLK)) || {}; } catch (e) { return {}; } })();
@@ -450,17 +450,20 @@ export function criarCompras(ctx){
     h += '</tbody></table></div><div class="cpfoot"><span>' + vis.length + (vis.length === rows.length ? ' linhas' : ' linhas filtradas (de ' + rows.length + ')') + (opts && opts.nota ? ' · ' + opts.nota : '') + '</span>' + pager + '</div></section>';
     return h;
   }
+  // Valor do pedido na planilha. Subpedido (parte que chegou) mostra o valor do pedido de origem, indicando qual é.
+  function cpPlanVal(p){ if (p.valor != null && p.valor !== '') return money(+p.valor); let o = p, n = 0; while (o && o.paiId && n++ < 10) o = S.cp.pedidos.find((x) => x.id === o.paiId); return o && o !== p && o.valor != null && o.valor !== '' ? money(+o.valor) + ' (total do ' + o.id + ')' : ''; }
+  const CP_ET_KAN = ['Solicitações de Compras', 'Aguardando aprovação', 'Aguardando entrega do cliente', 'Aguardando entrega do fornecedor', 'Concluído'];
   function cpPlanF(cx, peds, ax){
     const m = cpPedMap(), rows = [], DN = { avi: ['Aviamento', '#E8730C'], tec: ['Tecido/entretela', '#E2B714'], sup: ['Suprimentos', '#7B4FC9'] };
     const dH = (d) => DN[d] ? '<span class="cpdemc"><i style="background:' + DN[d][1] + '"></i>' + DN[d][0] + '</span>' : '—';
     cx.forEach((c) => { const p = cpPrio(c.os), dm0 = cpDem(c.itens); c.abertos.forEach((f) => rows.push({ sel: ax ? '' : f.id, open: (ax ? 'axcx:' : 'cx:') + c.key,
-      v: { dem: (DN[dm0] || [''])[0], prio: p.niv ? CP_PRION[p.niv] : '', peca: c.peca, os: c.os, cli: c.cli, item: f.item, cor: cpCorTxt(f), qtd: cpQtd(f, cpAPedir(f, m)), ped: '', sol: '', forn: '', st: CP_ETQ[cpOrig(f)] || '', et: 'Necessita de reposição', prev: '', dest: '', resp: '' },
+      v: { dem: (DN[dm0] || [''])[0], prio: p.niv ? CP_PRION[p.niv] : '', peca: c.peca, os: c.os, cli: c.cli, item: f.item, cor: cpCorTxt(f), qtd: cpQtd(f, cpAPedir(f, m)), ped: '', sol: '', forn: '', st: CP_ETQ[cpOrig(f)] || '', et: 'Solicitações de Compras', prev: '', dest: '', resp: '', dcp: '', cqm: '', val: '', drc: '' },
       h: { dem: dH(dm0), prio: cpPrioPill(p, false) || '—' } })); });
     peds.forEach((p) => { const dp = cpDem(p.itens); p.itens.forEach((i) => { const pr = cpPrio(i.os), late = p.etapa === 'aguardando' && (i.prev || p.prev) < HOJE;
       rows.push({ open: ax ? 'axcx:' + i.os + '|' + i.sec : 'ped:' + p.id, late,
-        v: { dem: (DN[dp] || [''])[0], prio: pr.niv ? CP_PRION[pr.niv] : '', peca: i.peca, os: i.os, cli: i.cli, item: i.item, cor: cpCorTxt(i), qtd: cpQL(i.item, i.un, i.qtd, cpGpc(cpFalta(i.fid))), ped: p.id, sol: p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor', forn: cpPara(p) + (p.verup ? ' · ' + cpVer(p) : ''), st: CP_ETQ[i.orig] || '', et: CPX_ET[p.etapa] ? CPX_ET[p.etapa] : p.etapa === 'concluido' ? 'Concluído' : p.solA === 'CLIENTE' ? 'Aguardando entrega do cliente' : 'Aguardando entrega do fornecedor', prev: dm(i.prev || p.prev), dest: p.local, resp: p.resp },
+        v: { dem: (DN[dp] || [''])[0], prio: pr.niv ? CP_PRION[pr.niv] : '', peca: i.peca, os: i.os, cli: i.cli, item: i.item, cor: cpCorTxt(i), qtd: cpQL(i.item, i.un, i.qtd, cpGpc(cpFalta(i.fid))), ped: p.id, sol: p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor', forn: cpPara(p) + (p.verup ? ' · ' + cpVer(p) : ''), st: CP_ETQ[i.orig] || '', et: CPX_ET[p.etapa] ? 'Aguardando aprovação' : p.etapa === 'concluido' ? 'Concluído' : p.solA === 'CLIENTE' ? 'Aguardando entrega do cliente' : 'Aguardando entrega do fornecedor', prev: dm(i.prev || p.prev), dest: p.local, resp: p.resp, dcp: p.aprov && p.aprov.data ? dmy(p.aprov.data) : '', cqm: p.aprov && p.aprov.data ? p.aprov.quem || '' : '', val: cpPlanVal(p), drc: p.etapa === 'concluido' && p.rec && p.rec.data ? dmy(p.rec.data) : '' },
         h: { dem: dH(dp), prio: cpPrioPill(pr, false) || '—' } }); }); });
-    return cpPlan(ax ? 'axs' : 'cpf', [['dem', 'Cor do card', '', ['Aviamento', 'Tecido/entretela', 'Suprimentos']], ['prio', 'Prioridade', '', ['muito alta', 'alta', 'média', 'baixa']], ['peca', 'Peça'], ['os', 'OS', 'num'], ['cli', 'Cliente'], ['item', 'Item', 'w'], ['cor', 'Cor'], ['qtd', 'Qtd', 'r num'], ['ped', 'Pedido', 'num'], ['sol', 'Solicitado a'], ['forn', 'Fornecedor', 'w2'], ['st', 'Status'], ['et', 'Etapa'], ['prev', 'Previsão', 'num'], ['dest', 'Destino'], ['resp', 'Responsável']], rows,
+    return cpPlan(ax ? 'axs' : 'cpf', [['dem', 'Cor do card', '', ['Aviamento', 'Tecido/entretela', 'Suprimentos']], ['prio', 'Prioridade', '', ['muito alta', 'alta', 'média', 'baixa']], ['peca', 'Peça'], ['os', 'OS', 'num'], ['cli', 'Cliente'], ['item', 'Item', 'w'], ['cor', 'Cor'], ['qtd', 'Qtd', 'r num'], ['ped', 'Pedido', 'num'], ['sol', 'Solicitado a'], ['forn', 'Fornecedor', 'w2'], ['st', 'Status'], ['et', 'Etapa', '', CP_ET_KAN], ['prev', 'Previsão', 'num'], ['dest', 'Destino'], ['resp', 'Responsável']].concat(ax ? [] : [['dcp', 'Comprado em', 'num'], ['cqm', 'Comprado por'], ['val', 'Valor do pedido', 'r num'], ['drc', 'Recebido em', 'num']]), rows,
       ax ? { vazio: 'Nenhuma falta nem pedido.', nota: 'Clique na linha para abrir a caixa. Linha vermelha: previsão passou e o material não chegou.' } : { check: true, vazio: 'Nenhuma falta nem pedido.', nota: 'Marque as faltas e clique em Inserir pedido, no topo. Linha vermelha: previsão passou e o material não chegou.' });
   }
 
@@ -493,7 +496,7 @@ export function criarCompras(ctx){
     if (peds.length) b += '<h3 class="cph3">' + (pcp ? 'Já pedidos por Compras' : 'Já pedidos') + '</h3><table class="cprpt cpcxt"><colgroup><col style="width:12%"><col style="width:34%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:17%"></colgroup><thead><tr><th>Pedido</th><th>Item</th><th class="r">Qtd</th><th>Para</th><th>' + (pcp ? 'Prazo acordado' : 'Previsão') + '</th><th>Situação</th></tr></thead><tbody>' + cxHead(6) +
       peds.flatMap((x) => x.itens.filter((i) => i.os === c.os && i.sec === c.sec).map((i) => '<tr data-cp="ped:' + x.id + '" class="clk"><td class="num"><b>' + esc(x.id) + '</b></td><td>' + esc(i.item) + '</td><td class="r num">' + cpQH(cpQL(i.item, i.un, i.qtd, cpGpc(cpFalta(i.fid)))) + '</td><td title="' + esc(cpPara(x) + (x.verup ? ' · ' + cpVer(x) : '')) + '">' + esc(cpPara(x)) + '</td><td class="num">' + (i.prev || x.prev ? dm(i.prev || x.prev) : '—') + '</td><td><span class="cpstx ' + stP(x, i)[0] + '">' + stP(x, i)[1] + '</span></td></tr>')).join('') + '</tbody></table>';
     const foot = (volta ? '<button type="button" class="btn" data-cxvolta="1">‹ ' + esc(vLab) + '</button>' : '') + (pcp ? '<span class="cphint">Acompanhamento. Quem gera o pedido é a equipe de Compras.</span><span class="grow"></span>' + (c.abertos.length ? '<button type="button" class="btn" data-px="cobrar:' + esc(key) + '">✉ Cobrar Compras</button>' : '')
-      : (sm && cpxAdm() ? '<button type="button" class="btn del ghost" data-cp="supDel:' + esc(key) + '" title="Excluir a solicitação (só Administrador)">' + LIXO + 'Excluir</button>' : '') + '<span class="cphint">' + (sm ? 'Solicitação de suprimentos · material de uso da fábrica, sem OS.' : 'As faltas vêm da aba Aviamentos do almoxarifado.') + '</span><span class="grow"></span>' + (c.abertos.length ? '<button type="button" class="btn y" data-cp="gerarCx:' + esc(key) + '"' + (cpCxSel(c).size ? '' : ' disabled') + '>' + (cpCxSel(c).size === c.abertos.length ? (sm ? 'Inserir pedido destes itens' : 'Inserir pedido destas faltas') : 'Inserir pedido de ' + cpCxSel(c).size + ' de ' + c.abertos.length + (c.abertos.length === 1 ? ' item' : ' itens')) + '</button>' : ''));
+      : (sm && cpxAdm() ? '<button type="button" class="btn del ghost" data-cp="supDel:' + esc(key) + '" title="Excluir a solicitação (só Administrador)">' + LIXO + 'Excluir</button>' : '') + '<span class="cphint">' + (sm ? 'Solicitação de suprimentos · material de uso da fábrica, sem OS.' : 'As faltas vêm da aba Aviamentos do almoxarifado.') + '</span><span class="grow"></span>' + (c.abertos.length ? '<button type="button" class="btn y" data-cp="gerarCx:' + esc(key) + '"' + (cpCxSel(c).size ? '' : ' disabled') + '>' + (!cpCxSel(c).size ? 'Marque as faltas do pedido' : cpCxSel(c).size === c.abertos.length ? (sm ? 'Inserir pedido destes itens' : 'Inserir pedido destas faltas') : 'Inserir pedido de ' + cpCxSel(c).size + ' de ' + c.abertos.length + (c.abertos.length === 1 ? ' item' : ' itens')) + '</button>' : ''));
     return cpShell(pcp ? 'Faltas da OS · status com Compras' : (cpIsSup(c.os) ? 'Solicitação de suprimentos' : 'Solicitações de Compras · consulta'), esc(cpOsL(c.os)) + ' · ' + esc(c.peca), b, foot, 'xwide');
   }
   // padrão dos modais com linha do tempo: observação fica na coluna da esquerda (com os campos) e a direita é só a linha do tempo
@@ -1385,7 +1388,7 @@ export function criarCompras(ctx){
       case 'tipos': view.cp.tipoOpen = !view.cp.tipoOpen; render(); return;
       case 'tiposLimpar': view.cp.f.tipos = []; render(); return;
       case 'limparF': view.cp.f = { q: '', st: '', tipos: [], cli: '', dem: [], vis: view.cp.f.vis }; const q = document.getElementById('cpQ'); if (q) q.value = ''; render(); return;
-      case 'cx': view.cxVolta = view.modal && view.modal !== 'cp:cx' ? view.modal : null; view.cpCx = arg; view.modal = 'cp:cx'; view.cpSub = null; render(); return;
+      case 'cx': view.cpCxSel = null; view.cxVolta = view.modal && view.modal !== 'cp:cx' ? view.modal : null; view.cpCx = arg; view.modal = 'cp:cx'; view.cpSub = null; render(); return;
       case 'ped': view.cpPed = arg; view.modal = 'cp:ped'; view.cpSub = null; render(); return;
       case 'rc': cpRcAbrir(arg); return;
       case 'dv': cpDvAbrir(arg); return;
