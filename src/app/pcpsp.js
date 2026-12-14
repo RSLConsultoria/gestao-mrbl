@@ -859,7 +859,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     b += facpModalExtra(p, !novo);
     const off = facpOff(p.os);
     if (off.length && novo) b += '<div class="cpalert lil"><b>Esta OS está no Off acabamento</b><span>Semana ' + esc(off.map((w) => w.label).join(', ')) + '.</span></div>';
-    const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })());
+    const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })()) + '<button type="button" class="btn" data-facp="fichaped:' + esc(p.id) + '">Abrir ficha</button>';
     return cpShell('PCP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : '<div class="fa-obsq"><textarea id="fpeObs" rows="2" placeholder="Nova observação (Enter registra na linha do tempo)"></textarea><button type="button" class="btn y sm" data-facp="obsok">Registrar</button></div>') + (novo ? '' : facpTlDual(p)) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide' + (novo ? '' : ' fa-pmod'));
   }
   // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
@@ -913,8 +913,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       (view.facpFUDraft || (view.facpFUDraft = {})).obs = ta.value; ta.dispatchEvent(new Event('input', { bubbles: true }));
       const ls = ta.value.split('\n'); let pos = 0; for (const l of ls) { if (/^OS .*:\s*$/.test(l)) { pos += l.length; break; } pos += l.length + 1; } pos = Math.min(pos, ta.value.length);
       ta.focus(); ta.setSelectionRange(pos, pos); return; }
-    if (a === 'ficha') { facpAlLer(); view.facpFichaId = arg; view.modal = 'facpFicha'; fichaCarregar(arg); render(); return; }
-    if (a === 'fichavolta') { view.modal = 'facpAloc'; render(); return; }
+    if (a === 'fichaped') { view.facpFichaVolta = 'facp'; view.facpFichaId = arg; view.modal = 'facpFicha'; fichaCarregar(arg); render(); return; }
+    if (a === 'ficha') { facpAlLer(); view.facpFichaVolta = 'facpAloc'; view.facpFichaId = arg; view.modal = 'facpFicha'; fichaCarregar(arg); render(); return; }
+    if (a === 'fichavolta') { view.modal = view.facpFichaVolta || 'facpAloc'; render(); return; }
     if (a === 'fichapdf') { fichaImprimir(); return; }
     if (a === 'cardvolta') { view.modal = 'facpFU'; view.facpCardVolta = null; render(); return; }
     if (a === 'acalt' || a === 'acn') { view.facpAcId = arg; view.facpAcD = {}; view.facpAcVer = a === 'acn'; view.modal = 'facpAcAlt'; render(); return; }
@@ -1518,7 +1519,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       : '<p class="cphint" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · páginas: ' + st.dados.paginas.map((x) => esc(FICHA_TIT[fSem(x.nome)] || x.nome)).concat(['ACABAMENTO']).join(', ') + '</p>' +
         '<iframe id="faFichaIf" class="fa-fichaif" title="Ficha técnica" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
     if (st.html) setTimeout(() => { const f = document.getElementById('faFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
-    return cpShell('PCP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">‹ Voltar à alocação</button><span class="grow"></span>' +
+    return cpShell('PCP · Ficha técnica', 'OS ' + esc(p.os) + ' · ' + esc(p.desc), corpo, '<button type="button" class="btn" data-facp="fichavolta">' + (view.facpFichaVolta === 'facp' ? '‹ Voltar ao card da OS' : '‹ Voltar à alocação') + '</button><span class="grow"></span>' +
       (st.html ? '<button type="button" class="btn y" data-facp="fichapdf">Baixar PDF</button>' : st.erro ? '<button type="button" class="btn" data-facp="ficha:' + esc(p.id) + '">Tentar de novo</button>' : ''), 'xwide fa-fichm');
   }
   function fichaImprimir(){ const f = document.getElementById('faFichaIf'); if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } }
