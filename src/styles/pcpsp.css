@@ -830,6 +830,9 @@ body.pcpx .fa-pmod .pr-dt div.pr-sub,body.pcpx .fa-alm .pr-dt div.pr-sub{display
 .ofc-ct b.num{font-size:15px}
 .ofc-ct.ofc-sem{background:#fffaf0;border-color:#f0dc9a;color:#7a5a00}
 .ofc-ct .grow{flex:1}
+.ofc-top{display:flex;align-items:center;gap:12px;margin:14px 0 12px}
+.ofc-top .gsearch{display:flex;align-items:center;gap:6px}
+.ofc-sub{flex:1;color:var(--muted,#5b6473);font-size:14px}
 .ofc-tab td small{display:block;color:var(--muted,#5b6473);font-size:12px;margin-top:2px}
 .ofc-g{display:grid;gap:10px;margin-bottom:12px}
 .ofc-g4{grid-template-columns:1.3fr 1fr 1fr 1.3fr}

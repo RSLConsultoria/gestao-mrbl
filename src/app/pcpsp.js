@@ -1760,18 +1760,17 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       (c.tel && c.tel2 ? '<span class="num">' + esc(c.tel2) + '</span>' : '') + (c.contato ? '<span>Falar com <b>' + esc(c.contato) + '</b></span>' : '') +
       '<span class="grow"></span><button type="button" class="lnk" data-ofcad="' + esc(of) + '">Editar cadastro</button></div>';
   }
-  function renderCad(){
-    const app = document.getElementById('app'), bn = document.getElementById('btnNew'); if (bn) bn.hidden = true;
+  // Configurações › Oficinas (pedido do Lucca, 14/12: o cadastro fica em Configurações, não no menu do PCP)
+  function cadHtml(){
     const q = cpNorm(view.ofCadQ || '').trim(), todas = ofLista();
     const L = todas.filter((of) => !q || cpNorm([of].concat(Object.values(ofCad(of))).join(' ')).includes(q));
     const comTel = todas.filter((of) => ofCad(of).tel || ofCad(of).tel2).length;
-    let h = '<div class="today"><h1>Cadastro de oficinas</h1><span class="sub"><b>' + todas.length + '</b> oficinas · <b>' + comTel + '</b> com telefone · o telefone aparece no follow-up</span></div>';
-    h += '<div class="cptool cptop fa-top"><div class="gsearch" style="max-width:320px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="ofcQ" value="' + esc(view.ofCadQ || '') + '" placeholder="Buscar oficina, contato, cidade" autocomplete="off"></div><span class="grow"></span><button type="button" class="btn y" data-ofcnova="1">+ Nova oficina</button></div>';
+    let h = '<div class="ofc-top"><span class="ofc-sub"><b>' + todas.length + '</b> oficinas · <b>' + comTel + '</b> com telefone · o telefone aparece no follow-up do PCP</span><div class="gsearch" style="max-width:320px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="ofcQ" value="' + esc(view.ofCadQ || '') + '" placeholder="Buscar oficina, contato, cidade" autocomplete="off"></div><span class="grow"></span><button type="button" class="btn y" data-ofcnova="1">+ Nova oficina</button></div>';
     h += '<section class="panel fa-tb"><table class="fa-tab ofc-tab"><colgroup><col style="width:17%"><col style="width:14%"><col style="width:15%"><col><col style="width:16%"></colgroup><thead><tr><th>Oficina</th><th>Contato</th><th>Telefone</th><th>Endereço</th><th>Observações</th></tr></thead><tbody>' +
       (L.length ? L.map((of) => { const c = ofCad(of), e = ofEnd(c);
         return '<tr class="clk" data-ofcad="' + esc(of) + '" title="Editar o cadastro"><td><b>' + esc(of) + '</b></td><td>' + (c.contato ? esc(c.contato) : '<span class="fa-mut">—</span>') + '</td><td class="num">' + (c.tel || c.tel2 ? esc(c.tel || c.tel2) + (c.tel && c.tel2 ? '<small>' + esc(c.tel2) + '</small>' : '') : '<span class="fa-mut">—</span>') + '</td><td>' + (e ? esc(e) : '<span class="fa-mut">—</span>') + (c.email ? '<small>' + esc(c.email) + '</small>' : '') + '</td><td>' + (c.obs ? esc(c.obs) : '<span class="fa-mut">—</span>') + '</td></tr>'; }).join('')
         : '<tr><td colspan="5" class="cpempty">Nenhuma oficina' + (q ? ' com essa busca' : '') + '.</td></tr>') + '</tbody></table></section>';
-    app.innerHTML = h;
+    return h;
   }
   function ofCadModal(){
     const novo = !!view.ofCadNovo, of = view.ofCadOf || '', c = novo ? {} : ofCad(of);
@@ -1895,13 +1894,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
       if (facpF().vis === 'prod') { renderProd(); return; }
-      if (facpF().vis === 'cad') { renderCad(); return; }
       renderFacp();
     },
+    cfgOf: () => cadHtml(),
     ehModal: (m) => Object.prototype.hasOwnProperty.call(MODAIS, m || ''),
     modal(){ const f = MODAIS[view.modal]; return f ? f() : ''; },
     // menu: os três itens apontam para a mesma tela, cada um numa visão
-    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod' || F.vis === 'cad') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
+    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
     pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
     // número no menu: produtos para alocar
     badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}

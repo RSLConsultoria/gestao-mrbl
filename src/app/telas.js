@@ -998,7 +998,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     // Diretoria, RH e PCP SP: cantos retos e sem a busca de contas no topo
     document.body.classList.toggle('dirx', DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela));
     document.body.classList.toggle('pfx', FAT_TELAS.includes(view.tela) || !!(FAT && FAT.ehModal(view.modal)));
-    document.body.classList.toggle('pcpx', PCPSP_TELAS.includes(view.tela) || !!(PCP && PCP.ehModal(view.modal)));
+    document.body.classList.toggle('pcpx', PCPSP_TELAS.includes(view.tela) || !!(PCP && PCP.ehModal(view.modal)) || (view.tela === 'cfg' && view.cfgTab === 'of'));
     document.body.classList.toggle('cpx', PCPSP_TELAS.includes(view.tela)); document.body.dataset.vtela = view.tela || '';
     document.body.classList.toggle('cmpx', CMP_TELAS.includes(view.tela) || !!(CMP && CMP.ehModal(view.modal)) || (view.tela === 'cfg' && view.cfgTab === 'cp'));
     { const cs = document.getElementById('cpSearchBox'); if (cs) cs.hidden = !CMP_TELAS.includes(view.tela); }
@@ -1196,12 +1196,12 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const app = document.getElementById('app');
     // abas por módulo: Minha conta para todos; Listas e Previsões com Financeiro; Diretoria com Diretoria; Acessos e Usuários só administrador
     const m = modsDe(S.acesso, S.user), adm = m.includes('cfg');
-    const abas = [['conta', 'Minha conta', true], ['listas', 'Listas de fornecedores', adm || m.includes('fin')], ['prev', 'Previsões', adm || m.includes('fin')], ['ac', 'Acessos', adm], ['dir', 'Diretoria', adm || m.includes('dir')], ['rh', 'RH', !!S.colaboradores && (adm || m.includes('rh'))], ['cp', 'Compras', !!S.cmp && (adm || m.includes('cmp'))], ['logs', 'Usuários e logs', adm]].filter((x) => x[2]);
+    const abas = [['conta', 'Minha conta', true], ['listas', 'Listas de fornecedores', adm || m.includes('fin')], ['prev', 'Previsões', adm || m.includes('fin')], ['ac', 'Acessos', adm], ['dir', 'Diretoria', adm || m.includes('dir')], ['rh', 'RH', !!S.colaboradores && (adm || m.includes('rh'))], ['cp', 'Compras', !!S.cmp && (adm || m.includes('cmp'))], ['of', 'Oficinas', !!S.pcp && !!PCP && (adm || m.includes('pcpsp'))], ['logs', 'Usuários e logs', adm]].filter((x) => x[2]);
     if (!abas.some((x) => x[0] === view.cfgTab)) view.cfgTab = abas.some((x) => x[0] === 'listas') ? 'listas' : abas[0][0];
     const tab = view.cfgTab;
     let h = '<div class="today"><h1>Configurações</h1></div>';
     h += '<div class="seg" role="tablist" aria-label="Seções">' + abas.map(([k, n]) => '<button type="button" role="tab" data-cfgtab="' + k + '" aria-selected="' + (tab === k) + '">' + n + (k === 'prev' && reviewPending() ? ' <i class="dotp" title="Revisão pendente"></i>' : '') + '</button>').join('') + '</div>';
-    h += tab === 'prev' ? cfgPrev() : tab === 'logs' ? cfgLogs() : tab === 'conta' ? cfgConta() : tab === 'ac' ? cfgAcessos() : tab === 'dir' ? DIR.cfg() : tab === 'rh' ? RH.cfg() : tab === 'cp' ? CMP.cfg() : cfgListas();
+    h += tab === 'prev' ? cfgPrev() : tab === 'logs' ? cfgLogs() : tab === 'conta' ? cfgConta() : tab === 'ac' ? cfgAcessos() : tab === 'dir' ? DIR.cfg() : tab === 'rh' ? RH.cfg() : tab === 'cp' ? CMP.cfg() : tab === 'of' ? PCP.cfgOf() : cfgListas();
     app.innerHTML = h;
   }
   function cfgListas(){
