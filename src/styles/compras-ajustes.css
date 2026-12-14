@@ -30,3 +30,7 @@ body.cmpx .cpplan table.cpgrid{border-collapse:separate;border-spacing:0}
 body.cmpx .cpcxt th.ck,body.cmpx .cpcxt td.ck{text-align:center;padding-left:4px;padding-right:4px}
 body.cmpx .cpcxt td.ck input,body.cmpx .cpcxt th.ck input{width:16px;height:16px!important;min-height:0!important;accent-color:var(--navy,#14287A);cursor:pointer;margin:0}
 body.cmpx .cpcxt tbody tr:has(td.ck input:checked) td{background:rgba(20,40,122,.06)}
+
+/* pedido ao cliente (sem Animale): botão do e-mail pronto */
+body.cmpx .cpemailbox{display:flex;align-items:center;gap:12px;margin-top:10px}
+body.cmpx .cpemailbox .cphint{margin:0}

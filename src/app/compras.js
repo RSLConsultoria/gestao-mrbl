@@ -80,14 +80,6 @@ export function criarCompras(ctx){
   const r2 = (v) => Math.round((+v || 0) * 100) / 100;
   const cpN = (v) => r2(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const cpNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-  // Configurações › Compras › Fornecedores: busca por código ou nome (só esconde linhas, não redesenha a tela)
-  document.addEventListener('input', (e) => {
-    if (!e.target || e.target.id !== 'cpfBusca') return;
-    const q = cpNorm(e.target.value.trim()), dig = /^\d+$/.test(q); let n = 0;
-    document.querySelectorAll('#cpfTab tbody tr[data-q]').forEach((tr) => { const v = tr.dataset.q, m = /^(\d+) - /.exec(v);
-      const ok = !q || (dig && m ? (m[1].startsWith(q) || String(+m[1]).startsWith(q)) : v.includes(q)); tr.hidden = !ok; if (ok) n++; });
-    const st = document.getElementById('cpfBuscaN'); if (st) st.textContent = q ? n + (n === 1 ? ' fornecedor' : ' fornecedores') : '';
-  });
   const cpTipo = (nome) => { const n = cpNorm(nome).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); const c = CP_TIPOS.find((x) => x[2].test(n)); return c ? c[0] : 'outros'; };
   const cpTipoNome = (k) => (CP_TIPOS.find((x) => x[0] === k) || [k, 'Outros'])[1];
   const cpSec = (s) => s === 'SUP' ? 'Suprimentos' : s === 'ACABAMENTO' ? 'Acabamento' : 'Costura';
@@ -516,7 +508,7 @@ export function criarCompras(ctx){
     const p = S.cp.pedidos.find((x) => x.id === view.cpPed); if (!p) { view.modal = null; return ''; }
     if (CPX_ET[p.etapa]) return cpxModalAp(p);
     const os = [...new Set(p.itens.map((i) => i.os))];
-    let b = '<div class="cpinfo cpinfo4">' + [['Pedido', p.id], ['Solicitado ao', p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor' + (p.para ? ' · ' + p.para : '')], ['Nº pedido VERUP', p.verup], ['Valor do pedido', p.valor ? money(p.valor) : '—'], ['Pagamento', cpPagTxt(p.pagto) || '—'], ['Previsão de entrega', dmy(p.prev)], ['Gerado por', p.resp]].concat(p.local ? [['Local de entrega', p.local]] : []).map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v || '—') + '</b></div>').join('') + '</div>' + ((p.cotArq || []).length ? '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>' : '');
+    let b = '<div class="cpinfo cpinfo4">' + [['Pedido', p.id], ['Solicitado ao', p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor' + (p.para ? ' · ' + p.para : '')], (p.solA === 'CLIENTE' ? ['Nº do chamado', p.chamado || (p.verup ? 'VERUP ' + p.verup : 'Pedido por e-mail')] : ['Nº pedido VERUP', p.verup]), ['Valor do pedido', p.valor ? money(p.valor) : '—'], ['Pagamento', cpPagTxt(p.pagto) || '—'], ['Previsão de entrega', dmy(p.prev)], ['Gerado por', p.resp]].concat(p.local ? [['Local de entrega', p.local]] : []).map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v || '—') + '</b></div>').join('') + '</div>' + ((p.cotArq || []).length ? '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>' : '');
     if (p.semCont) b += '<div class="cpalert red"><b>🔴 Compra reprovada e sem continuidade</b><span>Motivo: ' + esc(p.motivoReprova || '—') + '. As faltas deste pedido voltaram para a fila de reposição.</span></div>';
     else if (p.etapa === 'concluido') b += '<div class="cpalert ' + (p.rec.conf === 'div' ? 'warn' : 'ok') + '"><b>Recebido em ' + dmy(p.rec.data) + ' · ' + esc(p.rec.local) + ' · recebido por ' + esc(p.rec.quem) + '</b><span>' + (p.rec.conf === 'div' ? 'Conferência com divergência' + (p.rec.obs ? ': ' + esc(p.rec.obs) : '') + '. ' : p.rec.conf ? 'Conferência ok. ' : '') + 'Baixa registrada nas caixas em ' + quando(p.rec.em) + ' por ' + esc(p.rec.por) + '.</span></div>';
     else if (p.prev < HOJE && !(p.recs || []).length) b += '<div class="cpalert red"><b>Previsão de entrega passou (' + dmy(p.prev) + ')</b><span>O material ainda não chegou.</span></div>';
@@ -578,9 +570,19 @@ export function criarCompras(ctx){
     const foot = '<span class="cphint" id="cpg1n">' + g.sel.length + (g.sel.length === 1 ? ' item marcado' : ' itens marcados') + '</span>' + pager + '<span class="grow"></span><button type="button" class="btn y" data-cp="g1ok"' + (g.sel.length ? '' : ' disabled') + '>Continuar</button>';
     return cpShell('Gerar pedido · passo 1 de 2', 'Escolha as faltas do pedido', b, foot, 'wide cpw');
   }
-  function cpG2Cab(){ const g = view.cpg; return !!(g.solA && String(g.verup || '').trim() && g.prev && (g.solA !== 'FORNECEDOR' || String(g.forn || '').trim())); }
+  function cpG2Cab(){ const g = view.cpg; if (!g.solA || !g.prev) return false;
+    if (g.solA === 'CLIENTE') return !cpG2Animale() || !!String(g.chamado || '').trim();
+    return !!(String(g.verup || '').trim() && String(g.forn || '').trim()); }
+  // Cliente Animale: a reposição é pedida por chamado (nº obrigatório). Os outros clientes: por e-mail.
+  function cpG2Animale(){ const g = view.cpg; if (!g || g.solA !== 'CLIENTE') return false; const its = g.sel.map(cpFalta).filter(Boolean); return its.some((f) => /animale/i.test(f.cli || '')); }
+  function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean), oss = [...new Set(its.map((f) => f.os))];
+    const lin = its.map((f) => { const q = cpParseQ(g.qtd[f.id]) > 0 ? cpParseQ(g.qtd[f.id]) : cpAPedir(f, m); return '- OS ' + f.os + (f.peca ? ' · ' + f.peca : '') + ' · ' + f.item + (cpCorTxt(f) ? ' · cor ' + cpCorTxt(f) : '') + ' · ' + cpN(q) + ' ' + (q === 1 && /^cones$/i.test(f.un || '') ? 'cone' : (f.un || '')); });
+    return 'Assunto: Reposição de materiais · OS ' + oss.join(', ') + '\n\nOlá, tudo bem?\n\nEstamos precisando da reposição dos itens abaixo para seguir com a produção:\n\n' + lin.join('\n') + (g.prev ? '\n\nPrecisamos receber até ' + dmy(g.prev) + '.' : '') + '\n\nPodem nos confirmar a previsão de envio?\n\nObrigado,\nMRBL Confecção'; }
+  function cpCopiarTxt(txt, ok){ const fim = () => toast(ok);
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(fim, () => cpCopiarVelho(txt, fim)); else cpCopiarVelho(txt, fim); }
+  function cpCopiarVelho(txt, fim){ const t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); fim(); } catch (e) { toast('Não deu para copiar. Selecione o texto manualmente.', false); } t.remove(); }
   const cpPara = (p) => p.para || p.fornecedor || (p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor');
-  const cpVer = (p) => p.verup ? 'VERUP ' + p.verup : '';
+  const cpVer = (p) => p.verup ? 'VERUP ' + p.verup : p.chamado ? 'Chamado ' + p.chamado : '';
   function cpModalG2(){
     const g = view.cpg, m = cpPedMap();
     const its = g.sel.map(cpFalta).filter(Boolean);
@@ -593,15 +595,15 @@ export function criarCompras(ctx){
     let b = '<section class="cpbox"><h3 class="cph3 up">Informações do pedido</h3><div class="cpform3 cpform4">' +
       '<label class="ffv"><span>Solicitado ao *</span><select id="cpgSolA"' + req(g.solA) + '><option value="">Selecionar</option><option value="CLIENTE"' + (g.solA === 'CLIENTE' ? ' selected' : '') + (multi || temSup ? ' disabled' : '') + '>Cliente</option><option value="FORNECEDOR"' + (g.solA === 'FORNECEDOR' ? ' selected' : '') + '>Fornecedor</option></select></label>' +
       (g.solA === 'FORNECEDOR' ? '<label class="ffv"><span>Fornecedor *</span><input id="cpgForn" data-cbx="cpgFornL" data-cbxcria="Criar novo fornecedor" value="' + esc(g.forn || '') + '" placeholder="Escolha ou digite o fornecedor" autocomplete="off"' + req(String(g.forn || '').trim()) + '><datalist id="cpgFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' : '') +
-      '<label class="ffv"><span>Nº pedido VERUP *</span><input id="cpgVerup" value="' + esc(g.verup || '') + '" placeholder="Ex.: 12345" autocomplete="off" inputmode="numeric"' + req(g.verup) + '></label>' +
+      (g.solA === 'CLIENTE' ? (cpG2Animale() ? '<label class="ffv"><span>Nº do chamado (Animale) *</span><input id="cpgCham" value="' + esc(g.chamado || '') + '" placeholder="Ex.: 123456" autocomplete="off"' + req(String(g.chamado || '').trim()) + '></label>' : '') : '<label class="ffv"><span>Nº pedido VERUP *</span><input id="cpgVerup" value="' + esc(g.verup || '') + '" placeholder="Ex.: 12345" autocomplete="off" inputmode="numeric"' + req(g.verup) + '></label>') +
       '<label class="ffv"><span>Previsão de entrega *</span><input type="date" id="cpgPrev" min="' + HOJE + '" value="' + esc(g.prev) + '"' + req(g.prev) + '></label>' +
-      '<label class="ffv"><span>Valor do pedido (R$)</span><input id="cpgValor" class="r num" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>' +
+      (g.solA === 'CLIENTE' ? '' : '<label class="ffv"><span>Valor do pedido (R$)</span><input id="cpgValor" class="r num" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>') +
       (g.solA === 'FORNECEDOR' ? '<div class="ffv"><span>Cotação (anexo, opcional)</span><label class="btn cpcotbtn cpanx"><input type="file" id="cpgCotArq" accept="image/*,.pdf,.xls,.xlsx,.csv,.doc,.docx" multiple>' + ((g.cotArq || []).length ? '📎 ' + esc((g.cotArq || []).length === 1 ? g.cotArq[0].nome : g.cotArq.length + ' arquivos') : '📎 Anexar cotação') + '</label>' + ((g.cotArq || []).length ? '<button type="button" class="lnk cpanxrm" data-cp="cotArqRm">Remover anexo</button>' : '') + '</div>' +
         '<label class="ffv"><span>Forma de pagamento</span><select id="cpgPag"><option value="">Selecionar</option>' + [['credito', 'Crédito'], ['avista', 'À vista'], ['parcelado', 'Parcelado'], ['outro', 'Outro']].map(([k, t]) => '<option value="' + k + '"' + (g.pag === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
         (g.pag === 'outro' ? '<label class="ffv"><span>Qual forma? *</span><input id="cpgPagOut" value="' + esc(g.pagOut || '') + '" placeholder="Escreva a forma de pagamento"' + req(String(g.pagOut || '').trim()) + '></label>' : '') +
         (g.pag === 'parcelado' ? '<label class="ffv"><span>Nº de parcelas *</span><input id="cpgParc" class="r num" inputmode="numeric" value="' + esc(g.parc || '') + '" placeholder="Ex.: 3"' + req(+g.parc > 1) + '></label>' : '') +
         '<label class="ffv"><span>Data do pagamento</span><input type="date" id="cpgDtPag" value="' + esc(g.dtPag || '') + '"></label>' : '') + '</div>' +
-      (g.solA === 'CLIENTE' ? '<p class="cphint">Pedido ao cliente também vai para <b>Aguardando aprovação</b> ao salvar; só não tem cotação. Depois de aprovado, segue para Aguardando entrega do cliente.</p>' : '') +
+      (g.solA === 'CLIENTE' && !multi ? (cpG2Animale() ? '<p class="cphint">Pedido à Animale: informe o nº do chamado aberto com o cliente. Não passa por aprovação: ao salvar, vai direto para <b>Aguardando entrega do cliente</b>.</p>' : '<div class="cpemailbox"><button type="button" class="btn sm" data-cp="g2email">✉️ Copiar e-mail para o cliente</button><span class="cphint">A mensagem leva os itens deste pedido com as quantidades preenchidas. Não passa por aprovação: ao salvar, vai direto para <b>Aguardando entrega do cliente</b>.</span></div>') : '') +
       (multi ? '<div class="cpalert warn"><b>Itens de clientes diferentes</b><span>' + esc(clis.join(', ')) + '. Para pedir ao cliente, gere um pedido por cliente.</span></div>' : '') + '</section>';
 
     const lib = cpG2Cab(), qi = cpNorm(g.qIt).trim();
@@ -620,7 +622,7 @@ export function criarCompras(ctx){
           '<td><button type="button" class="icon" data-cp="g2rm:' + f.id + '" aria-label="Tirar do pedido" title="Tirar do pedido">' + XSVG.replace(/16/g, '13') + '</button></td></tr>'; }).join(''); }).join('') +
       '</tbody></table><div class="cpfoot"><span id="cpgOk">' + ok + ' de ' + its.length + ' preenchidos</span><span class="grow"></span><span>Previsão em branco = previsão do pedido</span></div></section>';
     const pronto = lib && ok === its.length && its.length;
-    const foot = '<button type="button" class="btn del ghost" data-cp="g2voltar">‹ Voltar às faltas</button><span class="grow"></span><button type="button" class="btn y" data-cp="g2ok" id="cpgGerar"' + (pronto ? '' : ' disabled') + '>Salvar e enviar para aprovação</button>';
+    const foot = '<button type="button" class="btn del ghost" data-cp="g2voltar">‹ Voltar às faltas</button><span class="grow"></span><button type="button" class="btn y" data-cp="g2ok" id="cpgGerar"' + (pronto ? '' : ' disabled') + '>' + (g.solA === 'CLIENTE' ? 'Salvar pedido' : 'Salvar e enviar para aprovação') + '</button>';
     return cpShell('Gerar pedido · passo 2 de 2', 'Gerar pedido', b, foot, 'wide cpw');
   }
   function cpG2Atualiza(){
@@ -645,16 +647,18 @@ export function criarCompras(ctx){
     if (bad) return cpErr('Confira a quantidade de ' + bad.item + ' (OS ' + bad.os + ').');
     const para = g.para.trim(), verup = String(g.verup || '').trim(), fornP = g.solA === 'FORNECEDOR' ? String(g.forn || '').trim() : '';
     // antes de salvar: prévia da mensagem do WhatsApp; só ao enviar o pedido vai para Aguardando aprovação
-    if (!enviado) { const vc = g.solA === 'FORNECEDOR' ? cpxMenor(g.cot || []) : null;
+    const cli = g.solA === 'CLIENTE', cham = cli && cpG2Animale() ? String(g.chamado || '').trim() : '';
+    if (!enviado && !cli) { const vc = g.solA === 'FORNECEDOR' ? cpxMenor(g.cot || []) : null;
       view.cpWaPrev = { tipo: 'ped', volta: 'cp:g2', o: { id: '', solA: g.solA, para, fornecedor: fornP, verup, valor: valorPed, pagto, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: vc ? vc.id : '', itens: its.map((f) => ({ fid: f.id, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]) })) } };
       view.modal = 'cp:waprev'; render(); return; }
     let id;
-    act('Pedido salvo e enviado para aprovação (VERUP ' + verup + ') com ' + its.length + (its.length === 1 ? ' item' : ' itens') + ' (' + cpOsJ([...new Set(its.map((f) => f.os))]) + ').', () => {
+    act((cli ? 'Pedido ao cliente salvo' + (cham ? ' (chamado ' + cham + ')' : '') : 'Pedido salvo e enviado para aprovação (VERUP ' + verup + ')') + ' com ' + its.length + (its.length === 1 ? ' item' : ' itens') + ' (' + cpOsJ([...new Set(its.map((f) => f.os))]) + ').', () => {
       id = cpNum('ped', 'PED');
       if (fornP && !S.cp.forn.some((f) => cpNorm(f.nome) === cpNorm(fornP))) S.cp.forn.push({ id: 'cf' + Date.now(), nome: fornP, endereco: '', telefone: '', contato: '' });
-      const p = { id, solA: g.solA, para, fornecedor: fornP, verup, valor: valorPed, pagto, cotArq: g.solA === 'FORNECEDOR' ? (g.cotArq || []).slice() : [], local: '', prev: g.prev, resp: S.user, criadoEm: agora(), criadoPor: S.user, etapa: 'aprovacao', etapaDesde: agora(), cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: g.solA === 'FORNECEDOR' && cpxMenor(g.cot || []) ? cpxMenor(g.cot || []).id : '', ger: {}, log: [],
+      const p = { id, solA: g.solA, para, fornecedor: fornP, verup: cli ? '' : verup, chamado: cham, valor: cli ? null : valorPed, pagto, cotArq: g.solA === 'FORNECEDOR' ? (g.cotArq || []).slice() : [], local: '', prev: g.prev, resp: S.user, criadoEm: agora(), criadoPor: S.user, etapa: cli ? 'aguardando' : 'aprovacao', etapaDesde: agora(), aprov: cli ? { quem: S.user, data: HOJE, em: agora(), cliente: 1 } : null, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: g.solA === 'FORNECEDOR' && cpxMenor(g.cot || []) ? cpxMenor(g.cot || []).id : '', ger: {}, log: [],
         itens: its.map((f) => ({ fid: f.id, os: f.os, sec: f.sec, cli: f.cli, peca: f.peca, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]), prev: g.prevIt[f.id] || g.prev, orig: cpOrig(f) })) };
-      cpLog(p, 'Enviado para aprovação' + (g.solA === 'FORNECEDOR' ? (cpxVenc(p) ? ' · cotação de ' + cpxVenc(p).fornecedor + ' · ' + money(+cpxVenc(p).valor) : ' · sem cotação') : '') + ' · ' + 'Pedido gerado · VERUP ' + verup + (valorPed ? ' · valor ' + money(valorPed) : '') + (pagto ? ' · pagamento ' + cpPagTxt(pagto) : '') + (g.solA === 'FORNECEDOR' && (g.cotArq || []).length ? ' · cotação anexada: ' + g.cotArq.map((x) => x.nome).join(', ') : '') + ' · ' + (g.solA === 'CLIENTE' ? 'solicitado ao cliente' + (para ? ' ' + para : '') : 'solicitado ao fornecedor') + ' · entrega até ' + dmy(g.prev));
+      if (cli) cpLog(p, 'Pedido ao cliente' + (para ? ' ' + para : '') + (cham ? ' · chamado ' + cham : ' · solicitado por e-mail') + ' · sem aprovação · entrega até ' + dmy(g.prev));
+      else cpLog(p, 'Enviado para aprovação' + (g.solA === 'FORNECEDOR' ? (cpxVenc(p) ? ' · cotação de ' + cpxVenc(p).fornecedor + ' · ' + money(+cpxVenc(p).valor) : ' · sem cotação') : '') + ' · ' + 'Pedido gerado · VERUP ' + verup + (valorPed ? ' · valor ' + money(valorPed) : '') + (pagto ? ' · pagamento ' + cpPagTxt(pagto) : '') + (g.solA === 'FORNECEDOR' && (g.cotArq || []).length ? ' · cotação anexada: ' + g.cotArq.map((x) => x.nome).join(', ') : '') + ' · ' + (g.solA === 'CLIENTE' ? 'solicitado ao cliente' + (para ? ' ' + para : '') : 'solicitado ao fornecedor') + ' · entrega até ' + dmy(g.prev));
       S.cp.pedidos.push(p);
       // Pedido menor que a falta: o restante vira uma falta nova (aparece de novo em "Solicitações de Compras").
       its.forEach((f) => { const ap = cpAPedir(f, m), v = cpParseQ(g.qtd[f.id]); if (!(v < ap)) return;
@@ -667,7 +671,7 @@ export function criarCompras(ctx){
       view.modal = null; view.cpg = null;
     });
     if (id) { const p0 = S.cp.pedidos.find((x) => x.id === id), inf = cpWaInfo(p0, 'ped', { force: true });
-      if (p0 && inf) { p0.wa = { valor: inf.valor, enviadoEm: agora(), por: S.user, forcado: !inf.obrig }; cpLog(p0, cpWaManual ? 'Resposta do diretor registrada no sistema (sem enviar pelo WhatsApp)' : 'Aprovação enviada ao diretor pelo WhatsApp' + (inf.valor ? ' · ' + money(inf.valor) : '')); save(); }
+      if (p0 && inf && p0.solA !== 'CLIENTE') { p0.wa = { valor: inf.valor, enviadoEm: agora(), por: S.user, forcado: !inf.obrig }; cpLog(p0, cpWaManual ? 'Resposta do diretor registrada no sistema (sem enviar pelo WhatsApp)' : 'Aprovação enviada ao diretor pelo WhatsApp' + (inf.valor ? ' · ' + money(inf.valor) : '')); save(); }
       view.cpPdf = id; view.cpPdfVolta = 'fim'; view.modal = 'cp:pdf'; render(); }
   }
   // PDF do pedido: abre depois de salvar (e pelo botão no modal do pedido) para baixar se precisar
@@ -676,7 +680,7 @@ export function criarCompras(ctx){
     const v = p.solA === 'FORNECEDOR' ? cpxVenc(p) : null;
     const lin = (k, val) => '<div class="cpdl"><span>' + k + '</span><b>' + (val == null || val === '' ? '—' : val) + '</b></div>';
     const doc = '<div class="cpdoc" id="cpPedDoc"><header><div><b>MRBL Confecções</b><span>Pedido de compra</span></div><div class="r"><b class="num">' + esc(p.id) + '</b><span>' + dmy(String(p.criadoEm || '').slice(0, 10) || HOJE) + '</span></div></header>' +
-      '<div class="cpdg">' + lin('Solicitado ao', esc(p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor' + (v ? ' · ' + v.fornecedor : p.para ? ' · ' + p.para : ''))) + lin('Nº pedido VERUP', esc(p.verup || '')) + lin('Previsão de entrega', dmy(p.prev)) +
+      '<div class="cpdg">' + lin('Solicitado ao', esc(p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor' + (v ? ' · ' + v.fornecedor : p.para ? ' · ' + p.para : ''))) + (p.solA === 'CLIENTE' ? lin('Nº do chamado', esc(p.chamado || (p.verup ? 'VERUP ' + p.verup : 'Pedido por e-mail'))) : lin('Nº pedido VERUP', esc(p.verup || ''))) + lin('Previsão de entrega', dmy(p.prev)) +
         lin('Valor do pedido', p.valor ? money(p.valor) : v ? money(+v.valor) : '') + (v ? lin('Prazo', esc(v.prazo ? v.prazo + ' dias' : '')) + lin('Pagamento', esc(v.pagamento || '')) : '') + lin('Gerado por', esc(p.resp || '')) + (p.local ? lin('Local de entrega', esc(p.local)) : '') + '</div>' +
       '<table class="cprpt cpvis cppdft"><colgroup><col><col style="width:150px"><col style="width:80px"><col style="width:90px"></colgroup><thead><tr><th>Item</th><th>Cor</th><th>Entrega</th><th class="r">Qtd.</th></tr></thead><tbody>' +
         [...new Set(p.itens.map((i) => i.os))].map((o) => { const its = p.itens.filter((i) => i.os === o), i0 = its[0], sup = cpIsSup(o), sm = sup ? cpSupM(o + '|SUP') : null;
@@ -1001,9 +1005,8 @@ export function criarCompras(ctx){
         '<table class="ltab"><thead><tr><th>Tipo de produto</th><th class="r" style="width:220px">Precisa do diretor a partir de</th></tr></thead><tbody>' + CP_WA_TIPOS().map(([kk, nn]) => '<tr><td>' + esc(nn) + '</td><td class="r"><input class="cpwalim" data-wacfg="lim:' + kk + '" value="' + (+cfg.lim[kk] > 0 ? num(+cfg.lim[kk]) : '') + '" placeholder="sem limite" inputmode="decimal"></td></tr>').join('') + '</tbody></table>' +
         '<div class="lfoot cpwafoot"><span>Se o pedido tiver itens de tipos diferentes, vale o menor limite entre eles. Pedido ao cliente não passa por aqui (não tem valor).</span><span class="grow"></span><span id="cpwaSt" class="cpwa-st"></span><button type="button" class="btn y" id="cpwaSalvar">Salvar</button></div>';
     } else if (k === 'forn') {
-      h += '<div class="cpfbusca"><input id="cpfBusca" type="search" placeholder="Buscar por código ou nome (ex.: 00012 ou CPFL)" autocomplete="off" aria-label="Buscar fornecedor"><span id="cpfBuscaN" class="m"></span></div>';
-      h += '<table class="ltab" id="cpfTab"><thead><tr><th>Fornecedor</th><th>Endereço</th><th>Telefone</th><th>Contato</th><th></th></tr></thead><tbody><tr class="ladd"><td><input id="cpcfN" placeholder="Nome" autocomplete="off"></td><td><input id="cpcfE" placeholder="Endereço"></td><td><input id="cpcfT" placeholder="Telefone"></td><td><input id="cpcfC" placeholder="Contato"></td><td class="r"><button type="button" class="btn sm y" data-cp="cfgFornAdd">Adicionar</button></td></tr>' +
-        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '" data-q="' + esc(cpNorm(f.nome)) + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc([f.endereco, f.cidade].filter(Boolean).join(' · ') || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
+      h += '<table class="ltab"><thead><tr><th>Fornecedor</th><th>Endereço</th><th>Telefone</th><th>Contato</th><th></th></tr></thead><tbody><tr class="ladd"><td><input id="cpcfN" placeholder="Nome" autocomplete="off"></td><td><input id="cpcfE" placeholder="Endereço"></td><td><input id="cpcfT" placeholder="Telefone"></td><td><input id="cpcfC" placeholder="Contato"></td><td class="r"><button type="button" class="btn sm y" data-cp="cfgFornAdd">Adicionar</button></td></tr>' +
+        (S.cp.forn.length ? S.cp.forn.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map((f) => '<tr class="clk" data-cp="fornEd:' + f.id + '"><td><b>' + esc(f.nome) + '</b></td><td class="m">' + esc([f.endereco, f.cidade].filter(Boolean).join(' · ') || '—') + '</td><td class="m">' + esc(f.telefone || '—') + '</td><td class="m">' + esc(f.contato || '—') + '</td><td class="r"><button type="button" class="icon" data-cp="cfgDel:forn:' + f.id + '" aria-label="Remover ' + esc(f.nome) + '">' + XSVG.replace(/16/g, '13') + '</button></td></tr>').join('') : '<tr><td colspan="5" class="empty">Nenhum fornecedor ainda. Adicione na linha acima ou ao gerar um pedido.</td></tr>') + '</tbody></table>';
     } else if (k === 'adms') {
       h += '<table class="ltab"><tbody>' + S.usuarios.map((u) => '<tr><td>' + esc(u) + '</td><td class="r"><label class="cpchk"><input type="checkbox" data-cpadm="' + esc(u) + '"' + (S.cp.adms.includes(u) ? ' checked' : '') + '>aprova compras</label></td></tr>').join('') + '</tbody></table>';
     } else {
@@ -1142,7 +1145,7 @@ export function criarCompras(ctx){
     '<div class="fa-obsact">' + (tipo === 'ped' ? '' : '<button type="button" class="btn del" data-cp="decDesistir">Desistir da compra</button>') + '<button type="button" class="btn y" data-cp="decRefazer">↺ Refazer a cotação</button></div></section>';
   function cpxModalAp(p){
     const os = [...new Set(p.itens.map((i) => i.os))], rep = p.etapa === 'reprovado', v = cpxVenc(p), adm = cpxAdm(), ed = view.cpxEd && view.cpxEd.id === p.id ? view.cpxEd : (view.cpxEd = { id: p.id, nova: null });
-    let b = '<div class="cpinfo cpinfo4">' + [['Pedido', p.id], ['Solicitado ao', p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor'], ['Nº pedido VERUP', p.verup], ['Valor do pedido', p.valor ? money(p.valor) : '—'], ['Pagamento', cpPagTxt(p.pagto) || '—'], ['Previsão de entrega', dmy(p.prev)], ['Gerado por', p.resp], ['Etapa', CPX_ET[p.etapa]]].map(([k, x]) => '<div><span>' + k + '</span><b>' + esc(x || '—') + '</b></div>').join('') + '</div>' + ((p.cotArq || []).length ? '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>' : '');
+    let b = '<div class="cpinfo cpinfo4">' + [['Pedido', p.id], ['Solicitado ao', p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor'], (p.solA === 'CLIENTE' ? ['Nº do chamado', p.chamado || (p.verup ? 'VERUP ' + p.verup : 'Pedido por e-mail')] : ['Nº pedido VERUP', p.verup]), ['Valor do pedido', p.valor ? money(p.valor) : '—'], ['Pagamento', cpPagTxt(p.pagto) || '—'], ['Previsão de entrega', dmy(p.prev)], ['Gerado por', p.resp], ['Etapa', CPX_ET[p.etapa]]].map(([k, x]) => '<div><span>' + k + '</span><b>' + esc(x || '—') + '</b></div>').join('') + '</div>' + ((p.cotArq || []).length ? '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>' : '');
     if (rep && !p.refazendo) b += cpDecBox(p, 'ped');
     if (rep && p.refazendo) b += '<div class="cpalert warn"><b>Refazendo a cotação</b><span>Reprovada antes: ' + esc(p.motivoReprova || '—') + '. Ajuste o valor, anexe a nova cotação e clique em “Salvar e enviar para aprovação”.</span></div><div class="cpvped cpvped2"><label class="ffv"><span>Novo valor do pedido (R$)</span><input id="cpPedValor" class="r num" inputmode="decimal" value="' + esc(ed.valDraft != null ? ed.valDraft : (p.valor ? num(p.valor) : '')) + '" placeholder="Ex.: 1.250,00"></label>' +
       '<div class="ffv"><span>Nova cotação (anexo, opcional)</span><label class="btn cpcotbtn cpanx"><input type="file" id="cpPedCotArq" accept="image/*,.pdf,.xls,.xlsx,.csv,.doc,.docx" multiple>' + ((ed.cotArq || []).length ? '📎 ' + esc(ed.cotArq.length === 1 ? ed.cotArq[0].nome : ed.cotArq.length + ' arquivos') : '📎 Anexar cotação') + '</label>' + ((ed.cotArq || []).length ? '<button type="button" class="lnk cpanxrm" data-cpx="pcArqRm">Remover anexo</button>' : '') + '</div></div>';
@@ -1428,6 +1431,7 @@ export function criarCompras(ctx){
       case 'snAdd': cpSnLer(); view.cpSn.itens.push({ id: 'n' + Date.now(), descricao: '', qtd: '', un: 'UN' }); render(); return;
       case 'snRm': cpSnLer(); view.cpSn.itens = view.cpSn.itens.filter((i) => i.id !== arg); render(); return;
       case 'snSalvar': cpSnSalvar(); return;
+      case 'g2email': { cpCopiarTxt(cpG2Email(), 'E-mail copiado. É só colar e enviar ao cliente.'); return; }
       case 'g2tudo': { const m = cpPedMap(); view.cpg.sel.forEach((id) => { const f = cpFalta(id); if (f && !String(view.cpg.qtd[id] || '').trim()) view.cpg.qtd[id] = cpN(cpAPedir(f, m)); view.cpg.prevIt[id] = view.cpg.prev; }); render(); return; }
       case 'g2ok': cpGerar(); return;
       case 'subx': view.cpSub = null; view.cpsFornPre = null; render(); return;
@@ -1605,6 +1609,7 @@ export function criarCompras(ctx){
     if (t.id === 'cpgQ') { view.cpg.q = t.value; cpRerender('cpgQ'); return; }
     if (t.id === 'cpgQi') { view.cpg.qIt = t.value; cpRerender('cpgQi'); return; }
     if (t.id === 'cpgForn') { const a = cpG2Cab(); view.cpg.forn = t.value; if (a !== cpG2Cab()) cpRerender('cpgForn'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
+    if (t.id === 'cpgCham') { const a = cpG2Cab(); view.cpg.chamado = t.value; if (a !== cpG2Cab()) cpRerender('cpgCham'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.id === 'cpgVerup') { const a = cpG2Cab(); view.cpg.verup = t.value; if (a !== cpG2Cab()) cpRerender('cpgVerup'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.dataset && t.dataset.cpgq) { view.cpg.qtd[t.dataset.cpgq] = t.value; cpG2Atualiza(); return; }
   });
@@ -1645,6 +1650,7 @@ export function criarCompras(ctx){
       if (t.id === 'cpgSolA') { g.solA = t.value; g.para = ''; render(); return; }
       if (t.id === 'cpgForn') { const a = cpG2Cab(); g.forn = t.value.trim(); if (a !== cpG2Cab()) render(); else t.classList.toggle('cpreq', !g.forn); return; }
       if (t.id === 'cpgVerup') { g.verup = t.value.trim(); return; }
+      if (t.id === 'cpgCham') { g.chamado = t.value.trim(); return; }
       if (t.id === 'cpgValor') { g.valor = t.value.trim(); return; }
       if (t.id === 'cpgPag') { g.pag = t.value; render(); if (t.value === 'outro') { const x = document.getElementById('cpgPagOut'); if (x) x.focus(); } return; }
       if (t.id === 'cpgPagOut') { g.pagOut = t.value.trim(); t.classList.toggle('cpreq', !g.pagOut); return; }
