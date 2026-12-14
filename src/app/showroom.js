@@ -253,17 +253,18 @@ export function criarShowroom(ctx) {
     const principal = cards[0];
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
       '<div class="mh"><small class="cpsobre">' + esc(sobre) + '</small><h2 id="shmt">' + esc(p.descricao || 'Sem descrição') + '</h2><button type="button" class="mx" data-modal-close aria-label="Fechar">' + SVG_X + '</button></div>' +
-      '<div class="ebody shcorpo"><div class="shcolfotos">' + blocoFotos + blocoAnx + '</div><div class="shdados">' +
+      '<div class="ebody shcorpo"><div class="shcolfotos">' + blocoFotos + '</div><div class="shdados">' +
         (info.length ? '<div class="cpinfo">' + info.map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
         '<div class="shvals">' + val('Total por peça', p.valor_peca, 'tot') + val('Mão de obra', p.valor_mo) + val('Aviamentos da Stoffa', p.valor_aviamentos) + '</div>' +
         (abas.length ? '<div class="pxtabs" role="tablist">' + abas.map(([k, n, c]) => '<button type="button" role="tab" data-shaba="' + k + '" aria-selected="' + (H.aba === k) + '">' + n + ' <span class="num">' + c + '</span></button>').join('') + '</div><div class="shaba">' + corpo + '</div>' : '') +
-      '</div></div>' +
+      '</div>' + blocoAnx + '</div>' +
       '<div class="efoot"><span class="shatu">' + (p.atualizado_em ? esc(T().quando(p.atualizado_em)) : '') + '</span><div class="fact">' +
         (principal ? '<a class="btn y" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</div></div>' +
       '</div></div>';
   }
 
-  // Outras fotos: os anexos de imagem dos cards da peça no Ploomes (aba Anexos), lidos quando a ficha abre.
+  // Outras fotos: os anexos de imagem dos cards da peça no Ploomes (aba Anexos), lidos quando a ficha abre;
+  // ocupam a largura toda da ficha, embaixo das fotos e dos dados, lado a lado.
   // As de frente e costas já mostradas em cima não repetem.
   const semQuery = (u) => String(u || '').split('?')[0];
   function maisFotos(p) {
