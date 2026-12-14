@@ -577,12 +577,21 @@ export function criarCompras(ctx){
   function cpG2Animale(){ const g = view.cpg; if (!g || g.solA !== 'CLIENTE') return false; const its = g.sel.map(cpFalta).filter(Boolean); return its.some((f) => /animale/i.test(f.cli || '')); }
   function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean), oss = [...new Set(its.map((f) => f.os))];
     const lin = its.map((f) => { const q = cpParseQ(g.qtd[f.id]) > 0 ? cpParseQ(g.qtd[f.id]) : cpAPedir(f, m); return '- OS ' + f.os + (f.peca ? ' · ' + f.peca : '') + ' · ' + f.item + (cpCorTxt(f) ? ' · cor ' + cpCorTxt(f) : '') + ' · ' + cpN(q) + ' ' + (q === 1 && /^cones$/i.test(f.un || '') ? 'cone' : (f.un || '')); });
-    return 'Assunto: Reposição de materiais · OS ' + oss.join(', ') + '\n\nOlá, tudo bem?\n\nEstamos precisando da reposição dos itens abaixo para seguir com a produção:\n\n' + lin.join('\n') + (g.prev ? '\n\nPrecisamos receber até ' + dmy(g.prev) + '.' : '') + '\n\nPodem nos confirmar a previsão de envio?\n\nObrigado,\nMRBL Confecção'; }
+    return { ass: 'Reposição de materiais · OS ' + oss.join(', '), corpo: 'Olá, tudo bem?\n\nEstamos precisando da reposição dos itens abaixo para seguir com a produção:\n\n' + lin.join('\n') + (g.prev ? '\n\nPrecisamos receber até ' + dmy(g.prev) + '.' : '') + '\n\nPodem nos confirmar a previsão de envio?\n\nObrigado,\nMRBL Confecção' }; }
   function cpCopiarTxt(txt, ok){ const fim = () => toast(ok);
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(fim, () => cpCopiarVelho(txt, fim)); else cpCopiarVelho(txt, fim); }
   function cpCopiarVelho(txt, fim){ const t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); fim(); } catch (e) { toast('Não deu para copiar. Selecione o texto manualmente.', false); } t.remove(); }
   const cpPara = (p) => p.para || p.fornecedor || (p.solA === 'CLIENTE' ? 'Cliente' : 'Fornecedor');
   const cpVer = (p) => p.verup ? 'VERUP ' + p.verup : p.chamado ? 'Chamado ' + p.chamado : '';
+  function cpModalG2Mail(){
+    const e = cpG2Email(), its = view.cpg.sel.map(cpFalta).filter(Boolean), cli = its.length ? its[0].cli : '';
+    const b = '<section class="cpbox cpmail"><p class="cphint">Copie o assunto e o corpo, envie o e-mail ao cliente' + (cli ? ' <b>' + esc(cli) + '</b>' : '') + ' e depois confirme aqui para salvar o pedido.</p>' +
+      '<div class="cpmail-l"><span>Assunto</span><button type="button" class="btn sm" data-cp="g2mailCp:ass">Copiar assunto</button></div><input class="cpmail-ass" readonly value="' + esc(e.ass) + '">' +
+      '<div class="cpmail-l"><span>Corpo do e-mail</span><button type="button" class="btn sm y" data-cp="g2mailCp:corpo">Copiar corpo do e-mail</button></div><textarea class="cpmail-txt" readonly rows="' + Math.min(24, e.corpo.split('\n').length + 1) + '">' + esc(e.corpo) + '</textarea>' +
+      '<label class="cpmail-ok"><input type="checkbox" id="cpMailOk"> E-mail enviado ao cliente</label></section>';
+    const foot = '<button type="button" class="btn del ghost" data-cp="g2mailVoltar">‹ Voltar ao pedido</button><span class="grow"></span><button type="button" class="btn y" data-cp="g2mailOk" id="cpMailSalvar" disabled>Salvar pedido</button>';
+    return cpShell('Gerar pedido · e-mail ao cliente', 'E-mail para o cliente', b, foot, 'wide cpw');
+  }
   function cpModalG2(){
     const g = view.cpg, m = cpPedMap();
     const its = g.sel.map(cpFalta).filter(Boolean);
@@ -603,7 +612,7 @@ export function criarCompras(ctx){
         (g.pag === 'outro' ? '<label class="ffv"><span>Qual forma? *</span><input id="cpgPagOut" value="' + esc(g.pagOut || '') + '" placeholder="Escreva a forma de pagamento"' + req(String(g.pagOut || '').trim()) + '></label>' : '') +
         (g.pag === 'parcelado' ? '<label class="ffv"><span>Nº de parcelas *</span><input id="cpgParc" class="r num" inputmode="numeric" value="' + esc(g.parc || '') + '" placeholder="Ex.: 3"' + req(+g.parc > 1) + '></label>' : '') +
         '<label class="ffv"><span>Data do pagamento</span><input type="date" id="cpgDtPag" value="' + esc(g.dtPag || '') + '"></label>' : '') + '</div>' +
-      (g.solA === 'CLIENTE' && !multi ? (cpG2Animale() ? '<p class="cphint">Pedido à Animale: informe o nº do chamado aberto com o cliente. Não passa por aprovação: ao salvar, vai direto para <b>Aguardando entrega do cliente</b>.</p>' : '<div class="cpemailbox"><button type="button" class="btn sm" data-cp="g2email">✉️ Copiar e-mail para o cliente</button><span class="cphint">A mensagem leva os itens deste pedido com as quantidades preenchidas. Não passa por aprovação: ao salvar, vai direto para <b>Aguardando entrega do cliente</b>.</span></div>') : '') +
+      (g.solA === 'CLIENTE' && !multi ? (cpG2Animale() ? '<p class="cphint">Pedido à Animale: informe o nº do chamado aberto com o cliente. Não passa por aprovação: ao salvar, vai direto para <b>Aguardando entrega do cliente</b>.</p>' : '<p class="cphint">Pedido ao cliente por e-mail: ao clicar em <b>Salvar pedido</b>, abre a prévia do e-mail com os itens para copiar e enviar. Não passa por aprovação: depois de salvo, vai direto para <b>Aguardando entrega do cliente</b>.</p>') : '') +
       (multi ? '<div class="cpalert warn"><b>Itens de clientes diferentes</b><span>' + esc(clis.join(', ')) + '. Para pedir ao cliente, gere um pedido por cliente.</span></div>' : '') + '</section>';
 
     const lib = cpG2Cab(), qi = cpNorm(g.qIt).trim();
@@ -648,6 +657,7 @@ export function criarCompras(ctx){
     const para = g.para.trim(), verup = String(g.verup || '').trim(), fornP = g.solA === 'FORNECEDOR' ? String(g.forn || '').trim() : '';
     // antes de salvar: prévia da mensagem do WhatsApp; só ao enviar o pedido vai para Aguardando aprovação
     const cli = g.solA === 'CLIENTE', cham = cli && cpG2Animale() ? String(g.chamado || '').trim() : '';
+    if (!enviado && cli && !cham) { view.modal = 'cp:g2mail'; render(); return; }
     if (!enviado && !cli) { const vc = g.solA === 'FORNECEDOR' ? cpxMenor(g.cot || []) : null;
       view.cpWaPrev = { tipo: 'ped', volta: 'cp:g2', o: { id: '', solA: g.solA, para, fornecedor: fornP, verup, valor: valorPed, pagto, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: vc ? vc.id : '', itens: its.map((f) => ({ fid: f.id, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]) })) } };
       view.modal = 'cp:waprev'; render(); return; }
@@ -657,7 +667,7 @@ export function criarCompras(ctx){
       if (fornP && !S.cp.forn.some((f) => cpNorm(f.nome) === cpNorm(fornP))) S.cp.forn.push({ id: 'cf' + Date.now(), nome: fornP, endereco: '', telefone: '', contato: '' });
       const p = { id, solA: g.solA, para, fornecedor: fornP, verup: cli ? '' : verup, chamado: cham, valor: cli ? null : valorPed, pagto, cotArq: g.solA === 'FORNECEDOR' ? (g.cotArq || []).slice() : [], local: '', prev: g.prev, resp: S.user, criadoEm: agora(), criadoPor: S.user, etapa: cli ? 'aguardando' : 'aprovacao', etapaDesde: agora(), aprov: cli ? { quem: S.user, data: HOJE, em: agora(), cliente: 1 } : null, cotacoes: g.solA === 'FORNECEDOR' ? (g.cot || []).slice() : [], vencedora: g.solA === 'FORNECEDOR' && cpxMenor(g.cot || []) ? cpxMenor(g.cot || []).id : '', ger: {}, log: [],
         itens: its.map((f) => ({ fid: f.id, os: f.os, sec: f.sec, cli: f.cli, peca: f.peca, item: f.item, cor: f.cor, corCod: f.corCod, un: f.un, qtd: cpParseQ(g.qtd[f.id]), prev: g.prevIt[f.id] || g.prev, orig: cpOrig(f) })) };
-      if (cli) cpLog(p, 'Pedido ao cliente' + (para ? ' ' + para : '') + (cham ? ' · chamado ' + cham : ' · solicitado por e-mail') + ' · sem aprovação · entrega até ' + dmy(g.prev));
+      if (cli) cpLog(p, 'Pedido ao cliente' + (para ? ' ' + para : '') + (cham ? ' · chamado ' + cham : ' · e-mail enviado ao cliente (confirmado por ' + S.user + ')') + ' · sem aprovação · entrega até ' + dmy(g.prev));
       else cpLog(p, 'Enviado para aprovação' + (g.solA === 'FORNECEDOR' ? (cpxVenc(p) ? ' · cotação de ' + cpxVenc(p).fornecedor + ' · ' + money(+cpxVenc(p).valor) : ' · sem cotação') : '') + ' · ' + 'Pedido gerado · VERUP ' + verup + (valorPed ? ' · valor ' + money(valorPed) : '') + (pagto ? ' · pagamento ' + cpPagTxt(pagto) : '') + (g.solA === 'FORNECEDOR' && (g.cotArq || []).length ? ' · cotação anexada: ' + g.cotArq.map((x) => x.nome).join(', ') : '') + ' · ' + (g.solA === 'CLIENTE' ? 'solicitado ao cliente' + (para ? ' ' + para : '') : 'solicitado ao fornecedor') + ' · entrega até ' + dmy(g.prev));
       S.cp.pedidos.push(p);
       // Pedido menor que a falta: o restante vira uma falta nova (aparece de novo em "Solicitações de Compras").
@@ -1302,7 +1312,7 @@ export function criarCompras(ctx){
   // Faltas do almoxarifado: todos os modais do tamanho do Gerar pedido (passo 1); o que passar rola dentro do modal
   function cpModalHTML(){
     const h = cpModalHTML0();
-    if (!(view.tela === 'cpf' && ['cp:cx', 'cp:ped', 'cp:g1', 'cp:g2', 'cp:pdf', 'cp:wa', 'cp:waprev', 'cp:sn'].includes(view.modal)) && !(view.tela === 'cps' && ['cp:rc', 'cp:wa', 'cp:waprev'].includes(view.modal))) return h;
+    if (!(view.tela === 'cpf' && ['cp:cx', 'cp:ped', 'cp:g1', 'cp:g2', 'cp:g2mail', 'cp:pdf', 'cp:wa', 'cp:waprev', 'cp:sn'].includes(view.modal)) && !(view.tela === 'cps' && ['cp:rc', 'cp:wa', 'cp:waprev'].includes(view.modal))) return h;
     return h.replace(/class="modal cpm ([^"]*)"/, (x, c) => 'class="modal cpm ' + c.split(/\s+/).filter((k) => k && !['xwide', 'wide', 'cpw', 'cpfix'].includes(k)).concat(['wide', 'cpw', 'cpfix']).join(' ') + '"');
   }
   // nova solicitação de suprimentos: vira um card em "Solicitações de Compras" e segue o mesmo fluxo das faltas
@@ -1344,6 +1354,7 @@ export function criarCompras(ctx){
     if (m === 'cp:ped') return cpModalPed();
     if (m === 'cp:g1') return cpModalG1();
     if (m === 'cp:g2') return cpModalG2();
+    if (m === 'cp:g2mail') return cpModalG2Mail();
     if (m === 'cp:rc') return cpModalRc();
     if (m === 'cp:sn') return cpModalSn();
     if (m === 'cp:novo') return cpShell('Compras · Solicitações de compras', 'O que você quer criar?', '<div class="cpnovo">' +
@@ -1431,7 +1442,9 @@ export function criarCompras(ctx){
       case 'snAdd': cpSnLer(); view.cpSn.itens.push({ id: 'n' + Date.now(), descricao: '', qtd: '', un: 'UN' }); render(); return;
       case 'snRm': cpSnLer(); view.cpSn.itens = view.cpSn.itens.filter((i) => i.id !== arg); render(); return;
       case 'snSalvar': cpSnSalvar(); return;
-      case 'g2email': { cpCopiarTxt(cpG2Email(), 'E-mail copiado. É só colar e enviar ao cliente.'); return; }
+      case 'g2mailCp': { const e = cpG2Email(); cpCopiarTxt(arg === 'ass' ? e.ass : e.corpo, arg === 'ass' ? 'Assunto copiado.' : 'Corpo do e-mail copiado. É só colar e enviar ao cliente.'); return; }
+      case 'g2mailVoltar': view.modal = 'cp:g2'; render(); return;
+      case 'g2mailOk': { const c = document.getElementById('cpMailOk'); if (!c || !c.checked) return cpErr('Marque que o e-mail foi enviado ao cliente.'); view.cpg.mailOk = 1; view.modal = 'cp:g2'; cpGerar(true); return; }
       case 'g2tudo': { const m = cpPedMap(); view.cpg.sel.forEach((id) => { const f = cpFalta(id); if (f && !String(view.cpg.qtd[id] || '').trim()) view.cpg.qtd[id] = cpN(cpAPedir(f, m)); view.cpg.prevIt[id] = view.cpg.prev; }); render(); return; }
       case 'g2ok': cpGerar(); return;
       case 'subx': view.cpSub = null; view.cpsFornPre = null; render(); return;
@@ -1647,6 +1660,7 @@ export function criarCompras(ctx){
       if (t.dataset.cpg1f) { const [k, v] = t.dataset.cpg1f.split('|'), A = g[k] || []; g[k] = t.checked ? A.concat(v) : A.filter((x) => x !== v); render(); return; }
       if (t.dataset.cpgit) { const s = new Set(g.sel); t.checked ? s.add(t.dataset.cpgit) : s.delete(t.dataset.cpgit); g.sel = [...s]; render(); return; }
       if (t.dataset.cpgcx) { const c = cpG1Lista().find((x) => x.key === t.dataset.cpgcx), s = new Set(g.sel); if (c) c.abertos.forEach((f) => t.checked ? s.add(f.id) : s.delete(f.id)); g.sel = [...s]; render(); return; }
+      if (t.id === 'cpMailOk') { const bt = document.getElementById('cpMailSalvar'); if (bt) bt.disabled = !t.checked; return; }
       if (t.id === 'cpgSolA') { g.solA = t.value; g.para = ''; render(); return; }
       if (t.id === 'cpgForn') { const a = cpG2Cab(); g.forn = t.value.trim(); if (a !== cpG2Cab()) render(); else t.classList.toggle('cpreq', !g.forn); return; }
       if (t.id === 'cpgVerup') { g.verup = t.value.trim(); return; }

@@ -34,3 +34,11 @@ body.cmpx .cpcxt tbody tr:has(td.ck input:checked) td{background:rgba(20,40,122,
 /* pedido ao cliente (sem Animale): botão do e-mail pronto */
 body.cmpx .cpemailbox{display:flex;align-items:center;gap:12px;margin-top:10px}
 body.cmpx .cpemailbox .cphint{margin:0}
+
+/* e-mail ao cliente (abre ao salvar o pedido) */
+body.cmpx .cpmail .cphint{margin:0 0 12px}
+body.cmpx .cpmail-l{display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+body.cmpx .cpmail-ass{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line,#d6d9e3);background:#f7f8fb;font:inherit}
+body.cmpx .cpmail-txt{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,#d6d9e3);background:#f7f8fb;font:inherit;line-height:1.5;resize:vertical}
+body.cmpx .cpmail-ok{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:600;cursor:pointer}
+body.cmpx .cpmail-ok input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--navy,#14287A)}
