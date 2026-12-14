@@ -575,9 +575,14 @@ export function criarCompras(ctx){
     return !!(String(g.verup || '').trim() && String(g.forn || '').trim()); }
   // Cliente Animale: a reposição é pedida por chamado (nº obrigatório). Os outros clientes: por e-mail.
   function cpG2Animale(){ const g = view.cpg; if (!g || g.solA !== 'CLIENTE') return false; const its = g.sel.map(cpFalta).filter(Boolean); return its.some((f) => /animale/i.test(f.cli || '')); }
-  function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean), oss = [...new Set(its.map((f) => f.os))];
-    const lin = its.map((f) => { const q = cpParseQ(g.qtd[f.id]) > 0 ? cpParseQ(g.qtd[f.id]) : cpAPedir(f, m); return '- OS ' + f.os + (f.peca ? ' · ' + f.peca : '') + ' · ' + f.item + (cpCorTxt(f) ? ' · cor ' + cpCorTxt(f) : '') + ' · ' + cpN(q) + ' ' + (q === 1 && /^cones$/i.test(f.un || '') ? 'cone' : (f.un || '')); });
-    return { ass: 'Reposição de materiais · OS ' + oss.join(', '), corpo: 'Olá, tudo bem?\n\nEstamos precisando da reposição dos itens abaixo para seguir com a produção:\n\n' + lin.join('\n') + (g.prev ? '\n\nPrecisamos receber até ' + dmy(g.prev) + '.' : '') + '\n\nPodem nos confirmar a previsão de envio?\n\nObrigado,\nMRBL Confecção' }; }
+  function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean);
+    const oss = [...new Set(its.map((f) => f.os))], nomeOs = (os) => { const f = its.find((x) => x.os === os); return 'OS ' + os + (f && f.peca ? ' - ' + f.peca : ''); };
+    const jun = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
+    const lin = (f) => { const q = cpParseQ(g.qtd[f.id]) > 0 ? cpParseQ(g.qtd[f.id]) : cpAPedir(f, m); return '* ' + f.item + (cpCorTxt(f) ? ' · cor ' + cpCorTxt(f) : '') + ' · ' + cpN(q) + ' ' + (q === 1 && /^cones$/i.test(f.un || '') ? 'cone' : (f.un || '')); };
+    const lista = oss.length < 2 ? its.map(lin).join('\n') : oss.map((os) => nomeOs(os) + ':\n' + its.filter((f) => f.os === os).map(lin).join('\n')).join('\n\n');
+    return { ass: 'Solicitação de reposição de materiais | ' + oss.map(nomeOs).join(' | '),
+      corpo: 'Olá, tudo bem?\nIdentificamos a necessidade de reposição dos materiais listados abaixo, referentes ' + (oss.length < 2 ? 'à ' : 'às ') + jun(oss.map(nomeOs)) + ', para dar continuidade à produção:\n\n' + lista +
+        '\n\n\nPor gentileza, poderiam verificar a disponibilidade desses materiais e nos informar a previsão de envio? Dessa forma, conseguimos alinhar nosso planejamento e minimizar possíveis impactos no cronograma de produção.\n\nAgradecemos desde já pela atenção e ficamos no aguardo do retorno.\nAtenciosamente,\nEquipe MRBL Confecção' }; }
   function cpCopiarTxt(txt, ok){ const fim = () => toast(ok);
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(fim, () => cpCopiarVelho(txt, fim)); else cpCopiarVelho(txt, fim); }
   function cpCopiarVelho(txt, fim){ const t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); fim(); } catch (e) { toast('Não deu para copiar. Selecione o texto manualmente.', false); } t.remove(); }
