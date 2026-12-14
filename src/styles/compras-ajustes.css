@@ -62,3 +62,12 @@ body.cmpx .cpparcs{margin-top:12px;padding-top:12px;border-top:1px dashed var(--
 body.cmpx .cpparcs-t{font-size:13px;font-weight:600;margin-bottom:8px}
 body.cmpx .cpparcs-t span{font-weight:400;color:var(--muted)}
 body.cmpx .cpparcs-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+
+/* recebimento: um botão só (Registrar chegada) e quantidade que chegou por item */
+body.cmpx .cprecop1{grid-template-columns:1fr}
+body.cmpx .cprtudo{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);background:#f7f8fb}
+body.cmpx .cprtudo .cphint{margin:0}
+body.cmpx .cprq{justify-content:flex-end}
+body.cmpx .cprq input{width:84px}
+body.cmpx .cprq input.dif{border-color:#C2410C;background:#FFF4E5;font-weight:700}
+body.cmpx .cprpq td{vertical-align:middle}
