@@ -156,7 +156,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpGSit(p){ const s = facpSit(p)[0]; if (s === 'entregue' || s === 'pago') return 'ok'; if (s === 'alocar') return 'sem'; if (!p.acordada) return 'sem'; const d = pxDias(HOJE, p.acordada); return d < 0 ? 'atrasada' : d <= 3 ? 'breve' : 'prazo'; }
   // Produção no Ploomes (etapa, início da costura, lead time) pela OS, quando existir.
   const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
-    return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '', ord: +x.etapaOrd || 0, grade: facpGradePlo(x).map((g) => g[0]), gradeQ: facpGradePlo(x) }; };
+    return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '', ord: +x.etapaOrd || 0, canal: x.canal || '', desde: x.etapaDesde || '', grade: facpGradePlo(x).map((g) => g[0]), gradeQ: facpGradePlo(x) }; };
   function facpFaltas(){ return []; }
   // na Alocação (pedido ainda sem assessoria) só importam as faltas da caixa de costura; depois de alocado, costura e acabamento
   const facpFaltasP = (p) => facpFaltas(p.os, FACP_ALOCAR.test((p && p.oficina) || ''));
@@ -330,6 +330,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ['st', 'plo', 'of', 'os', 'tipo', 'cli', 'desc', 'qtd', 'saida', 'acord'].forEach((k) => { if (!Array.isArray(A[k])) A[k] = A[k] ? [A[k]] : []; }); return A; }
   // ordem dos produtos dentro de cada assessoria: pela coluna escolhida no filtro, senão pela data acordada
   // etapa do acompanhamento: aguardando chegar na assessoria → na assessoria (ou atrasada) → retornou (chegou em SP)
+  // dias do card na etapa atual do Ploomes (a leitura guarda desde quando ele está nela)
+  const facpDias = (pl) => (pl && pl.desde ? Math.max(0, Math.round((Date.parse(HOJE) - Date.parse(pl.desde)) / 864e5)) : null);
+  const facpDiasCel = (pl) => { const d = facpDias(pl); return '<td class="r num' + (d != null && d >= 7 ? ' fa-late' : '') + '" title="Dias no estágio atual do Ploomes">' + (d == null ? '—' : d + (d === 1 ? ' dia' : ' dias')) + '</td>'; };
   function facpEtapa(p){ if (p.entrega || p.entregaX) return 'ret'; return p.acordada && p.acordada < HOJE ? 'atr' : 'naof'; }
   // já está sendo produzido? pela etapa do card no Ploomes: antes da costura = ainda vai produzir; 17. Costura = em produção; 18 em diante = já produzido
   const FACP_PRD = { prod: 'Em produção', vai: 'Ainda vai produzir', feito: 'Já produzido' };
@@ -369,10 +372,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const pc = (v) => int(v) + ' pç';
     // 1) a alocar
     let h = '<section class="panel fa-tb"><div class="fa-tbh"><h2>A alocar</h2><span><b>' + aloc.length + '</b> ' + (aloc.length === 1 ? 'produto' : 'produtos') + ' · ' + pc(aloc.reduce((a, p) => a + (p.qtd || 0), 0)) + '</span></div>' +
-      '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:11%"><col style="width:40%"><col><col style="width:16%"><col style="width:9%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Etapa no Ploomes</th><th>Qtd</th></tr></thead><tbody>' +
+      '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:9%"><col style="width:31%"><col><col style="width:11%"><col style="width:15%"><col style="width:10%"><col style="width:8%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Canal</th><th>Etapa no Ploomes</th><th class="r">Dias na etapa</th><th>Qtd</th></tr></thead><tbody>' +
       (aloc.length ? aloc.map((p) => { const fx = facpFxN(p);
-        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '<small>' + esc(p.canal || '') + '</small></td><td>' + esc((facpPlo(p.os) || {}).et || '—') + '</td><td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
-        : '<tr><td colspan="5" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
+        return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td>' + esc(p.cli) + '</td><td>' + esc((facpPlo(p.os) || {}).canal || p.canal || '—') + '</td><td>' + esc((facpPlo(p.os) || {}).et || '—') + '</td>' + facpDiasCel(facpPlo(p.os)) + '<td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="7" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
     const hA = h; h = '';
     // 2) capacidade produtiva (antiga aba Carga): ocupação de cada assessoria por semana
     // capacidade produtiva agora fica em Desempenho das assessorias
@@ -430,7 +433,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const ofs = [...new Set(S.facp.filter((p) => !FACP_ALOCAR.test(p.oficina || '')).map((p) => p.oficina))].filter((of) => facpFUProds(of).length).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (!ofs.length) return ''; const inf = ofs.map((of) => Object.assign({ of, n: facpFUProds(of).length }, facpFUInfo(of))), pend = inf.filter((x) => !x.feito);
     return '<section class="panel fa-tb fa-fub"><div class="fa-tbh"><h2>Follow-up da semana</h2><span>hoje ' + dm(HOJE) + ' · <b class="' + (pend.length ? 'fa-late' : 'fa-okd') + '">' + pend.length + '</b> de <b>' + inf.length + '</b> assessorias com follow-up para fazer</span></div><div class="fa-fuchips">' +
-      inf.sort((a, b) => a.feito - b.feito || (a.prox || '').localeCompare(b.prox || '') || a.of.localeCompare(b.of, 'pt-BR')).map((x) => '<button type="button" class="fa-fuc' + (x.feito ? (x.ult && x.ult.naoAtendeu ? ' na' : ' ok') : '') + '" data-facpfu="' + esc(x.of) + '"><b>' + esc(x.of) + '</b><span>' + x.n + (x.n === 1 ? ' produção' : ' produções') + ' · ' + (x.feito ? (x.ult && x.ult.naoAtendeu ? 'não atendeu · ' : 'próximo ') + dm(x.prox) : x.atras ? 'era ' + dm(x.prox) : x.ult ? 'é hoje' : 'nenhum ainda') + '</span></button>').join('') + '</div></section>';
+      inf.sort((a, b) => a.feito - b.feito || (a.prox || '').localeCompare(b.prox || '') || a.of.localeCompare(b.of, 'pt-BR')).map((x) => '<button type="button" class="fa-fuc' + (x.feito ? (x.ult && x.ult.naoAtendeu ? ' na' : ' ok') : '') + '" data-facpfu="' + esc(x.of) + '"><b>' + esc(x.of) + '</b>' + ofTelHtml(x.of, true) + '<span>' + x.n + (x.n === 1 ? ' produção' : ' produções') + ' · ' + (x.feito ? (x.ult && x.ult.naoAtendeu ? 'não atendeu · ' : 'próximo ') + dm(x.prox) : x.atras ? 'era ' + dm(x.prox) : x.ult ? 'é hoje' : 'nenhum ainda') + '</span></button>').join('') + '</div></section>';
   }
   // confirmação de "assessoria não atendeu"
   function facpFUNaModal(){ const of = view.facpFUOf, N = view.facpFUNa; if (!N) { view.modal = 'facpFU'; return facpFUModal(); }
@@ -479,7 +482,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (o) o.innerHTML = 'Somando <b class="num">' + int(sm) + '</b> de ' + (fica == null ? '—' : int(fica)) + ' peças que ficam na assessoria' + (fica != null && sm === fica ? ' ✓' : ''); });
   function facpFUModal(){
     const of = view.facpFUOf, L = facpFUProds(of), i = facpFUInfo(of);
-    let b = '<table class="fa-tab fa-grd fa-fut"><colgroup><col style="width:90px"><col><col style="width:70px"><col style="width:110px"><col style="width:150px"><col style="width:170px"></colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th class="r">Qtd</th><th>Chegada na assessoria' + (L.some((x) => !x.saida) ? ' <span class="fa-semch" title="Tem produção sem data de chegada na assessoria" aria-label="Tem produção sem data de chegada na assessoria">🔴</span>' : '') + '</th><th>Etapa no Ploomes</th><th>Data acordada</th></tr></thead><tbody>' +
+    let b = ofTelHtml(of) + '<table class="fa-tab fa-grd fa-fut"><colgroup><col style="width:90px"><col><col style="width:70px"><col style="width:110px"><col style="width:150px"><col style="width:170px"></colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th class="r">Qtd</th><th>Chegada na assessoria' + (L.some((x) => !x.saida) ? ' <span class="fa-semch" title="Tem produção sem data de chegada na assessoria" aria-label="Tem produção sem data de chegada na assessoria">🔴</span>' : '') + '</th><th>Etapa no Ploomes</th><th>Data acordada</th></tr></thead><tbody>' +
       L.map((p) => { const et = facpEtapa(p), n = (p.acAlt || []).length; return '<tr class="clk" data-facpid="' + p.id + '" title="Abrir a produção"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b></td><td class="r num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="fa-plc">' + facpPloCel(p) + '</td><td class="num"><span class="fa-acw"><span class="' + (et === 'atr' ? 'fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</span>' +
         (n ? '<button type="button" class="fa-acn" data-facp="acn:' + p.id + '" title="Vezes que a data foi alterada">' + n + '×</button>' : '') + '<button type="button" class="fa-ace" data-facp="acalt:' + p.id + '" title="Alterar data acordada" aria-label="Alterar data acordada">✎</button></span></td></tr>'; }).join('') + '</tbody></table>';
     b += '<div class="fa-mvf"><label class="ffv"><span>Data do follow-up *</span><input type="date" id="ffu_data" max="' + HOJE + '" value="' + esc((view.facpFUDraft && view.facpFUDraft.data) || HOJE) + '" onchange="var p=document.getElementById(\'ffu_prox\');if(this.value&&!p.dataset.mexeu){var d=new Date(this.value+\'T12:00:00\');d.setDate(d.getDate()+7);p.value=d.getFullYear()+\'-\'+String(d.getMonth()+1).padStart(2,\'0\')+\'-\'+String(d.getDate()).padStart(2,\'0\');}"></label><label class="ffv"><span>Contato por</span><select id="ffu_canal">' + ['WhatsApp', 'Telefone', 'Visita', 'E-mail'].map((c) => '<option' + (view.facpFUDraft && view.facpFUDraft.canal === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label><label class="ffv"><span>Próximo follow-up</span><input type="date" id="ffu_prox" value="' + esc((view.facpFUDraft && view.facpFUDraft.prox) || fuAdd(HOJE, 7)) + '" oninput="this.dataset.mexeu=1"><small class="ffhint">Já vem uma semana depois. Mude se combinou outro dia com a assessoria.</small></label></div>' +
@@ -1732,6 +1735,73 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (a === 'editar') { view.fpeEd = view.facpEd && view.facpEd.id; render(); return; }
     if (a === 'sair') { view.fpeEd = null; render(); return; }
     if (a === 'salvar') fpeSalvar(); }, true);
+  // =====================================================================
+  // Cadastro de oficinas (pedido do Lucca, 14/12): contato, telefones, e-mail, endereço e observações de cada oficina.
+  // Fica junto da capacidade (S.facCap[oficina].cad, Config pcpCap). O telefone aparece no follow-up.
+  // =====================================================================
+  const OF_CAMPOS = [['contato', 'Contato (responsável)'], ['tel', 'Telefone / WhatsApp'], ['tel2', 'Outro telefone'], ['email', 'E-mail'],
+    ['cep', 'CEP'], ['rua', 'Endereço (rua, avenida)'], ['num', 'Número'], ['compl', 'Complemento'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF']];
+  const ofCad = (of) => ((S.facCap || {})[of] || {}).cad || {};
+  function ofLista(){
+    const s = ctx.getS(), set = new Set(facpOfs()); set.add('BRAGANÇA');
+    (S.facp || []).forEach((p) => { if (p.oficina && !FACP_ALOCAR.test(p.oficina)) set.add(p.oficina); });
+    (s.pcpPlo || []).forEach((d) => { if (+d.status === 1 && d.oficina && !FACP_ALOCAR.test(d.oficina)) set.add(d.oficina); });
+    return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+  const ofWa = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length < 10) return ''; if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d; };
+  const ofEnd = (c) => [[c.rua, c.num].filter(Boolean).join(', '), c.compl, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/'), c.cep].filter(Boolean).join(' · ');
+  // curto: linha no card do follow-up (só texto, o card é um botão); completo: faixa no topo do follow-up da oficina
+  function ofTelHtml(of, curto){
+    const c = ofCad(of), tel = c.tel || c.tel2;
+    if (curto) return tel ? '<small class="ofc-tel num">' + esc(tel) + '</small>' : '';
+    if (!tel) return '<div class="ofc-ct ofc-sem">Sem telefone cadastrado para ' + esc(of) + '. <button type="button" class="lnk" data-ofcad="' + esc(of) + '">Cadastrar</button></div>';
+    const wa = ofWa(c.tel || c.tel2);
+    return '<div class="ofc-ct"><span class="ofc-i">Telefone</span><b class="num">' + esc(c.tel || c.tel2) + '</b>' + (wa ? '<a class="lnk" href="' + wa + '" target="_blank" rel="noopener">Abrir no WhatsApp</a>' : '') +
+      (c.tel && c.tel2 ? '<span class="num">' + esc(c.tel2) + '</span>' : '') + (c.contato ? '<span>Falar com <b>' + esc(c.contato) + '</b></span>' : '') +
+      '<span class="grow"></span><button type="button" class="lnk" data-ofcad="' + esc(of) + '">Editar cadastro</button></div>';
+  }
+  function renderCad(){
+    const app = document.getElementById('app'), bn = document.getElementById('btnNew'); if (bn) bn.hidden = true;
+    const q = cpNorm(view.ofCadQ || '').trim(), todas = ofLista();
+    const L = todas.filter((of) => !q || cpNorm([of].concat(Object.values(ofCad(of))).join(' ')).includes(q));
+    const comTel = todas.filter((of) => ofCad(of).tel || ofCad(of).tel2).length;
+    let h = '<div class="today"><h1>Cadastro de oficinas</h1><span class="sub"><b>' + todas.length + '</b> oficinas · <b>' + comTel + '</b> com telefone · o telefone aparece no follow-up</span></div>';
+    h += '<div class="cptool cptop fa-top"><div class="gsearch" style="max-width:320px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="ofcQ" value="' + esc(view.ofCadQ || '') + '" placeholder="Buscar oficina, contato, cidade" autocomplete="off"></div><span class="grow"></span><button type="button" class="btn y" data-ofcnova="1">+ Nova oficina</button></div>';
+    h += '<section class="panel fa-tb"><table class="fa-tab ofc-tab"><colgroup><col style="width:17%"><col style="width:14%"><col style="width:15%"><col><col style="width:16%"></colgroup><thead><tr><th>Oficina</th><th>Contato</th><th>Telefone</th><th>Endereço</th><th>Observações</th></tr></thead><tbody>' +
+      (L.length ? L.map((of) => { const c = ofCad(of), e = ofEnd(c);
+        return '<tr class="clk" data-ofcad="' + esc(of) + '" title="Editar o cadastro"><td><b>' + esc(of) + '</b></td><td>' + (c.contato ? esc(c.contato) : '<span class="fa-mut">—</span>') + '</td><td class="num">' + (c.tel || c.tel2 ? esc(c.tel || c.tel2) + (c.tel && c.tel2 ? '<small>' + esc(c.tel2) + '</small>' : '') : '<span class="fa-mut">—</span>') + '</td><td>' + (e ? esc(e) : '<span class="fa-mut">—</span>') + (c.email ? '<small>' + esc(c.email) + '</small>' : '') + '</td><td>' + (c.obs ? esc(c.obs) : '<span class="fa-mut">—</span>') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="5" class="cpempty">Nenhuma oficina' + (q ? ' com essa busca' : '') + '.</td></tr>') + '</tbody></table></section>';
+    app.innerHTML = h;
+  }
+  function ofCadModal(){
+    const novo = !!view.ofCadNovo, of = view.ofCadOf || '', c = novo ? {} : ofCad(of);
+    const f = (k, l) => '<label class="ffv ofc-' + k + '"><span>' + l + '</span><input id="ofc_' + k + '" value="' + esc(c[k] || '') + '" autocomplete="off"' + (k === 'uf' ? ' maxlength="2"' : k === 'tel' || k === 'tel2' || k === 'cep' ? ' inputmode="tel"' : k === 'email' ? ' type="email"' : '') + '></label>';
+    const b = (novo ? '<label class="ffv"><span>Nome da oficina</span><input id="ofc_nome" autocomplete="off" placeholder="Como aparece no Ploomes (Será produzido por)"></label>' : '') +
+      '<h3 class="cph3">Contato</h3><div class="ofc-g ofc-g4">' + f('contato', 'Contato (responsável)') + f('tel', 'Telefone / WhatsApp') + f('tel2', 'Outro telefone') + f('email', 'E-mail') + '</div>' +
+      '<h3 class="cph3">Endereço</h3><div class="ofc-g ofc-gend">' + f('cep', 'CEP') + f('rua', 'Endereço (rua, avenida)') + f('num', 'Número') + f('compl', 'Complemento') + f('bairro', 'Bairro') + f('cidade', 'Cidade') + f('uf', 'UF') + '</div>' +
+      '<label class="ffv"><span>Observações</span><textarea id="ofc_obs" rows="3" placeholder="Ex.: melhor horário para ligar, ponto de referência">' + esc(c.obs || '') + '</textarea></label>';
+    return cpShell('Cadastro de oficinas', novo ? 'Nova oficina' : esc(of), b, '<span class="grow"></span><button type="button" class="btn y" data-ofcsalvar="1">Salvar cadastro</button>', 'wide');
+  }
+  function ofCadSalvar(){
+    const g = (k) => String((document.getElementById('ofc_' + k) || {}).value || '').trim(), novo = !!view.ofCadNovo;
+    const of = novo ? g('nome').toUpperCase().replace(/\s+/g, ' ') : view.ofCadOf;
+    if (!of) return cpErr('Informe o nome da oficina.');
+    if (novo && ofLista().some((o) => cpNorm(o) === cpNorm(of))) return cpErr('Já existe uma oficina com esse nome.');
+    const cad = {}; OF_CAMPOS.forEach(([k]) => { const v = g(k); if (v) cad[k] = k === 'uf' ? v.toUpperCase() : v; }); const obs = g('obs'); if (obs) cad.obs = obs;
+    if (cad.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cad.email)) return cpErr('E-mail inválido.');
+    act('Cadastro de ' + of + ' salvo.', () => { S.facCap = S.facCap || {}; const e = S.facCap[of] || (S.facCap[of] = novo ? { novo: 1 } : {}); e.cad = cad;
+      view.modal = view.ofCadVolta || null; view.ofCadVolta = null; view.ofCadNovo = false; });
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target; if (!t || !t.closest) return;
+    const ed = t.closest('[data-ofcad]'), nv = t.closest('[data-ofcnova]'), sv = t.closest('[data-ofcsalvar]');
+    if (!ed && !nv && !sv) return; e.stopPropagation(); e.preventDefault();
+    if (sv) { ofCadSalvar(); return; }
+    view.ofCadVolta = view.modal === 'facpFU' ? 'facpFU' : null;
+    view.ofCadNovo = !!nv; view.ofCadOf = nv ? '' : ed.dataset.ofcad; view.modal = 'facpOfCad'; render();
+    setTimeout(() => { const n = document.getElementById(nv ? 'ofc_nome' : 'ofc_contato'); if (n) n.focus(); }, 0);
+  }, true);
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'ofcQ') { view.ofCadQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById('ofcQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) {} } } });
   // card do funil sem datas: clicar abre o card único da OS (alocação se está a alocar, pedido se já está alocada); as datas ficam lá e na Tabela
   function prodAlvo(d){
     const ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar');
@@ -1805,7 +1875,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
     facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),
-    facpDel: () => facpDelModal(), facpAtr: () => facpAtrModal(), facpFx: () => facpFxModal(), facpKpi: () => facpKpiModal(), facpPg: () => facpPgModal() };
+    facpDel: () => facpDelModal(), facpAtr: () => facpAtrModal(), facpFx: () => facpFxModal(), facpKpi: () => facpKpiModal(), facpPg: () => facpPgModal(), facpOfCad: () => ofCadModal() };
 
   // filtros com busca das tabelas (mesma lista da Diretoria): fk = quadros do topo, fa = Alocação/Acompanhamento
   function msfDef(key){
@@ -1825,12 +1895,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
       if (facpF().vis === 'prod') { renderProd(); return; }
+      if (facpF().vis === 'cad') { renderCad(); return; }
       renderFacp();
     },
     ehModal: (m) => Object.prototype.hasOwnProperty.call(MODAIS, m || ''),
     modal(){ const f = MODAIS[view.modal]; return f ? f() : ''; },
     // menu: os três itens apontam para a mesma tela, cada um numa visão
-    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
+    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod' || F.vis === 'cad') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
     pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
     // número no menu: produtos para alocar
     badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}

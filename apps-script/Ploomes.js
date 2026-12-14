@@ -31,7 +31,8 @@ var PLOOMES_CAMPOS = {
   costFim: 'deal_AB04E39F-D056-417B-9318-81225FBF04DC',   // Data de conclusão da costura (o início é "inicio")
   acabIni: 'deal_8D1C715A-1549-4C57-89F4-5DFDF1B746CD',   // Início do acabamento
   acabFim: 'deal_44666895-7582-46D4-BD83-97E2D08DE5F1',   // Data de conclusão do acabamento
-  prevFat: 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB'    // Previsão de faturamento
+  prevFat: 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB',   // Previsão de faturamento
+  canal: 'deal_61C23BF2-F4AD-47C0-B7B1-1521BE64E2DE'      // "Canais OS Principal" (Varejo, Atacado, Mostruário…; lido na 2ª consulta)
 };
 // grade do corte real: campos "Nro Peças NN | X | n Corte Real" (32 a 46), na ordem
 var PLOOMES_GRADE = [
@@ -98,14 +99,18 @@ var Ploomes = {
       tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca)),
       grade: Ploomes.grade_(d),
       corte: Ploomes.data_(V(d, C.corte)), prepIni: Ploomes.data_(V(d, C.prepIni)), prepFim: Ploomes.data_(V(d, C.prepFim)), ppIni: Ploomes.data_(V(d, C.ppIni)), ppFim: Ploomes.data_(V(d, C.ppFim)),
-      costFim: Ploomes.data_(V(d, C.costFim)), acabIni: Ploomes.data_(V(d, C.acabIni)), acabFim: Ploomes.data_(V(d, C.acabFim)), prevFat: Ploomes.data_(V(d, C.prevFat))
+      costFim: Ploomes.data_(V(d, C.costFim)), acabIni: Ploomes.data_(V(d, C.acabIni)), acabFim: Ploomes.data_(V(d, C.acabFim)), prevFat: Ploomes.data_(V(d, C.prevFat)),
+      canal: String(V(d, C.canal) || '').replace(/\s*\.\s*$/, '').trim(),
+      // desde quando o card está na etapa atual ("Dias na etapa" do Ploomes na hora da leitura)
+      etapaDesde: d.DaysInStage == null || d.DaysInStage === '' ? '' : Utilities.formatDate(new Date(Date.now() - (+d.DaysInStage) * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd')
     };
   },
   // Lê o funil em duas consultas (campos principais + grade; datas das etapas) e junta pelo Id do card:
   // com os 30 campos numa consulta só, o endereço fica longo demais e o Ploomes responde 404.
   buscar_: function (chave) {
-    var C = PLOOMES_CAMPOS, datas = PLOOMES_CAMPOS_DATAS.map(function (k) { return C[k]; });
-    var principais = Object.keys(C).filter(function (k) { return PLOOMES_CAMPOS_DATAS.indexOf(k) < 0; }).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE);
+    // 2ª consulta: datas das etapas e o canal (na 1ª o endereço passaria do limite do Ploomes)
+    var C = PLOOMES_CAMPOS, seg = PLOOMES_CAMPOS_DATAS.concat(['canal']), datas = seg.map(function (k) { return C[k]; });
+    var principais = Object.keys(C).filter(function (k) { return seg.indexOf(k) < 0; }).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE);
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
     var filtro = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00)';
     var ler = function (campos, extra, sel) {
@@ -121,7 +126,7 @@ var Ploomes = {
       }
       return out;
     };
-    var cards = ler(principais, ',Stage($select=Id,Name)', 'Id,Title,ContactId,ContactName,StageId,StatusId,LastUpdateDate');
+    var cards = ler(principais, ',Stage($select=Id,Name)', 'Id,Title,ContactId,ContactName,StageId,StatusId,LastUpdateDate,DaysInStage');
     var porId = {};
     ler(datas, '', 'Id').forEach(function (d) { porId[String(d.Id)] = d.OtherProperties || []; });
     cards.forEach(function (d) { var x = porId[String(d.Id)]; if (x && x.length) d.OtherProperties = (d.OtherProperties || []).concat(x); });

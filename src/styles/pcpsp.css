@@ -823,3 +823,16 @@ body.pcpx .fa-pmod .pr-dt div.pr-sub,body.pcpx .fa-alm .pr-dt div.pr-sub{display
 .fpe-ac input[type=text],.fpe-ac #fpe_acobs{flex:1 1 220px;min-width:180px;padding:7px 9px;border:1px solid var(--line,#dde1e7)}
 .fpe-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
 .fpe-bar .cperr{margin-right:auto;color:var(--danger-ink,#a12020);font-size:13px}
+/* cadastro de oficinas e telefone no follow-up (14/12) */
+.fa-fuc .ofc-tel{display:block;font-size:12px;color:var(--ink,#0b1a55);margin:2px 0 1px}
+.ofc-ct{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 12px;padding:9px 12px;border:1px solid var(--line,#dde1e7);background:#f6f8fc;font-size:13.5px}
+.ofc-ct .ofc-i{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5b6473)}
+.ofc-ct b.num{font-size:15px}
+.ofc-ct.ofc-sem{background:#fffaf0;border-color:#f0dc9a;color:#7a5a00}
+.ofc-ct .grow{flex:1}
+.ofc-tab td small{display:block;color:var(--muted,#5b6473);font-size:12px;margin-top:2px}
+.ofc-g{display:grid;gap:10px;margin-bottom:12px}
+.ofc-g4{grid-template-columns:1.3fr 1fr 1fr 1.3fr}
+.ofc-gend{grid-template-columns:120px 2fr 90px 1fr 1fr 1.2fr 60px}
+.ofc-g .ffv input{width:100%;min-width:0}
+@media (max-width:900px){.ofc-g4,.ofc-gend{grid-template-columns:1fr 1fr}}

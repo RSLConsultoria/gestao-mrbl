@@ -339,3 +339,14 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     expect(chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '1', datas: { corte: '2026-12-01' } }] }, tok.Viviane).codigo).toBe('sem_permissao');
   });
 });
+
+describe('PCP: canal da OS e dias na etapa vêm do Ploomes (14/12)', () => {
+  it('lê "Canais OS Principal" sem o ponto final e calcula desde quando o card está na etapa', () => {
+    const { g } = logado();
+    const l = g.Ploomes.linha({ Id: 1, Stage: { Name: '15. Preparação 1' }, DaysInStage: 4, OtherProperties: [{ FieldKey: 'deal_61C23BF2-F4AD-47C0-B7B1-1521BE64E2DE', ObjectValueName: 'Atacado .' }] });
+    expect(l.canal).toBe('Atacado');
+    const dias = Math.round((Date.now() - Date.parse(l.etapaDesde + 'T12:00:00-03:00')) / 864e5);
+    expect(dias).toBeGreaterThanOrEqual(3); expect(dias).toBeLessThanOrEqual(5);
+    expect(g.Ploomes.linha({ Id: 2, Stage: { Name: '14. Corte' } }).etapaDesde).toBe('');
+  });
+});
