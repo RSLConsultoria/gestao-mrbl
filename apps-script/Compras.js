@@ -71,6 +71,36 @@ var Compras = {
     var resps = Compras.ler_(ss, 'RESPONSAVEIS').filter(function (r) { return r.nome && String(r.ativo || 'SIM').toUpperCase().trim() !== 'NÃO' && String(r.ativo || 'SIM').toUpperCase().trim() !== 'NAO'; }).map(function (r) { return String(r.nome).trim(); });
     return { faltas: faltas, caixas: caixas, resps: resps };
   },
+  // Formulário "Solicitação de compra" (suprimentos): lê a planilha de respostas vinculada ao formulário.
+  // O link da planilha fica em Configurações › Compras (Config cmpCfg.form.plan). As perguntas são achadas pelo
+  // título, então o texto delas pode mudar. Só leitura: quem cria a solicitação no app é a tela de Compras.
+  formulario: function (cfg) {
+    var url = cfg && cfg.form && cfg.form.plan ? String(cfg.form.plan) : '';
+    if (!url) return null;
+    var m = url.match(/\/d\/([-\w]{20,})/) || url.match(/^([-\w]{20,})$/);
+    if (!m) throw new Error('o link da planilha de respostas não parece válido');
+    var ss = SpreadsheetApp.openById(m[1]), abas = ss.getSheets(), sh = abas[0];
+    abas.forEach(function (a) { if (/^respostas/i.test(a.getName())) sh = a; });
+    if (sh.getLastRow() < 2) return [];
+    var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+    var norm = function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+    var col = {};
+    v[0].forEach(function (c, i) { var n = norm(c);
+      var k = /carimbo|timestamp/.test(n) ? 'ts' : /nome/.test(n) ? 'nome' : /solicitar|deseja/.test(n) ? 'desc' : /setor/.test(n) ? 'setor'
+        : /quantidade|qtd/.test(n) ? 'qtd' : /unidade/.test(n) ? 'un' : /\bos\b|ordem/.test(n) ? 'os' : /data|entrega|prazo/.test(n) ? 'nec' : '';
+      if (k && col[k] === undefined) col[k] = i; });
+    var tz = 'America/Sao_Paulo';
+    var txt = function (r, k) { var x = col[k] === undefined ? '' : r[col[k]];
+      if (Object.prototype.toString.call(x) === '[object Date]') return Utilities.formatDate(x, tz, k === 'ts' ? "yyyy-MM-dd'T'HH:mm:ss" : 'yyyy-MM-dd');
+      return String(x == null ? '' : x).trim(); };
+    var out = [];
+    v.slice(1).forEach(function (r, i) {
+      var ts = txt(r, 'ts'), desc = txt(r, 'desc');
+      if (!ts || !desc) return;
+      out.push({ lin: i + 2, ts: ts, nome: txt(r, 'nome'), desc: desc, os: txt(r, 'os'), nec: txt(r, 'nec'), setor: txt(r, 'setor'), qtd: Compras.num_(col.qtd === undefined ? '' : r[col.qtd]), un: txt(r, 'un') });
+    });
+    return out;
+  },
   // lead time e previsão de faturamento por OS, dos cards do funil Produção já lidos pelo PCP (aba PcpPloomes)
   plo: function () {
     return Db.todos('PcpPloomes').filter(function (r) { return r.os && (r.lead || r.prevFat); }).map(function (r) {

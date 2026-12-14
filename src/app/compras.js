@@ -178,7 +178,7 @@ export function criarCompras(ctx){
       dev: (s.cmpDev || []).map((x) => Object.assign({}, x)), forn: (s.cmpForn || []).map((x) => Object.assign({}, x)),
       emails: Object.assign({ compras: [], ger: [], fin: [], pcp: [] }, cfg.emails || {}), resps: Array.isArray(cfg.resps) ? cfg.resps.slice() : (s.cmpRespsBase || []).slice(),
       adms: Array.isArray(cfg.adms) ? cfg.adms.slice() : [], wa: cfg.wa || { diretor: '', fone: '', lim: {} }, fila: [],
-      seq: Object.assign({ ped: 0, pc: 0, rc: 0, dv: 0 }, cfg.seq || {}), supMerged: 1
+      seq: Object.assign({ ped: 0, pc: 0, rc: 0, dv: 0 }, cfg.seq || {}), form: cfg.form && typeof cfg.form === 'object' ? Object.assign({}, cfg.form) : null, supMerged: 1
     };
   }
   // Antes de gravar: o que mudou em S.cp vira as coleções das abas Cmp* (o sincronizador manda só a diferença).
@@ -195,10 +195,10 @@ export function criarCompras(ctx){
     Object.keys(c.prev || {}).forEach((k) => { if (c.prev[k] && c.prev[k].urg) ch.push({ id: 'pv:' + k, v: { urg: c.prev[k].urg } }); });
     Object.keys(c.cob || {}).forEach((k) => { if (c.cob[k]) ch.push({ id: 'cb:' + k, v: c.cob[k] }); });
     s.cmpCh = ch;
-    s.cmpCfg = { emails: c.emails, resps: c.resps, adms: c.adms, wa: c.wa || null, seq: c.seq };
+    s.cmpCfg = { emails: c.emails, resps: c.resps, adms: c.adms, wa: c.wa || null, seq: c.seq, form: c.form || null };
   }
   function ensureCp(){
-    if (!S.cp || !Array.isArray(S.cp.faltas)) cpMontar();
+    if (!S.cp || !Array.isArray(S.cp.faltas)) { cpMontar(); setTimeout(cpFormImportar, 0); }
     const c = S.cp;
     ['pedidos', 'sup', 'dev', 'forn', 'fila', 'resps', 'adms', 'faltas'].forEach((k) => { if (!Array.isArray(c[k])) c[k] = []; });
     ['caixas', 'prev', 'cob'].forEach((k) => { if (!c[k] || typeof c[k] !== 'object') c[k] = {}; });
@@ -1008,14 +1008,35 @@ export function criarCompras(ctx){
   }
 
   // ============================ CONFIGURAÇÕES ============================
-  const CP_CFG = [['wa', 'Aprovação do diretor (WhatsApp)', 'Pedidos e solicitações a partir do valor definido para o tipo de produto precisam do “aprovado” do diretor pelo WhatsApp antes do ADM aprovar. Deixe em branco o tipo que não precisa.'], ['compras', 'E-mails de Compras', 'Recebem a cobrança “Cobrar Compras” feita pelo PCP.'], ['ger', 'E-mails da gerência', 'Recebem o “Acionar gerência” dos pedidos de OS com prioridade alta ou muito alta.'], ['fin', 'E-mails do Financeiro', 'Recebem o pedido de NF de devolução das sobras (Compras › Devoluções).'], ['pcp', 'E-mails do PCP', 'Recebem os avisos de divergência na conferência de tecidos.'], ['resps', 'Responsáveis de Compras', 'Aparecem em Responsável e Quem recebeu.'], ['forn', 'Fornecedores', 'Fornecedores de aviamentos e suprimentos. Entram sozinhos quando um pedido usa um nome novo.']];
+  const CP_CFG = [['form', 'Formulário de suprimentos', 'Cada resposta do formulário “Solicitação de compra” vira uma solicitação de suprimentos em Solicitações de Compras, ao abrir o sistema.'], ['wa', 'Aprovação do diretor (WhatsApp)', 'Pedidos e solicitações a partir do valor definido para o tipo de produto precisam do “aprovado” do diretor pelo WhatsApp antes do ADM aprovar. Deixe em branco o tipo que não precisa.'], ['compras', 'E-mails de Compras', 'Recebem a cobrança “Cobrar Compras” feita pelo PCP.'], ['ger', 'E-mails da gerência', 'Recebem o “Acionar gerência” dos pedidos de OS com prioridade alta ou muito alta.'], ['fin', 'E-mails do Financeiro', 'Recebem o pedido de NF de devolução das sobras (Compras › Devoluções).'], ['pcp', 'E-mails do PCP', 'Recebem os avisos de divergência na conferência de tecidos.'], ['resps', 'Responsáveis de Compras', 'Aparecem em Responsável e Quem recebeu.'], ['forn', 'Fornecedores', 'Fornecedores de aviamentos e suprimentos. Entram sozinhos quando um pedido usa um nome novo.']];
+  // Respostas do formulário já importadas: marca "forms:<carimbo>" no card (S.cp.caixas[...].sup.form)
+  function cpFormFeitas(){ const s = new Set(); Object.values(S.cp.caixas || {}).forEach((x) => { if (x && x.sup && x.sup.form) s.add(x.sup.form); }); return s; }
+  function cpFormPend(){ const c = S.cp.form, rs = S.cmpForm; if (!c || !c.plan || !Array.isArray(rs)) return [];
+    const feitas = cpFormFeitas(), desde = c.desde || ''; return rs.filter((r) => r.ts && r.ts.slice(0, 10) >= desde && !feitas.has('forms:' + r.ts)); }
+  // Cada resposta nova vira uma solicitação de suprimentos (card em Solicitações de Compras), como a criada à mão.
+  function cpFormImportar(manual){
+    if (!S.cp || !S.cmp) return; const pend = cpFormPend();
+    if (!pend.length) { if (manual) toast(S.cmpFormErro || 'Nenhuma resposta nova no formulário.', false); return; }
+    const em = agora(), nums = [];
+    pend.forEach((r) => { const num = cpNum('rc', 'SC'), key = num + '|SUP', tit = String(r.desc).replace(/\s+/g, ' ').trim(), q = +r.qtd > 0 ? +r.qtd : 1;
+      const obs = ['Pelo formulário em ' + dmy(r.ts.slice(0, 10)) + ' ' + r.ts.slice(11, 16), r.os ? 'OS ' + r.os : '', +r.qtd > 0 ? '' : 'quantidade não informada (ficou 1)'].filter(Boolean).join(' · ');
+      S.cp.caixas[key] = { sup: { titulo: tit.length > 80 ? tit.slice(0, 77) + '...' : tit, solicitante: r.nome || 'Formulário', setor: r.setor || '', necessidade: /^\d{4}-\d{2}-\d{2}$/.test(r.nec || '') ? r.nec : '', prioridade: 'normal', obs, origem: 'forms', form: 'forms:' + r.ts, criadoEm: em, por: 'Formulário' } };
+      S.cp.faltas.push({ id: 'ff' + r.ts.replace(/\D/g, ''), sup: 1, os: num, sec: 'SUP', ciclo: 'SUP', ref: '', peca: (tit.length > 80 ? tit.slice(0, 77) + '...' : tit).toUpperCase(), cli: 'Uso interno', item: tit.toUpperCase(), cor: '', corCod: '', un: String(r.un || 'UN').trim().toUpperCase() || 'UN', nec: q, falta: q, faltaG: 0, lanc: r.ts.slice(0, 16), obs: 'Solicitação ' + num + ' · ' + (r.nome || 'Formulário') + (r.os ? ' · OS ' + r.os : '') });
+      nums.push(num); });
+    save(); render(); toast(nums.length === 1 ? 'Nova solicitação do formulário: ' + nums[0] + '.' : nums.length + ' solicitações novas do formulário (' + nums.join(', ') + ').', false);
+  }
   function cfgCompras(){
     ensureCp();
     const k = view.cp.cfg || 'compras', def = CP_CFG.find((x) => x[0] === k) || CP_CFG[0];
-    const cnt = (x) => x === 'wa' ? Object.values(cpWaCfg().lim).filter((v) => +v > 0).length : x === 'resps' ? S.cp.resps.length : x === 'adms' ? S.cp.adms.length : x === 'forn' ? S.cp.forn.length : (S.cp.emails[x] || []).length;
+    const cnt = (x) => x === 'form' ? (S.cp.form && S.cp.form.plan ? cpFormFeitas().size : 0) : x === 'wa' ? Object.values(cpWaCfg().lim).filter((v) => +v > 0).length : x === 'resps' ? S.cp.resps.length : x === 'adms' ? S.cp.adms.length : x === 'forn' ? S.cp.forn.length : (S.cp.emails[x] || []).length;
     let h = '<div class="lgrid"><nav class="lcats" aria-label="Listas de Compras">' + CP_CFG.map(([id, n]) => '<button type="button" data-cp="cfg:' + id + '" aria-current="' + (id === k) + '"><span>' + esc(n) + '</span><b class="num">' + cnt(id) + '</b></button>').join('') + '</nav>';
     h += '<section class="panel lpane"><div class="lhead"><div><h2>' + esc(def[1]) + '</h2><small>' + esc(def[2]) + '</small></div></div>';
-    if (k === 'wa') { const cfg = cpWaCfg();
+    if (k === 'form') { const f = S.cp.form || {}, rs = Array.isArray(S.cmpForm) ? S.cmpForm : null, pend = cpFormPend().length;
+      h += '<div class="cpwacfg cpformcfg"><label class="ffv cpformlink"><span>Link da planilha de respostas do formulário</span><input id="cpFormPlan" value="' + esc(f.plan || '') + '" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off"></label>' +
+        '<label class="ffv"><span>Importar respostas a partir de</span><input type="date" id="cpFormDesde" value="' + esc(f.desde || HOJE) + '"></label></div>' +
+        '<div class="lfoot cpwafoot"><span>' + (S.cmpFormErro ? '<b class="cpform-err">' + esc(S.cmpFormErro) + '</b>' : !f.plan ? 'No formulário, aba Respostas › Vincular ao Planilhas; cole aqui o link da planilha criada.' : rs ? rs.length + (rs.length === 1 ? ' resposta' : ' respostas') + ' na planilha · ' + cpFormFeitas().size + ' já viraram solicitação' + (pend ? ' · ' + pend + ' para importar' : '') : 'Salve e recarregue para ler a planilha.') + '</span><span class="grow"></span>' +
+        (pend ? '<button type="button" class="btn" data-cp="formImp">Importar agora</button>' : '') + '<button type="button" class="btn y" data-cp="formSalvar">Salvar</button></div>';
+    } else if (k === 'wa') { const cfg = cpWaCfg();
       h += '<div class="cpwacfg"><label class="ffv"><span>Nome do diretor</span><input data-wacfg="diretor" value="' + esc(cfg.diretor || '') + '" placeholder="Ex.: Marcelo"></label><label class="ffv"><span>WhatsApp do diretor</span><input data-wacfg="fone" value="' + esc(cfg.fone || '') + '" placeholder="Ex.: 55 11 99999-9999" inputmode="tel"></label></div>' +
         '<table class="ltab"><thead><tr><th>Tipo de produto</th><th class="r" style="width:220px">Precisa do diretor a partir de</th></tr></thead><tbody>' + CP_WA_TIPOS().map(([kk, nn]) => '<tr><td>' + esc(nn) + '</td><td class="r"><input class="cpwalim" data-wacfg="lim:' + kk + '" value="' + (+cfg.lim[kk] > 0 ? num(+cfg.lim[kk]) : '') + '" placeholder="sem limite" inputmode="decimal"></td></tr>').join('') + '</tbody></table>' +
         '<div class="lfoot cpwafoot"><span>Se o pedido tiver itens de tipos diferentes, vale o menor limite entre eles. Pedido ao cliente não passa por aqui (não tem valor).</span><span class="grow"></span><span id="cpwaSt" class="cpwa-st"></span><button type="button" class="btn y" id="cpwaSalvar">Salvar</button></div>';
@@ -1588,6 +1609,11 @@ export function criarCompras(ctx){
       case 'dvCancOk': cpDvGravar((x) => { x.etapa = 'cancelado'; cpLog(x, 'Cancelada'); }, view.cpd.numero + ' cancelada.'); return;
       // configurações
       case 'cfg': view.cp.cfg = arg; render(); return;
+      case 'formImp': cpFormImportar(true); return;
+      case 'formSalvar': { const pl = document.getElementById('cpFormPlan').value.trim(), de = document.getElementById('cpFormDesde').value || HOJE;
+        if (pl && !/\/spreadsheets\/d\/[-\w]{20,}/.test(pl)) return toast('Cole o link da planilha de respostas (docs.google.com/spreadsheets/...).', false);
+        const mud = !S.cp.form || S.cp.form.plan !== pl; S.cp.form = pl ? { plan: pl, desde: de } : null; save(); render();
+        toast(pl ? (mud ? 'Formulário vinculado. Recarregue a página para o sistema ler as respostas.' : 'Formulário salvo.') : 'Formulário desvinculado.', false); return; }
       case 'cfgAdd': { const v = document.getElementById('cpcfV').value.trim(); if (!v) return toast('Escreva antes de adicionar.', false);
         if (arg !== 'resps' && !cpEmailOk(v)) return toast('E-mail inválido: ' + v, false);
         const lista = arg === 'resps' ? S.cp.resps : (S.cp.emails[arg] = S.cp.emails[arg] || []);

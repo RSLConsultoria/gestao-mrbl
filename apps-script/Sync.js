@@ -97,6 +97,8 @@ var Sync = {
       out.cmpPlo = Compras.plo();
       try { var cb = Compras.carregar(); out.cmpFaltasBase = cb.faltas; out.cmpCaixasBase = cb.caixas; out.cmpRespsBase = cb.resps; }
       catch (e) { out.cmpFaltasBase = []; out.cmpCaixasBase = {}; out.cmpOrigemErro = 'Não consegui ler a planilha do almoxarifado: ' + e.message; }
+      try { out.cmpForm = Compras.formulario(out.config.cmpCfg); }
+      catch (e) { out.cmpForm = null; out.cmpFormErro = 'Não consegui ler a planilha de respostas do formulário: ' + e.message; }
     }
     out.dreHistorico = Db.todos('DreHistorico');
     out.fatHistorico = Db.todos('FatHistorico');

@@ -81,4 +81,22 @@ describe('Compras', () => {
     r = chamar(g, 'cmp.migrarHistorico', {}, tok.Lucca);
     expect(r.dados.n).toBe(0);
   });
+
+  it('lê a planilha de respostas do formulário de suprimentos pelo título das perguntas', () => {
+    const { g, tok } = logado();
+    origem(g);
+    expect(chamar(g, 'dados.carregar', {}, tok.Fa).dados.cmpForm).toBe(null);
+    const f = g.SpreadsheetApp.create('Respostas teste'); f.id = 'Form1234567890abcdefghijXYZ';
+    const sh = f.insertSheet('Respostas ao formulário 1');
+    sh.rows = [['Carimbo de data/hora', 'Qual seu nome?', 'O que deseja solicitar?', 'Caso seja relacionado a uma OS, qual o número??', 'Para qual data você precisa da entrega do item?', 'Setor', 'Quantidade', 'Unidade'],
+      ['2026-12-14 10:00:00', 'Pessoa Teste', 'Fita crepe 48mm', '', '2026-12-20', 'Costura', '12', 'UN'],
+      ['', '', '', '', '', '', '', ''],
+      ['2026-12-14 11:30:00', 'Outra Pessoa', 'Agulha 90', '0123', '', 'Acabamento', '2,5', 'CX']];
+    g.Db.inserir('Config', { chave: 'cmpCfg', valor: JSON.stringify({ form: { plan: 'https://docs.google.com/spreadsheets/d/' + f.id + '/edit', desde: '2026-12-14' } }) });
+    const d = chamar(g, 'dados.carregar', {}, tok.Fa).dados;
+    expect(d.cmpFormErro).toBeFalsy();
+    expect(d.cmpForm).toEqual([
+      { lin: 2, ts: '2026-12-14 10:00:00', nome: 'Pessoa Teste', desc: 'Fita crepe 48mm', os: '', nec: '2026-12-20', setor: 'Costura', qtd: 12, un: 'UN' },
+      { lin: 4, ts: '2026-12-14 11:30:00', nome: 'Outra Pessoa', desc: 'Agulha 90', os: '0123', nec: '', setor: 'Acabamento', qtd: 2.5, un: 'CX' }]);
+  });
 });
