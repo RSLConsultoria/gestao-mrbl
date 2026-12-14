@@ -306,7 +306,7 @@ export function criarCompras(ctx){
     const cx = cpCaixas(m).filter((c) => c.abertos.length).map((c) => Object.assign({}, c, { abertos: c.abertos.filter(itemOk) })).filter((c) => c.abertos.length &&
       (!F.st || c.et === F.st) && (!F.cli || c.cli === F.cli) && (!(F.dem || []).length || F.dem.includes(cpDem(c.itens))) &&
       (!q || cpNorm(c.os + ' ' + c.peca + ' ' + c.cli + ' ' + c.ref + ' ' + c.abertos.map((f) => f.item + ' ' + f.cor).join(' ')).includes(q)));
-    const peds = S.cp.pedidos.filter((p) => p.etapa !== 'cancelado' && (soBusca || ['aguardando', 'aprovacao', 'reprovado'].includes(p.etapa) || cpDias(p.rec && p.rec.data) <= 30)).filter((p) =>
+    const peds = S.cp.pedidos.filter((p) => p.etapa !== 'cancelado' && (soBusca || ['aguardando', 'aprovacao', 'reprovado', 'concluido'].includes(p.etapa) || cpDias(p.rec && p.rec.data) <= 30)).filter((p) =>
       (!F.st || p.itens.some((i) => i.orig === F.st)) && (!(F.dem || []).length || F.dem.includes(cpDem(p.itens))) && (!F.cli || p.itens.some((i) => i.cli === F.cli)) && (!tipos.size || p.itens.some((i) => tipos.has(cpTipo(i.item)))) &&
       (!q || cpNorm(p.id + ' ' + (p.verup || '') + ' ' + p.para + ' ' + p.resp + ' ' + p.itens.map((i) => i.os + ' ' + i.item + ' ' + i.cor + ' ' + i.cli).join(' ')).includes(q)));
     return { cx, peds };
@@ -375,7 +375,7 @@ export function criarCompras(ctx){
       (() => { const ap = peds.filter((x) => CPX_ET[x.etapa]).sort((a, b) => (a.etapa === 'reprovado' ? 0 : 1) - (b.etapa === 'reprovado' ? 0 : 1) || (a.criadoEm || '').localeCompare(b.criadoEm || '')); return col('Aguardando aprovação', ap.length, 'var(--yellow)', 'Pedidos ao fornecedor esperando o ADM aprovar. Reprovados voltam aqui para refazer a cotação.', ap.map(cpCardPed).join('')); })() +
       col('Aguardando entrega do cliente', agC.length, 'var(--navy)', 'Pedidos feitos ao cliente ficam aqui até a entrega.', agC.map(cpCardPed).join('')) +
       col('Aguardando entrega do fornecedor', agF.length, 'var(--navy)', 'Pedidos feitos ao fornecedor ficam aqui até a entrega.', agF.map(cpCardPed).join('')) +
-      col('Concluído', fim.length, 'var(--ok-ink)', 'Pedidos recebidos nos últimos 30 dias.', fim.map(cpCardPed).join(''), ' fim') + '</div>';
+      col('Concluído', fim.length, 'var(--ok-ink)', 'Pedidos recebidos, guardados para consulta.', fim.map(cpCardPed).join(''), ' fim') + '</div>';
   }
 
   // ---------- filtro com busca + selecionar todos (Gerar pedido e planilhas) ----------
@@ -505,9 +505,32 @@ export function criarCompras(ctx){
   const cpObs = (id) => '<label class="ff cpobs"><span>Observação</span><textarea id="' + id + '" rows="3" placeholder="Escreva uma observação. Ao salvar, ela entra na linha do tempo com seu nome."></textarea></label>';
 
   // ---------- modal: pedido (só leitura) ----------
+  // Pedido concluído: histórico da compra, só consulta (o que foi comprado, de quem, quanto custou, como pagou, quanto tempo levou)
+  function cpModalPedHist(p){
+    const os = [...new Set(p.itens.map((i) => i.os))], d10 = (x) => String(x || '').slice(0, 10), cli = p.solA === 'CLIENTE';
+    const dias = (a, z) => { a = d10(a); z = d10(z); if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(z)) return null; return Math.round((new Date(z + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); };
+    const nd = (n) => n + (n === 1 ? ' dia' : ' dias'), r = p.rec || {}, ap = p.aprov || {};
+    const dPed = dias(p.criadoEm, r.data), dCmp = dias(ap.data, r.data), dPrz = dias(p.prev, r.data);
+    const tempo = dPed == null ? '—' : (dPed === 0 ? 'No mesmo dia do pedido' : nd(dPed) + ' desde o pedido') + (dCmp != null && dCmp !== dPed && !cli ? ' (' + nd(dCmp) + ' desde a compra)' : '');
+    const prazo = dPrz == null ? '—' : dPrz > 0 ? nd(dPrz) + ' de atraso' : dPrz < 0 ? nd(-dPrz) + ' antes da previsão' : 'No dia previsto';
+    const val = cli ? 'Sem custo (material do cliente)' : (cpPlanVal(p) || '—'), pag = cli ? '—' : (cpPagTxt(p.pagto) || p.pagamento || '—');
+    const cel = (k, v, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><span>' + k + '</span><b>' + esc(v || '—') + '</b></div>';
+    let b = '<div class="cpalert ok cphist-top"><b>Compra concluída · só consulta</b><span>Recebido em ' + dmy(r.data) + (r.local ? ' · ' + esc(r.local) : '') + (r.quem ? ' · recebido por ' + esc(r.quem) : '') + (r.conf === 'div' ? ' · <b class="cplate">conferência com divergência' + (r.obs ? ': ' + esc(r.obs) : '') + '</b>' : r.conf ? ' · conferência ok' : '') + '</span></div>';
+    b += '<h3 class="cph3 up cphist-h">Resumo da compra</h3><div class="cpinfo cpinfo4 cphist">' +
+      cel('Pedido', p.id + (p.paiId ? ' (parte de ' + p.paiId + ')' : '')) + cel('Solicitado ao', cli ? 'Cliente' : 'Fornecedor') + cel(cli ? 'Cliente' : 'Fornecedor', cpPara(p)) + cel(cli ? 'Nº do chamado' : 'Nº pedido VERUP', cli ? (p.chamado || (p.verup ? 'VERUP ' + p.verup : 'Pedido por e-mail')) : p.verup) +
+      cel('Valor da compra', val, 'cphist-v') + cel('Forma de pagamento', pag) + cel('Pedido feito em', p.criadoEm ? dmy(d10(p.criadoEm)) + (p.resp ? ' · ' + p.resp : '') : '') + cel(cli ? 'Solicitado em' : 'Compra aprovada em', ap.data ? dmy(ap.data) + (ap.quem ? ' · ' + ap.quem : '') : '') +
+      cel('Previsão de entrega', p.prev ? dmy(p.prev) : '') + cel('Recebido em', r.data ? dmy(r.data) + (r.local ? ' · ' + r.local : '') : '') + cel('Tempo até chegar', tempo, 'cphist-v') + cel('Prazo', prazo, dPrz > 0 ? 'cphist-late' : '') + '</div>';
+    if ((p.cotArq || []).length) b += '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>';
+    if ((p.subs || []).length) b += '<div class="cpalert warn"><b>Parte deste pedido chegou antes</b><span>Itens recebidos antes estão em ' + p.subs.map((x) => '<button type="button" class="lnk" data-cp="ped:' + esc(x) + '">' + esc(x) + '</button>').join(', ') + '.</span></div>';
+    if (p.paiId) b += '<div class="cpalert ok"><b>Parte do pedido ' + esc(p.paiId) + '</b><span>Itens que chegaram antes do restante. <button type="button" class="lnk" data-cp="ped:' + esc(p.paiId) + '">Abrir ' + esc(p.paiId) + '</button></span></div>';
+    b += '<h3 class="cph3 up cphist-h">Itens comprados <b class="num">' + p.itens.length + '</b></h3>' + cpItensTab(p, os);
+    const foot = '<button type="button" class="btn" data-cp="pdf:' + esc(p.id) + '">PDF do pedido</button>' + (cpxAdm() ? '<button type="button" class="btn del ghost" data-cp="pedDel:' + esc(p.id) + '" title="Excluir o pedido (só Administrador)">' + LIXO + 'Excluir</button>' : '') + '<span class="cphint">Pedido concluído: fica guardado só para consulta.</span>';
+    return cpShell('Concluído · histórico', 'Pedido ' + esc(p.id) + ' · ' + esc(cpPara(p)), '<div class="egrid cpg2"><div>' + b + '</div><div class="cpdir">' + cpTl(p.log) + '</div></div>', foot, 'xwide') + cpSubHTML();
+  }
   function cpModalPed(){
     const p = S.cp.pedidos.find((x) => x.id === view.cpPed); if (!p) { view.modal = null; return ''; }
     if (CPX_ET[p.etapa]) return cpxModalAp(p);
+    if (p.etapa === 'concluido' && !p.semCont && p.rec) return cpModalPedHist(p);
     const os = [...new Set(p.itens.map((i) => i.os))];
     let b = '<div class="cpinfo cpinfo4">' + [['Pedido', p.id], ['Solicitado ao', p.solA === 'CLIENTE' ? 'Cliente' + (p.para ? ' · ' + p.para : '') : 'Fornecedor' + (p.para ? ' · ' + p.para : '')], (p.solA === 'CLIENTE' ? ['Nº do chamado', p.chamado || (p.verup ? 'VERUP ' + p.verup : 'Pedido por e-mail')] : ['Nº pedido VERUP', p.verup]), ['Valor do pedido', p.valor ? money(p.valor) : '—'], ['Pagamento', cpPagTxt(p.pagto) || '—'], ['Previsão de entrega', dmy(p.prev)], ['Gerado por', p.resp]].concat(p.local ? [['Local de entrega', p.local]] : []).map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v || '—') + '</b></div>').join('') + '</div>' + ((p.cotArq || []).length ? '<p class="cpanxl">📎 Cotação anexada: ' + p.cotArq.map((x) => '<b>' + esc(x.nome) + '</b>').join(', ') + '</p>' : '');
     if (p.semCont) b += '<div class="cpalert red"><b>🔴 Compra reprovada e sem continuidade</b><span>Motivo: ' + esc(p.motivoReprova || '—') + '. As faltas deste pedido voltaram para a fila de reposição.</span></div>';
