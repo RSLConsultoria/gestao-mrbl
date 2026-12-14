@@ -291,7 +291,7 @@ export function criarCompras(ctx){
     const q = document.getElementById('cpQ'), st = view.cp[view.tela.slice(2)];
     if (q) { if (document.activeElement !== q) q.value = st.q || ''; q.placeholder = view.tela === 'cpf' ? 'Buscar OS, solicitação, peça, item, fornecedor ou pedido' : view.tela === 'cps' ? 'Buscar requisição, pedido, item ou fornecedor' : 'Buscar devolução, OS, item ou NF'; }
   }
-  const segVis = (k, v) => '<div class="seg sm" role="tablist" aria-label="Visão"><button type="button" role="tab" data-cp="vis:' + k + ':kanban" aria-selected="' + (v === 'kanban') + '">Kanban</button><button type="button" role="tab" data-cp="vis:' + k + ':planilha" aria-selected="' + (v === 'planilha') + '">Planilha</button></div>';
+  const segVis = (k, v) => '<div class="seg sm" role="tablist" aria-label="Visão"><button type="button" role="tab" data-cp="vis:' + k + ':kanban" aria-selected="' + (v === 'kanban') + '">Kanban</button><button type="button" role="tab" data-cp="vis:' + k + ':planilha" aria-selected="' + (v === 'planilha') + '">Planilha</button></div>' + (v === 'planilha' ? '<button type="button" class="btn cpxls" data-cp="planXls" id="cpXls">Exportar Excel</button>' : '');
   const selF = (id, lab, opts, val) => '<label class="cpsel"><span>' + lab + '</span><select id="' + id + '">' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (v === val ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>';
   const col = (nome, qtd, cor, vazio, cards, extra) => '<section class="cpcol' + (extra || '') + '"><header><i style="background:' + cor + '"></i><h2>' + esc(nome) + '</h2><b class="num">' + qtd + '</b></header>' + (cards || '<p class="cpvazio">' + esc(vazio) + '</p>') + '</section>';
 
@@ -426,6 +426,7 @@ export function criarCompras(ctx){
     const vis = rows.filter((r) => noGrp(r) && cols.every((c) => { const k = c[0];
       if (livre(k)) { const q = cpNorm(pf[k] || '').trim(); return !q || cpNorm(r.v[k]).trim().includes(q); }
       if (!selN[k].size) return true; const v = valDe(r, k); return selN[k].has(v === VAZ ? VAZ : cpNorm(v).trim()); }));
+    (view.cp.exp || (view.cp.exp = {})).plan = { tela, cols, vis, total: rows.length };
     const ck = opts && opts.check;
     let h = '<section class="panel cpplan" data-pgt="' + tela + '"><div class="pscroll"><table class="cpt cpgrid" style="min-width:' + (cols.reduce((t, c) => t + (CP_PF_W[c[0]] || 120), 0) + (ck ? 40 : 0)) + 'px"><colgroup>' + (ck ? '<col style="width:40px">' : '') + cols.map((c) => '<col style="width:' + (CP_PF_W[c[0]] || 120) + 'px">').join('') + '</colgroup><thead><tr>' + (ck ? '<th class="ck"></th>' : '') + cols.map((c) => '<th draggable="true" data-pfcol="' + tela + ':' + c[0] + '" title="Arraste para mudar a coluna de lugar" class="pfdrag' + (c[2] ? ' ' + c[2] : '') + '"><span class="pfgrip" aria-hidden="true">⋮⋮</span>' + esc(c[1]) + '</th>').join('') + '</tr>' +
       '<tr class="cpfil">' + (ck ? ((ids) => { view.cp.visSel = ids; const n = ids.filter((i) => view.cp.sel.includes(i)).length; return '<th class="ck"><input type="checkbox" data-cpall="1" title="Selecionar tudo que está filtrado (' + ids.length + ')" aria-label="Selecionar tudo que está filtrado"' + (ids.length && n === ids.length ? ' checked' : '') + (n && n < ids.length ? ' data-meio="1"' : '') + (ids.length ? '' : ' disabled') + '></th>'; })(vis.filter((r) => r.sel).map((r) => r.sel)) : '') + cols.map((c) => { const k = c[0];
@@ -1068,6 +1069,29 @@ export function criarCompras(ctx){
       e.imp = num; e.impEm = em; nums.push(num); });
     save(); render(); toast(nums.length === 1 ? 'Nova solicitação pelo formulário: ' + nums[0] + '.' : nums.length + ' solicitações novas pelo formulário (' + nums.join(', ') + ').', false);
   }
+  async function cpPlanXls(){
+    const ex = view.cp.exp && view.cp.exp.plan; if (!ex || !ex.vis.length) return toast('Nada para exportar com esses filtros.', false);
+    const btn = document.getElementById('cpXls'), lbl = btn ? btn.innerHTML : ''; if (btn) { btn.disabled = true; btn.textContent = 'Gerando Excel…'; }
+    try {
+      await loadJs('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+      const wb = new window.ExcelJS.Workbook(); wb.creator = S.user || 'MRBL';
+      const ws = wb.addWorksheet('Solicitações de compras', { views: [{ state: 'frozen', ySplit: 1 }] });
+      const cols = ex.cols.filter((c) => c[0] !== 'dem');
+      ws.columns = cols.map((c) => ({ header: c[1], width: Math.max(10, Math.round((CP_PF_W[c[0]] || 120) / 7)) }));
+      ws.getRow(1).eachCell((c) => { c.font = { name: 'Arial', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF102574' } }; });
+      const dt = (s) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s || '')); return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])) : null; };
+      ex.vis.forEach((r) => { const row = ws.addRow(cols.map((c) => { const v = r.v[c[0]]; if (v == null) return ''; if (c[0] === 'val') { const n = parseVal(String(v).split(' (')[0]); return n > 0 ? n : String(v); } const d = dt(v); return d || String(v).replace(/\s*·\s*/g, ' · '); }));
+        row.font = { name: 'Arial', size: 10 };
+        cols.forEach((c, i) => { const cell = row.getCell(i + 1); if (cell.value instanceof Date) cell.numFmt = 'dd/mm/yyyy'; else if (c[0] === 'val' && typeof cell.value === 'number') cell.numFmt = '"R$" #,##0.00'; }); });
+      ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+      const buf = await wb.xlsx.writeBuffer();
+      const r = await baixar('MRBL_Solicitacoes_de_compras_' + HOJE + '.xlsx', new Blob([buf]));
+      if (r === 'declined') return toast('Download cancelado.', false);
+      if (r === 'busy') return toast('Já tem um download esperando confirmação.', false);
+      toast('Excel gerado com ' + ex.vis.length + (ex.vis.length === ex.total ? ' linhas.' : ' linhas filtradas (de ' + ex.total + ').'), false);
+    } catch (e) { console.error(e); toast('Não consegui gerar o Excel: ' + (e && e.message || e), false); }
+    finally { const b2 = document.getElementById('cpXls'); if (b2) { b2.disabled = false; b2.innerHTML = lbl || 'Exportar Excel'; } }
+  }
   function cfgCompras(){
     ensureCp();
     const k = view.cp.cfg || 'compras', def = CP_CFG.find((x) => x[0] === k) || CP_CFG[0];
@@ -1659,6 +1683,7 @@ export function criarCompras(ctx){
       case 'dvCancOk': cpDvGravar((x) => { x.etapa = 'cancelado'; cpLog(x, 'Cancelada'); }, view.cpd.numero + ' cancelada.'); return;
       // configurações
       case 'cfg': view.cp.cfg = arg; render(); return;
+      case 'planXls': cpPlanXls(); return;
       case 'formCopiar': cpCopiarTxt(cpFormLink(), 'Link do formulário copiado.'); return;
       case 'cfgAdd': { const v = document.getElementById('cpcfV').value.trim(); if (!v) return toast('Escreva antes de adicionar.', false);
         if (arg !== 'resps' && arg !== 'setores' && !cpEmailOk(v)) return toast('E-mail inválido: ' + v, false);
