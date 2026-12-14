@@ -56,3 +56,9 @@ body.cmpx .cpcxt td.ck{vertical-align:top}
 body.cmpx .cphist-h{margin:18px 0 8px}
 body.cmpx .cphist-v b{font-size:15px;color:var(--navy,#102574)}
 body.cmpx .cphist-late b{color:var(--danger,#B42318)}
+
+/* parcelado: vencimento de cada parcela */
+body.cmpx .cpparcs{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+body.cmpx .cpparcs-t{font-size:13px;font-weight:600;margin-bottom:8px}
+body.cmpx .cpparcs-t span{font-weight:400;color:var(--muted)}
+body.cmpx .cpparcs-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
