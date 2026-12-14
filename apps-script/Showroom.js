@@ -46,10 +46,36 @@ var Showroom = {
       p.cards = Showroom.json_(l.cards_json);
       pecas.push(p);
     });
+    pecas = Showroom.semOrfas_(pecas);
     // referência maior primeiro: começa pelo ano da coleção, então é "mais nova primeiro"
     pecas.sort(function (a, b) { return a.ref_mrbl < b.ref_mrbl ? 1 : a.ref_mrbl > b.ref_mrbl ? -1 : 0; });
     var maisRecente = pecas.reduce(function (m, p) { return p.atualizado_em > m ? p.atualizado_em : m; }, '');
     return { atualizado_em: maisRecente, total: pecas.length, pecas: pecas };
+  },
+  // Um card do Ploomes é de uma referência só. Quando a referência do card muda no Ploomes (ex.: a coleção passou de
+  // 2027 VERÃO para 2027 INVERNO, e 226.21.02564X virou 127.21.02564X), o sync grava a linha nova e a antiga fica
+  // na aba. Aqui cada card fica só com a peça atualizada por último; a peça que fica sem nenhum card sai da lista.
+  // Empate de data (mesma rodada do sync) não tira nada.
+  semOrfas_: function (pecas) {
+    var quando = function (p) { var t = new Date(p.atualizado_em).getTime(); return isFinite(t) ? t : 0; };
+    var dono = {};
+    pecas.forEach(function (p) {
+      (Array.isArray(p.cards) ? p.cards : []).forEach(function (c) {
+        if (!c || c.id == null) return;
+        var k = String(c.id), d = dono[k];
+        if (!d || quando(p) > d.t) dono[k] = { p: p, t: quando(p) };
+        else if (quando(p) === d.t && d.p !== p) d.empate = true;
+      });
+    });
+    return pecas.filter(function (p) {
+      if (!Array.isArray(p.cards) || !p.cards.length) return true;
+      p.cards = p.cards.filter(function (c) {
+        if (!c || c.id == null) return true;
+        var d = dono[String(c.id)];
+        return d.p === p || d.empate && quando(p) === d.t;
+      });
+      return p.cards.length > 0;
+    });
   },
   carregar: function (sess) {
     if (!Showroom.pode(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');

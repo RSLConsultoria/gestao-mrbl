@@ -93,3 +93,23 @@ describe('Showroom: fotos anexadas aos cards no Ploomes', () => {
     expect(chamar(g, 'showroom.anexos', { cards: [1] }, tok.Viviane).codigo).toBe('sem_permissao');
   });
 });
+
+describe('Showroom: referência que mudou no Ploomes não duplica a peça', () => {
+  it('cada card fica com a peça atualizada por último; a linha antiga sem card sai', () => {
+    const { g, tok } = logado();
+    const sh = g.SpreadsheetApp.getActive().insertSheet('Showroom');
+    sh.appendRow(['ref_mrbl', 'descricao', 'cards_json', 'atualizado_em']);
+    const card = (id) => JSON.stringify(id.map((i) => ({ id: i, link: 'https://app10.ploomes.com/deal/' + i })));
+    sh.appendRow(['226.01.00009X', 'CALÇA VELHA', card([7]), '2026-10-16T10:00:00.000Z']);          // coleção mudou: virou 127
+    sh.appendRow(['127.01.00009X', 'CALÇA NOVA', card([7]), '2026-12-14T12:00:00.000Z']);
+    sh.appendRow(['226.01.00010X', 'SAIA', card([8, 9]), '2026-10-01T10:00:00.000Z']);             // só um dos cards mudou
+    sh.appendRow(['127.01.00010X', 'SAIA', card([9]), '2026-12-01T10:00:00.000Z']);
+    sh.appendRow(['226.01.00011X', 'MESMA RODADA A', card([5]), '2026-12-01T10:00:00.000Z']);      // empate: fica tudo
+    sh.appendRow(['226.01.00012X', 'MESMA RODADA B', card([5]), '2026-12-01T10:00:00.000Z']);
+    sh.appendRow(['226.01.00013X', 'SEM CARD', '', '2026-01-01T10:00:00.000Z']);
+    const c = chamar(g, 'showroom.carregar', {}, tok.Lucca).dados;
+    expect(c.pecas.map((p) => p.ref_mrbl).sort()).toEqual(['127.01.00009X', '127.01.00010X', '226.01.00010X', '226.01.00011X', '226.01.00012X', '226.01.00013X']);
+    expect(c.total).toBe(6);
+    expect(c.pecas.find((p) => p.ref_mrbl === '226.01.00010X').cards.map((x) => x.id)).toEqual([8]);
+  });
+});
