@@ -1,6 +1,6 @@
 // Sincronização das telas com a planilha.
 // As telas carregam tudo ao entrar (dados.carregar) e, a cada ação, mandam só o que mudou (sync.aplicar).
-var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU', PcpSemanas: 'fatSem', PcpFatItens: 'fatItens', PcpOffItens: 'offItens', PcpOffPlo: 'ploOff', CmpPedidos: 'cmpPed', CmpFaltas: 'cmpFal', CmpChaves: 'cmpCh', CmpSuprimentos: 'cmpSup', CmpDevolucoes: 'cmpDev', CmpFornecedores: 'cmpForn' };
+var ABAS_APP = { Contas: 'contas', Despesas: 'saidas', Entradas: 'entradas', Previsoes: 'previsoes', Fornecedores: 'fornecedores', Clientes: 'clientes', Parcelamentos: 'parcelamentos', Cheques: 'cheques', SaldosBanco: 'saldosBanco', ContasSemData: 'semData', Colaboradores: 'colaboradores', PcpPedidos: 'facp', PcpFollowups: 'pcpFU', PcpSemanas: 'fatSem', PcpFatItens: 'fatItens', PcpOffItens: 'offItens', PcpOffPlo: 'ploOff', CmpPedidos: 'cmpPed', CmpFaltas: 'cmpFal', CmpChaves: 'cmpCh', CmpSuprimentos: 'cmpSup', CmpDevolucoes: 'cmpDev', CmpFornecedores: 'cmpForn', CmpEntrada: 'cmpEnt' };
 // Abas e configurações do RH (salários): só vão para quem tem o módulo RH (ou é administrador), e só essas pessoas gravam.
 var ABAS_RH = ['Colaboradores'];
 var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
@@ -8,7 +8,7 @@ var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
 var ABAS_PCP = ['PcpPedidos', 'PcpFollowups', 'PcpSemanas', 'PcpFatItens', 'PcpOffItens', 'PcpOffPlo'];
 var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas'];
 // Compras: só para quem tem o módulo Compras (ou é administrador).
-var ABAS_CMP = ['CmpPedidos', 'CmpFaltas', 'CmpChaves', 'CmpSuprimentos', 'CmpDevolucoes', 'CmpFornecedores'];
+var ABAS_CMP = ['CmpPedidos', 'CmpFaltas', 'CmpChaves', 'CmpSuprimentos', 'CmpDevolucoes', 'CmpFornecedores', 'CmpEntrada'];
 var CONFIG_CMP = ['cmpCfg'];
 var CONFIG_EDITAVEL = ['cmpCfg', 'prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval', 'pcpFatMetas'];
 // Configurações que só administrador grava.
@@ -97,8 +97,6 @@ var Sync = {
       out.cmpPlo = Compras.plo();
       try { var cb = Compras.carregar(); out.cmpFaltasBase = cb.faltas; out.cmpCaixasBase = cb.caixas; out.cmpRespsBase = cb.resps; }
       catch (e) { out.cmpFaltasBase = []; out.cmpCaixasBase = {}; out.cmpOrigemErro = 'Não consegui ler a planilha do almoxarifado: ' + e.message; }
-      try { out.cmpForm = Compras.formulario(out.config.cmpCfg); }
-      catch (e) { out.cmpForm = null; out.cmpFormErro = 'Não consegui ler a planilha de respostas do formulário: ' + e.message; }
     }
     out.dreHistorico = Db.todos('DreHistorico');
     out.fatHistorico = Db.todos('FatHistorico');

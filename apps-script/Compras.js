@@ -71,35 +71,39 @@ var Compras = {
     var resps = Compras.ler_(ss, 'RESPONSAVEIS').filter(function (r) { return r.nome && String(r.ativo || 'SIM').toUpperCase().trim() !== 'NÃO' && String(r.ativo || 'SIM').toUpperCase().trim() !== 'NAO'; }).map(function (r) { return String(r.nome).trim(); });
     return { faltas: faltas, caixas: caixas, resps: resps };
   },
-  // Formulário "Solicitação de compra" (suprimentos): lê a planilha de respostas vinculada ao formulário.
-  // O link da planilha fica em Configurações › Compras (Config cmpCfg.form.plan). As perguntas são achadas pelo
-  // título, então o texto delas pode mudar. Só leitura: quem cria a solicitação no app é a tela de Compras.
-  formulario: function (cfg) {
-    var url = cfg && cfg.form && cfg.form.plan ? String(cfg.form.plan) : '';
-    if (!url) return null;
-    var m = url.match(/\/d\/([-\w]{20,})/) || url.match(/^([-\w]{20,})$/);
-    if (!m) throw new Error('o link da planilha de respostas não parece válido');
-    var ss = SpreadsheetApp.openById(m[1]), abas = ss.getSheets(), sh = abas[0];
-    abas.forEach(function (a) { if (/^respostas/i.test(a.getName())) sh = a; });
-    if (sh.getLastRow() < 2) return [];
-    var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
-    var norm = function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
-    var col = {};
-    v[0].forEach(function (c, i) { var n = norm(c);
-      var k = /carimbo|timestamp/.test(n) ? 'ts' : /nome/.test(n) ? 'nome' : /solicitar|deseja/.test(n) ? 'desc' : /setor/.test(n) ? 'setor'
-        : /quantidade|qtd/.test(n) ? 'qtd' : /unidade/.test(n) ? 'un' : /\bos\b|ordem/.test(n) ? 'os' : /data|entrega|prazo/.test(n) ? 'nec' : '';
-      if (k && col[k] === undefined) col[k] = i; });
-    var tz = 'America/Sao_Paulo';
-    var txt = function (r, k) { var x = col[k] === undefined ? '' : r[col[k]];
-      if (Object.prototype.toString.call(x) === '[object Date]') return Utilities.formatDate(x, tz, k === 'ts' ? "yyyy-MM-dd'T'HH:mm:ss" : 'yyyy-MM-dd');
-      return String(x == null ? '' : x).trim(); };
-    var out = [];
-    v.slice(1).forEach(function (r, i) {
-      var ts = txt(r, 'ts'), desc = txt(r, 'desc');
-      if (!ts || !desc) return;
-      out.push({ lin: i + 2, ts: ts, nome: txt(r, 'nome'), desc: desc, os: txt(r, 'os'), nec: txt(r, 'nec'), setor: txt(r, 'setor'), qtd: Compras.num_(col.qtd === undefined ? '' : r[col.qtd]), un: txt(r, 'un') });
+  // Formulário público de suprimentos (solicitar.html, sem login): grava o pedido em CmpEntrada; a tela de Compras
+  // transforma cada entrada em solicitação de suprimentos. Proteções: campo isca para robôs, limite de envios por
+  // minuto e tamanhos máximos. Ninguém lê dados do sistema por aqui: só as opções do formulário (setores).
+  SETORES_PADRAO: ['Corte', 'Costura', 'Acabamento', 'Almoxarifado', 'Expedição', 'Administrativo'],
+  UNIDADES: { 'Unidade': 'UN', 'Peça': 'PC', 'Par': 'PAR', 'Caixa': 'CX', 'Pacote': 'PCT', 'Rolo': 'RL', 'Cone': 'cones', 'Metro': 'MT', 'Quilo': 'KG', 'Grama': 'g', 'Litro': 'LT' },
+  formOpcoes: function () {
+    var c = Sync.config().cmpCfg, st = c && Array.isArray(c.setores) && c.setores.length ? c.setores : Compras.SETORES_PADRAO;
+    return { setores: st, unidades: Object.keys(Compras.UNIDADES) };
+  },
+  solicitar: function (d) {
+    var erro = function (m) { return Auth.erro('invalido', m); };
+    if (d && String(d.site || '').trim()) return { id: 'ok' };   // isca: robô preencheu o campo escondido
+    var cache = CacheService.getScriptCache(), kmin = 'solic:' + Math.floor(Date.now() / 60000), n = Number(cache.get(kmin) || 0);
+    if (n >= 15) throw Auth.erro('limite', 'Muitos envios agora. Espere um minuto e tente de novo.');
+    var txt = function (v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); };
+    var nome = txt(d.nome, 80), setor = txt(d.setor, 40), nec = txt(d.nec, 10), obs = String(d.obs == null ? '' : d.obs).trim().slice(0, 1000);
+    if (nome.length < 2) throw erro('Informe seu nome.');
+    if (!setor) throw erro('Escolha o setor.');
+    if (nec && !/^\d{4}-\d{2}-\d{2}$/.test(nec)) throw erro('Data inválida.');
+    var its = Array.isArray(d.itens) ? d.itens : [];
+    if (!its.length) throw erro('Inclua pelo menos um item.');
+    if (its.length > 40) throw erro('No máximo 40 itens por solicitação.');
+    var itens = its.map(function (it, k) {
+      var desc = txt(it && it.desc, 200), q = Compras.num_(it && it.qtd), un = txt(it && it.un, 20);
+      if (!desc) throw erro('Descreva o item ' + (k + 1) + '.');
+      if (!(q > 0) || q > 1000000) throw erro('Confira a quantidade do item ' + (k + 1) + '.');
+      if (!Compras.UNIDADES[un]) throw erro('Escolha a unidade do item ' + (k + 1) + '.');
+      return { desc: desc, qtd: q, un: un, sigla: Compras.UNIDADES[un] };
     });
-    return out;
+    var id = 'W' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+    Db.inserir('CmpEntrada', Sync.paraLinha('CmpEntrada', { id: id, nome: nome, setor: setor, nec: nec, obs: obs, itens: itens, criadoEm: new Date().toISOString() }));
+    cache.put(kmin, String(n + 1), 120);
+    return { id: id };
   },
   // lead time e previsão de faturamento por OS, dos cards do funil Produção já lidos pelo PCP (aba PcpPloomes)
   plo: function () {
@@ -150,4 +154,6 @@ var Compras = {
   }
 };
 
+acao_('cmp.formOpcoes', function () { return Compras.formOpcoes(); }, true);
+acao_('cmp.solicitar', function (d) { return Compras.solicitar(d); }, true);
 acao_('cmp.migrarHistorico', function (d, s) { return Compras.migrarHistorico(d, s); });

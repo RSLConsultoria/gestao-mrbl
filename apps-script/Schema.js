@@ -40,6 +40,8 @@ var SCHEMA = {
   CmpSuprimentos: ['id', 'numero', 'etapa', 'log', 'extra', 'gravadoEm'],
   CmpDevolucoes: ['id', 'numero', 'etapa', 'os', 'log', 'extra', 'gravadoEm'],
   CmpFornecedores: ['id', 'nome', 'extra', 'gravadoEm'],
+  // pedidos de suprimentos que chegam pelo formulário público (solicitar.html); Compras importa e marca "imp"
+  CmpEntrada: ['id', 'nome', 'extra', 'gravadoEm'],
   Clientes: ['nome'],
   Config: ['chave', 'valor'],
   Logs: ['em', 'por', 'tela', 'txt']

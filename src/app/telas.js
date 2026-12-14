@@ -75,7 +75,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     cmp: !!dados.cmp, cmpFaltasBase: dados.cmp ? (dados.cmpFaltasBase || []) : undefined, cmpCaixasBase: dados.cmp ? (dados.cmpCaixasBase || {}) : undefined,
     cmpPlo: dados.cmp ? (dados.cmpPlo || []) : undefined, cmpPed: dados.cmp ? (dados.cmpPed || []) : undefined, cmpFal: dados.cmp ? (dados.cmpFal || []) : undefined,
     cmpCh: dados.cmp ? (dados.cmpCh || []) : undefined, cmpSup: dados.cmp ? (dados.cmpSup || []) : undefined, cmpDev: dados.cmp ? (dados.cmpDev || []) : undefined,
-    cmpForn: dados.cmp ? (dados.cmpForn || []) : undefined, cmpCfg: dados.cmp && CFG.cmpCfg && typeof CFG.cmpCfg === 'object' ? CFG.cmpCfg : null, cmpOrigemErro: dados.cmp ? (dados.cmpOrigemErro || '') : '', cmpRespsBase: dados.cmp ? (dados.cmpRespsBase || []) : undefined, cmpForm: dados.cmp ? (dados.cmpForm || null) : null, cmpFormErro: dados.cmp ? (dados.cmpFormErro || '') : ''
+    cmpForn: dados.cmp ? (dados.cmpForn || []) : undefined, cmpCfg: dados.cmp && CFG.cmpCfg && typeof CFG.cmpCfg === 'object' ? CFG.cmpCfg : null, cmpOrigemErro: dados.cmp ? (dados.cmpOrigemErro || '') : '', cmpRespsBase: dados.cmp ? (dados.cmpRespsBase || []) : undefined, cmpEnt: dados.cmp ? (dados.cmpEnt || []) : undefined
   };
   // níveis de acesso (Configurações › Acessos); antes de salvos, administradores com tudo e os demais com Financeiro
   S.acesso = acessoValido(CFG.acesso) ? comCmp(comPcp(comRh(CFG.acesso))) : acessoPadrao(S.usuarios, (Array.isArray(CFG.admins) && CFG.admins.length ? CFG.admins : ['Lucca']).concat(dados.admin ? [dados.usuario] : []));

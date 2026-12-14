@@ -42,3 +42,8 @@ body.cmpx .cpmail-ass{width:100%;box-sizing:border-box;padding:8px 10px;border:1
 body.cmpx .cpmail-txt{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,#d6d9e3);background:#f7f8fb;font:inherit;line-height:1.5;resize:vertical}
 body.cmpx .cpmail-ok{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:600;cursor:pointer}
 body.cmpx .cpmail-ok input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--navy,#14287A)}
+
+/* Configurações › Compras › Formulário de suprimentos */
+body .cpformcfg{padding:16px 20px;border-bottom:1px solid var(--line)}
+body .cpformlnk{display:flex;gap:8px;align-items:center}
+body .cpformlnk input{flex:1;min-width:0;background:#f7f8fb}

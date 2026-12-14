@@ -82,21 +82,23 @@ describe('Compras', () => {
     expect(r.dados.n).toBe(0);
   });
 
-  it('lê a planilha de respostas do formulário de suprimentos pelo título das perguntas', () => {
+  it('formulário público de suprimentos: grava em CmpEntrada sem login, valida e limita envios', () => {
     const { g, tok } = logado();
     origem(g);
-    expect(chamar(g, 'dados.carregar', {}, tok.Fa).dados.cmpForm).toBe(null);
-    const f = g.SpreadsheetApp.create('Respostas teste'); f.id = 'Form1234567890abcdefghijXYZ';
-    const sh = f.insertSheet('Respostas ao formulário 1');
-    sh.rows = [['Carimbo de data/hora', 'Qual seu nome?', 'O que deseja solicitar?', 'Caso seja relacionado a uma OS, qual o número??', 'Para qual data você precisa da entrega do item?', 'Setor', 'Quantidade', 'Unidade'],
-      ['2026-12-14 10:00:00', 'Pessoa Teste', 'Fita crepe 48mm', '', '2026-12-20', 'Costura', '12', 'UN'],
-      ['', '', '', '', '', '', '', ''],
-      ['2026-12-14 11:30:00', 'Outra Pessoa', 'Agulha 90', '0123', '', 'Acabamento', '2,5', 'CX']];
-    g.Db.inserir('Config', { chave: 'cmpCfg', valor: JSON.stringify({ form: { plan: 'https://docs.google.com/spreadsheets/d/' + f.id + '/edit', desde: '2026-12-14' } }) });
+    const pub = (acao, dados) => JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ acao, dados }) } }).getContent());
+    expect(pub('cmp.formOpcoes', {}).dados.setores).toContain('Costura');
+    expect(pub('cmp.formOpcoes', {}).dados.unidades).toContain('Grama');
+    expect(pub('cmp.solicitar', { nome: 'P', setor: 'Corte', itens: [{ desc: 'Fita', qtd: 1, un: 'Unidade' }] }).ok).toBe(false);
+    expect(pub('cmp.solicitar', { nome: 'Pessoa Teste', setor: 'Corte', itens: [{ desc: 'Fita', qtd: 0, un: 'Unidade' }] }).erro).toMatch(/quantidade/);
+    expect(pub('cmp.solicitar', { nome: 'Pessoa Teste', setor: 'Corte', itens: [{ desc: 'Fita', qtd: 2, un: 'Tonelada' }] }).erro).toMatch(/unidade/);
+    expect(pub('cmp.solicitar', { nome: 'Robô', setor: 'Corte', site: 'x', itens: [] }).dados.id).toBe('ok');
+    const r = pub('cmp.solicitar', { nome: 'Pessoa Teste', setor: 'Costura', nec: '2026-12-20', obs: 'urgente', itens: [{ desc: 'Fita crepe 48mm', qtd: '12', un: 'Unidade' }, { desc: 'Linha 120', qtd: '250', un: 'Grama' }] });
+    expect(r.ok).toBe(true);
     const d = chamar(g, 'dados.carregar', {}, tok.Fa).dados;
-    expect(d.cmpFormErro).toBeFalsy();
-    expect(d.cmpForm).toEqual([
-      { lin: 2, ts: '2026-12-14 10:00:00', nome: 'Pessoa Teste', desc: 'Fita crepe 48mm', os: '', nec: '2026-12-20', setor: 'Costura', qtd: 12, un: 'UN' },
-      { lin: 4, ts: '2026-12-14 11:30:00', nome: 'Outra Pessoa', desc: 'Agulha 90', os: '0123', nec: '', setor: 'Acabamento', qtd: 2.5, un: 'CX' }]);
+    expect(d.cmpEnt).toHaveLength(1);
+    expect(d.cmpEnt[0]).toMatchObject({ id: r.dados.id, nome: 'Pessoa Teste', setor: 'Costura', nec: '2026-12-20', itens: [{ desc: 'Fita crepe 48mm', qtd: 12, un: 'Unidade', sigla: 'UN' }, { desc: 'Linha 120', qtd: 250, un: 'Grama', sigla: 'g' }] });
+    expect(chamar(g, 'dados.carregar', {}, tok.Viviane).dados.cmpEnt).toBeUndefined();
+    for (let i = 0; i < 14; i++) pub('cmp.solicitar', { nome: 'Pessoa Teste', setor: 'Corte', itens: [{ desc: 'X', qtd: 1, un: 'Unidade' }] });
+    expect(pub('cmp.solicitar', { nome: 'Pessoa Teste', setor: 'Corte', itens: [{ desc: 'X', qtd: 1, un: 'Unidade' }] }).codigo).toBe('limite');
   });
 });
