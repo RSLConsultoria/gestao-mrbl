@@ -61,7 +61,12 @@ body.cmpx .cphist-late b{color:var(--danger,#B42318)}
 body.cmpx .cpparcs{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
 body.cmpx .cpparcs-t{font-size:13px;font-weight:600;margin-bottom:8px}
 body.cmpx .cpparcs-t span{font-weight:400;color:var(--muted)}
-body.cmpx .cpparcs-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+body.cmpx .cpparcs-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+body.cmpx .cpparc{display:grid;grid-template-columns:1fr 110px;gap:4px 6px}
+body.cmpx .cpparc-n{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--muted)}
+body.cmpx .cpparc-st{margin-top:10px;font-size:13px}
+body.cmpx .cpparc-ok{color:#1E7B45;font-weight:600}
+body.cmpx .cpparc-bad{color:var(--danger,#B42318);font-weight:700}
 
 /* recebimento: um botão só (Registrar chegada) e quantidade que chegou por item */
 body.cmpx .cprecop1{grid-template-columns:1fr}
@@ -71,3 +76,5 @@ body.cmpx .cprq{justify-content:flex-end}
 body.cmpx .cprq input{width:84px}
 body.cmpx .cprq input.dif{border-color:#C2410C;background:#FFF4E5;font-weight:700}
 body.cmpx .cprpq td{vertical-align:middle}
+body.cmpx .cpparc input{width:100%;box-sizing:border-box;min-height:38px;padding:6px 10px;font:inherit;font-size:14px;border:1px solid #c9d0e0;background:#fff}
+body.cmpx .cpparc input.cpreq{border-color:var(--danger,#B42318)}

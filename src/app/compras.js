@@ -25,7 +25,7 @@ export function criarCompras(ctx){
     const mes = (iso0, k) => { const [y, m, dd] = iso0.split('-').map(Number), x = new Date(y, m - 1 + k, 1), ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); return iso(new Date(x.getFullYear(), x.getMonth(), Math.min(dd, ult))); };
     const parte = Math.floor((+p.valor / n) * 100) / 100;
     for (let k = 0; k < n; k++) {
-      const v = k === n - 1 ? Math.round((+p.valor - parte * (n - 1)) * 100) / 100 : parte, dt = (Array.isArray(pg.datas) && pg.datas[k]) || mes(d0, k);
+      const v = Array.isArray(pg.valores) && pg.valores[k] > 0 ? +pg.valores[k] : k === n - 1 ? Math.round((+p.valor - parte * (n - 1)) * 100) / 100 : parte, dt = (Array.isArray(pg.datas) && pg.datas[k]) || mes(d0, k);
       const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), data: dt, orig: null, forn, cat, sub, valor: v, pago: false, pagoEm: null, hist: [],
         cmpNovo: 1, cmpPed: p.id, cmpParc: n > 1 ? (k + 1) + '/' + n : '', log: [{ txt: 'Criada por Compras: ' + p.id + (p.verup ? ' (VERUP ' + p.verup + ')' : '') + (n > 1 ? ' · parcela ' + (k + 1) + '/' + n : '') + ' · vencimento ' + dmy(dt) + ' · ' + money(v), em: agora(), por: S.user }] };
       S.contas.push(c);
@@ -602,11 +602,18 @@ export function criarCompras(ctx){
     if (g.solA === 'CLIENTE') return !cpG2Animale() || !!String(g.chamado || '').trim();
     return !!(String(g.verup || '').trim() && String(g.forn || '').trim() && parseVal(g.valor) > 0 && (g.pag !== 'parcelado' || cpG2ParcOk())); }
   const CP_PARC_MAX = 24;
-  function cpG2ParcOk(){ const g = view.cpg, n = +g.parc || 0; if (!(n > 1 && n <= CP_PARC_MAX)) return false; const d = g.parcDt || []; for (let k = 0; k < n; k++) if (!d[k]) return false; return true; }
-  function cpG2ParcHTML(){ const g = view.cpg, n = Math.min(CP_PARC_MAX, +g.parc || 0), d = g.parcDt || [], v = parseVal(g.valor) > 0 ? parseVal(g.valor) : 0, pt = v ? Math.floor(v / n * 100) / 100 : 0;
+  // valores das parcelas: o que a pessoa digitou ou, sem digitar, a divisão igual (a última ajusta os centavos)
+  function cpG2ParcVals(){ const g = view.cpg, n = Math.min(CP_PARC_MAX, +g.parc || 0), v = parseVal(g.valor) > 0 ? parseVal(g.valor) : 0, pt = n ? Math.floor(v / n * 100) / 100 : 0, pv = g.parcVal || [];
+    return Array.from({ length: n }, (_, k) => pv[k] != null && String(pv[k]).trim() !== '' ? parseVal(pv[k]) : (k === n - 1 ? Math.round((v - pt * (n - 1)) * 100) / 100 : pt)); }
+  function cpG2ParcSoma(){ const g = view.cpg, v = parseVal(g.valor) > 0 ? parseVal(g.valor) : 0, s = Math.round(cpG2ParcVals().reduce((a, x) => a + (+x || 0), 0) * 100) / 100; return { v, s, dif: Math.round((v - s) * 100) / 100 }; }
+  function cpG2ParcOk(){ const g = view.cpg, n = +g.parc || 0; if (!(n > 1 && n <= CP_PARC_MAX)) return false; const d = g.parcDt || []; for (let k = 0; k < n; k++) if (!d[k]) return false;
+    if (cpG2ParcVals().some((x) => !(x > 0))) return false; return cpG2ParcSoma().dif === 0; }
+  function cpG2ParcStatus(){ const { v, s, dif } = cpG2ParcSoma(); if (!v) return 'Informe o valor do pedido.';
+    return dif === 0 ? '<span class="cpparc-ok">Soma das parcelas: ' + money(s) + ' · confere com o valor do pedido</span>' : '<span class="cpparc-bad">Soma das parcelas: ' + money(s) + ' · ' + (dif > 0 ? 'faltam ' + money(dif) : 'passou ' + money(-dif)) + ' para o valor do pedido (' + money(v) + ')</span>'; }
+  function cpG2ParcHTML(){ const g = view.cpg, n = Math.min(CP_PARC_MAX, +g.parc || 0), d = g.parcDt || [], pv = g.parcVal || [], vs = cpG2ParcVals();
     if (+g.parc > CP_PARC_MAX) return '<div class="cpparcs"><p class="cplate">No máximo ' + CP_PARC_MAX + ' parcelas.</p></div>';
-    return '<div class="cpparcs"><div class="cpparcs-t">Vencimento de cada parcela *' + (v ? '<span> · ' + n + 'x de ' + money(pt) + (Math.round((v - pt * n) * 100) ? ' (a última ajusta os centavos)' : '') + '</span>' : '') + '</div><div class="cpparcs-g">' +
-      Array.from({ length: n }, (_, k) => '<label class="ffv"><span>Parcela ' + (k + 1) + '/' + n + '</span><input type="date" data-cpgpd="' + k + '" value="' + esc(d[k] || '') + '"' + (d[k] ? '' : ' class="cpreq"') + '></label>').join('') + '</div></div>'; }
+    return '<div class="cpparcs"><div class="cpparcs-t">Vencimento e valor de cada parcela *<span> · o valor vem dividido por igual; mude se a divisão for outra</span></div><div class="cpparcs-g">' +
+      Array.from({ length: n }, (_, k) => '<div class="cpparc"><span class="cpparc-n">Parcela ' + (k + 1) + '/' + n + '</span><input type="date" data-cpgpd="' + k + '" value="' + esc(d[k] || '') + '"' + (d[k] ? '' : ' class="cpreq"') + ' aria-label="Vencimento da parcela ' + (k + 1) + '"><input id="cpgPv' + k + '" data-cpgpv="' + k + '" class="r num' + (vs[k] > 0 ? '' : ' cpreq') + '" inputmode="decimal" value="' + esc(pv[k] != null && String(pv[k]).trim() !== '' ? pv[k] : (vs[k] > 0 ? cpN(vs[k]) : '')) + '" placeholder="Valor" aria-label="Valor da parcela ' + (k + 1) + '"></div>').join('') + '</div><div class="cpparc-st" id="cpgParcSt">' + cpG2ParcStatus() + '</div></div>'; }
   // Cliente Animale: a reposição é pedida por chamado (nº obrigatório). Os outros clientes: por e-mail.
   function cpG2Animale(){ const g = view.cpg; if (!g || g.solA !== 'CLIENTE') return false; const its = g.sel.map(cpFalta).filter(Boolean); return its.some((f) => /animale/i.test(f.cli || '')); }
   function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean);
@@ -687,7 +694,7 @@ export function criarCompras(ctx){
     { const pf = document.getElementById('cpgForn'); if (pf) g.forn = pf.value.trim(); const pe = document.getElementById('cpgVerup'); if (pe) g.verup = pe.value.trim(); const pv = document.getElementById('cpgValor'); if (pv) g.valor = pv.value.trim(); const pp = document.getElementById('cpgParc'); if (pp) g.parc = pp.value.replace(/\D/g, ''); const pd = document.getElementById('cpgDtPag'); if (pd) g.dtPag = pd.value; const po = document.getElementById('cpgPagOut'); if (po) g.pagOut = po.value.trim(); }
     if (g.solA === 'FORNECEDOR' && g.pag === 'outro' && !String(g.pagOut || '').trim()) return cpErr('Escreva qual é a forma de pagamento (Outro).');
     if (g.solA === 'FORNECEDOR' && g.pag === 'parcelado' && !(+g.parc > 1)) return cpErr('Informe em quantas vezes o pagamento é parcelado (2 ou mais).');
-    const pagto = g.solA === 'FORNECEDOR' && (g.pag || g.dtPag) ? { forma: g.pag || '', outro: g.pag === 'outro' ? String(g.pagOut || '').trim() : '', parcelas: g.pag === 'parcelado' ? +g.parc : 0, data: g.pag === 'parcelado' ? ((g.parcDt || [])[0] || '') : (g.dtPag || ''), datas: g.pag === 'parcelado' ? (g.parcDt || []).slice(0, +g.parc) : [] } : null;
+    const pagto = g.solA === 'FORNECEDOR' && (g.pag || g.dtPag) ? { forma: g.pag || '', outro: g.pag === 'outro' ? String(g.pagOut || '').trim() : '', parcelas: g.pag === 'parcelado' ? +g.parc : 0, data: g.pag === 'parcelado' ? ((g.parcDt || [])[0] || '') : (g.dtPag || ''), datas: g.pag === 'parcelado' ? (g.parcDt || []).slice(0, +g.parc) : [], valores: g.pag === 'parcelado' ? cpG2ParcVals() : [] } : null;
     const valorPed = String(g.valor || '').trim() ? parseVal(g.valor) : null; if (valorPed != null && !(valorPed > 0)) return cpErr('Valor do pedido inválido. Use só números, ex.: 1.250,00.');
     if (g.solA === 'FORNECEDOR' && !(valorPed > 0)) return cpErr('Informe o valor do pedido.');
     g.para = g.solA === 'CLIENTE' ? ([...new Set(its.map((f) => f.cli))][0] || '') : '';
@@ -1116,7 +1123,7 @@ export function criarCompras(ctx){
     const w = o.wa && (o.wa.forcado || +o.wa.valor === valor) ? o.wa : null;
     return { valor: valor > 0 ? valor : null, lim, obrig, todoPed, forcado, forn: v ? v.fornecedor : (o.solA === 'CLIENTE' ? 'Cliente ' + (o.para || '') : (o.fornecedor || '')), enviado: w ? w.enviadoEm : '', aprovado: w ? w.aprovadoEm : '', reprovado: o.wa && o.wa.reprovadoEm ? o.wa.reprovadoEm : '' };
   }
-  function cpPagTxt(pg){ if (!pg) return ''; const fm = pg.forma === 'outro' ? (pg.outro || 'Outro') : { credito: 'Crédito', avista: 'À vista', parcelado: 'Parcelado' }[pg.forma] || ''; return [fm + (pg.forma === 'parcelado' && pg.parcelas ? ' em ' + pg.parcelas + 'x' : ''), Array.isArray(pg.datas) && pg.datas.length > 1 ? 'vencimentos ' + pg.datas.map(dmy).join(', ') : pg.data ? 'em ' + dmy(pg.data) : ''].filter(Boolean).join(' · '); }
+  function cpPagTxt(pg){ if (!pg) return ''; const fm = pg.forma === 'outro' ? (pg.outro || 'Outro') : { credito: 'Crédito', avista: 'À vista', parcelado: 'Parcelado' }[pg.forma] || ''; return [fm + (pg.forma === 'parcelado' && pg.parcelas ? ' em ' + pg.parcelas + 'x' : ''), Array.isArray(pg.datas) && pg.datas.length > 1 ? 'vencimentos ' + pg.datas.map((x, k) => dmy(x) + (Array.isArray(pg.valores) && pg.valores[k] > 0 ? ' (' + money(+pg.valores[k]) + ')' : '')).join(', ') : pg.data ? 'em ' + dmy(pg.data) : ''].filter(Boolean).join(' · '); }
   // histórico de reprovações do pedido (para a mensagem de nova cotação); pedidos antigos sem histRep usam a linha do tempo
   function cpRepHist(o){ if (Array.isArray(o.histRep) && o.histRep.length) return o.histRep;
     const out = []; let val = null, forn = '';
@@ -1694,6 +1701,7 @@ export function criarCompras(ctx){
     if (t.id === 'cpgQi') { view.cpg.qIt = t.value; cpRerender('cpgQi'); return; }
     if (t.id === 'cpgForn') { const a = cpG2Cab(); view.cpg.forn = t.value; if (a !== cpG2Cab()) cpRerender('cpgForn'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.id === 'cpgCham') { const a = cpG2Cab(); view.cpg.chamado = t.value; if (a !== cpG2Cab()) cpRerender('cpgCham'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
+    if (t.dataset && t.dataset.cpgpv != null && view.cpg) { const a = cpG2Cab(); (view.cpg.parcVal = view.cpg.parcVal || [])[+t.dataset.cpgpv] = t.value; if (a !== cpG2Cab()) { cpRerender(t.id); return; } t.classList.toggle('cpreq', !(parseVal(t.value) > 0)); const st = document.getElementById('cpgParcSt'); if (st) st.innerHTML = cpG2ParcStatus(); return; }
     if (t.id === 'cpgParc') { const n0 = +view.cpg.parc || 0; view.cpg.parc = t.value.replace(/\D/g, '').slice(0, 2); if ((+view.cpg.parc || 0) !== n0) cpRerender('cpgParc'); return; }
     if (t.id === 'cpgValor') { const a = cpG2Cab(); view.cpg.valor = t.value; if (a !== cpG2Cab()) cpRerender('cpgValor'); else t.classList.toggle('cpreq', !(parseVal(t.value) > 0)); return; }
     if (t.id === 'cpgVerup') { const a = cpG2Cab(); view.cpg.verup = t.value; if (a !== cpG2Cab()) cpRerender('cpgVerup'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
