@@ -85,6 +85,33 @@ describe('Showroom: tela', () => {
     expect(document.querySelector('#modalHost .shplo a').getAttribute('href')).toBe('https://app10.ploomes.com/deal/1');
   });
 
+  it('a ficha mostra as outras fotos anexadas aos cards no Ploomes, sem repetir a frente', async () => {
+    const cat = JSON.parse(JSON.stringify(CAT));
+    const p = cat.pecas[1];
+    p.foto_frente = 'https://exemplo.test/f1?sig=a';
+    p.cards = [{ id: 11, funil: 'Produção', etapa: 'Corte', link: 'https://app10.ploomes.com/deal/11' }, { id: 22, funil: 'PCP', link: 'https://app10.ploomes.com/deal/22' }];
+    let resolver;
+    const api = apiFalsa((acao, d) => {
+      if (acao === 'showroom.carregar') return Promise.resolve(cat);
+      expect(d).toEqual({ cards: [11, 22] });
+      return new Promise((r) => { resolver = r; });
+    });
+    const { view, render } = montar(api);
+    await espera(); await espera();
+    document.querySelector('[data-shref="900.01.00001X"]').click();
+    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.anexos']);
+    expect(document.querySelector('#modalHost .shanx').textContent).toContain('Buscando os anexos');
+    resolver({ fotos: [{ id: 1, card: 11, nome: 'frente.jpeg', url: 'https://exemplo.test/f1?sig=b' }, { id: 2, card: 22, nome: 'lado.jpeg', url: 'https://exemplo.test/f2' }, { id: 3, card: 22, nome: 'detalhe.jpeg', url: 'https://exemplo.test/f3' }] });
+    await espera(); await espera();
+    const g = document.querySelector('#modalHost .shanx');
+    expect(g.querySelector('h4').textContent).toBe('Outras fotos 2');
+    expect([...g.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://exemplo.test/f2', 'https://exemplo.test/f3']);
+    view.modal = null; render();   // fecha e abre de novo: não lê o Ploomes outra vez
+    document.querySelector('[data-shref="900.01.00001X"]').click();
+    expect(document.querySelectorAll('#modalHost .shanx a')).toHaveLength(2);
+    expect(api.chamadas.filter((c) => c === 'showroom.anexos')).toHaveLength(1);
+  });
+
   it('sem permissão mostra o erro e deixa tentar de novo', async () => {
     let n = 0;
     const api = apiFalsa(() => (++n === 1 ? Promise.reject(Object.assign(new Error('Só quem tem acesso à Diretoria vê o Showroom.'), { codigo: 'sem_permissao' })) : Promise.resolve(CAT)));

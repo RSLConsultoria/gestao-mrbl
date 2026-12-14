@@ -54,7 +54,7 @@ export function criarShowroom(ctx) {
   const { view, esc, api } = ctx;
   const reRender = () => (ctx.render ? ctx.render() : desenhar());
   let raiz = null;   // o que esta tela desenhou (os cliques da página só valem dentro dele)
-  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '' };
+  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '', anx: {} };
   const ehTela = () => SHOW_TELAS.includes(view.tela);
   const $ = (id) => document.getElementById(id);
   const C = () => globalThis.HubConfig, F = () => globalThis.HubFiltros, T = () => globalThis.HubTela;
@@ -237,6 +237,7 @@ export function criarShowroom(ctx) {
     const sobre = ['Showroom', p.cliente, p.ref_mrbl].filter(Boolean).join(' · ');
     const fotos = [[p.foto_frente, 'Frente'], [p.foto_costas, 'Costas']].filter((f) => f[0]);
     const blocoFotos = '<div class="shfotos' + (fotos.length === 2 ? ' dupla' : '') + '">' + (fotos.length ? fotos.map(([u, l]) => '<figure><a href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir a foto em tamanho real"><span class="shfoto"><img data-shimg src="' + esc(u) + '" alt="' + esc((p.descricao || 'Peça') + ', ' + l.toLowerCase()) + '"></span></a><figcaption>' + l + '</figcaption></figure>').join('') : '<figure><span class="shfoto">' + semFoto() + '</span></figure>') + '</div>';
+    const blocoAnx = maisFotos(p);
     const info = [['Produto', p.produto], ['Coleção', p.colecao], ['Ref. do cliente', p.ref_cliente], ['Tipo de demanda', p.tipo_demanda], ['Modelista', p.modelista], ['Será produzido por', p.produzido_por],
       ['Tecido', (p.tecidos || []).join(' · ')], ['Composição', (p.composicoes || []).join(' · ')]].filter((x) => x[1]);
     const val = (lab, v, cls) => '<div class="' + (cls || '') + '"><span>' + lab + '</span><b class="num">' + (typeof v === 'number' ? moeda(v) : '—') + '</b></div>';
@@ -252,7 +253,7 @@ export function criarShowroom(ctx) {
     const principal = cards[0];
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
       '<div class="mh"><small class="cpsobre">' + esc(sobre) + '</small><h2 id="shmt">' + esc(p.descricao || 'Sem descrição') + '</h2><button type="button" class="mx" data-modal-close aria-label="Fechar">' + SVG_X + '</button></div>' +
-      '<div class="ebody shcorpo">' + blocoFotos + '<div class="shdados">' +
+      '<div class="ebody shcorpo"><div class="shcolfotos">' + blocoFotos + blocoAnx + '</div><div class="shdados">' +
         (info.length ? '<div class="cpinfo">' + info.map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
         '<div class="shvals">' + val('Total por peça', p.valor_peca, 'tot') + val('Mão de obra', p.valor_mo) + val('Aviamentos da Stoffa', p.valor_aviamentos) + '</div>' +
         (abas.length ? '<div class="pxtabs" role="tablist">' + abas.map(([k, n, c]) => '<button type="button" role="tab" data-shaba="' + k + '" aria-selected="' + (H.aba === k) + '">' + n + ' <span class="num">' + c + '</span></button>').join('') + '</div><div class="shaba">' + corpo + '</div>' : '') +
@@ -262,14 +263,43 @@ export function criarShowroom(ctx) {
       '</div></div>';
   }
 
+  // Outras fotos: os anexos de imagem dos cards da peça no Ploomes (aba Anexos), lidos quando a ficha abre.
+  // As de frente e costas já mostradas em cima não repetem.
+  const semQuery = (u) => String(u || '').split('?')[0];
+  function maisFotos(p) {
+    const A = H.anx[p.ref_mrbl];
+    if (!A || !(p.cards || []).length) return '';
+    if (A.carregando) return '<div class="shanx"><h4>Outras fotos</h4><small class="shanxmsg">Buscando os anexos no Ploomes…</small></div>';
+    if (A.erro) return '<div class="shanx"><h4>Outras fotos</h4><small class="shanxmsg">' + esc(A.erro) + ' <button type="button" class="lnk" data-shanx="de-novo">Tentar de novo</button></small></div>';
+    const ja = [p.foto_frente, p.foto_costas].filter(Boolean).map(semQuery);
+    const fs = (A.fotos || []).filter((f) => !ja.includes(semQuery(f.url)));
+    if (!fs.length) return '';
+    return '<div class="shanx"><h4>Outras fotos <span class="num">' + fs.length + '</span></h4><ul>' + fs.map((f) =>
+      '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener" title="' + esc(f.nome || 'Abrir a foto') + '"><span class="shfoto"><img data-shimg loading="lazy" src="' + esc(f.url) + '" alt="' + esc((p.descricao || 'Peça') + ', foto anexada ' + (f.nome || '')) + '"></span></a></li>').join('') + '</ul></div>';
+  }
+  function lerAnexos(p, forcar) {
+    const ids = (p.cards || []).map((c) => c && c.id).filter(Boolean);
+    if (!ids.length || (H.anx[p.ref_mrbl] && !forcar)) return;
+    const A = H.anx[p.ref_mrbl] = { carregando: true };
+    api.chamar('showroom.anexos', { cards: ids })
+      .then((r) => { A.fotos = (r && r.fotos) || []; })
+      .catch((e) => { if (e.codigo !== 'sessao_expirada') A.erro = 'Não consegui ler os anexos do Ploomes.'; else delete H.anx[p.ref_mrbl]; })
+      .then(() => { A.carregando = false; if (view.modal === SHOW_MODAL && H.ref === p.ref_mrbl) reRender(); });
+  }
+
   // ---------- eventos ----------
-  function abrir(ref) { H.ref = ref; H.aba = ''; view.modal = SHOW_MODAL; reRender(); const m = document.querySelector('.shm'); if (m) m.scrollTop = 0; }
+  function abrir(ref) {
+    H.ref = ref; H.aba = ''; view.modal = SHOW_MODAL;
+    const p = todas().find((x) => x.ref_mrbl === ref); if (p) lerAnexos(p);
+    reRender(); const m = document.querySelector('.shm'); if (m) m.scrollTop = 0;
+  }
   document.addEventListener('click', (e) => {
     const t = e.target; if (!t.closest) return;
     const naTela = ehTela() && raiz && raiz.contains(t), noModal = view.modal === SHOW_MODAL && t.closest('.shm');
     if (!naTela && !noModal) return;
     const c = t.closest('[data-shref]'); if (c) { e.preventDefault(); abrir(c.dataset.shref); return; }
     const ab = t.closest('[data-shaba]'); if (ab && noModal) { H.aba = ab.dataset.shaba; reRender(); return; }
+    const ax = t.closest('[data-shanx]'); if (ax && noModal) { const p = todas().find((x) => x.ref_mrbl === H.ref); if (p) { lerAnexos(p, true); reRender(); } return; }
     const fo = t.closest('[data-shfoto]'); if (fo) { H.foto = fo.dataset.shfoto; ls(CHAVE_FOTO, H.foto === 'so' ? '1' : '0'); desenhar(); return; }
     const od = t.closest('[data-shordem]'); if (od) { H.ordem = od.dataset.shordem; desenhar(); return; }
     const a = t.closest('[data-sha]'); if (!a) return;

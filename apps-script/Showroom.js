@@ -59,7 +59,35 @@ var Showroom = {
     if (n < 2 || nc < 1) return Showroom.montar([]);
     var vals = sh.getRange(1, 1, n, nc).getValues(), cab = vals.shift().map(function (c) { return String(c).trim(); });
     return Showroom.montar(vals.map(function (r) { var o = {}; cab.forEach(function (c, i) { if (c) o[c] = r[i]; }); return o; }));
+  },
+  // Fotos anexadas aos cards da peça no Ploomes (aba Anexos do card). Lidas na hora em que a ficha abre, porque o
+  // link de cada anexo vem assinado pelo Ploomes e pode expirar; guardadas 10 minutos para reabrir rápido.
+  // Só imagens (pelo tipo do arquivo ou, sem tipo, pela extensão do nome).
+  anexos: function (sess, d) {
+    if (!Showroom.pode(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
+    var ids = ((d && d.cards) || []).map(function (x) { return Math.floor(Number(x)); })
+      .filter(function (x, i, a) { return x > 0 && isFinite(x) && a.indexOf(x) === i; }).slice(0, 20);
+    if (!ids.length) return { fotos: [] };
+    var cache = CacheService.getScriptCache(), ck = 'shanx:' + ids.slice().sort().join(','), em = cache.get(ck);
+    if (em) { try { return JSON.parse(em); } catch (e) { /* cache estragado: lê de novo */ } }
+    var filtro = ids.map(function (x) { return 'DealId eq ' + x; }).join(' or ');
+    var lista = Ploomes.get_('Attachments?$filter=' + encodeURIComponent(filtro) + '&$select=Id,DealId,FileName,ContentType,ContentLength,Url&$orderby=Id%20desc&$top=300', Ploomes.chave_());
+    var ehFoto = function (a) {
+      var t = String(a.ContentType || '').toLowerCase();
+      return t ? t.indexOf('image/') === 0 : /\.(jpe?g|png|webp|gif)$/i.test(String(a.FileName || ''));
+    };
+    var vistos = {}, fotos = [];
+    lista.forEach(function (a) {
+      if (!a || !a.Url || !ehFoto(a)) return;
+      var chave = String(a.FileName || '') + '|' + (a.ContentLength || '');   // o mesmo arquivo anexado em dois cards entra uma vez
+      if (vistos[chave]) return; vistos[chave] = true;
+      fotos.push({ id: a.Id, card: a.DealId, nome: String(a.FileName || ''), url: String(a.Url) });
+    });
+    var r = { fotos: fotos };
+    try { cache.put(ck, JSON.stringify(r), 600); } catch (e) { /* grande demais para o cache: só não guarda */ }
+    return r;
   }
 };
 
 acao_('showroom.carregar', function (d, s) { return Showroom.carregar(s); });
+acao_('showroom.anexos', function (d, s) { return Showroom.anexos(s, d); });

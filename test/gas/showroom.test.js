@@ -56,3 +56,40 @@ describe('Showroom: catálogo pelo servidor', () => {
     expect(JSON.stringify(d)).not.toContain('CALÇA TESTE');
   });
 });
+
+describe('Showroom: fotos anexadas aos cards no Ploomes', () => {
+  it('lê os anexos dos cards da peça, fica só com imagens, tira repetidas e guarda 10 minutos', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    let vezes = 0;
+    g.fetches.responder = (url, o) => {
+      vezes++;
+      expect(o.headers['User-Key']).toBe('chave-ficticia');
+      const u = decodeURIComponent(url);
+      expect(u).toContain('Attachments?$filter=DealId eq 11 or DealId eq 22');
+      return { code: 200, body: JSON.stringify({ value: [
+        { Id: 5, DealId: 11, FileName: 'frente.jpeg', ContentType: 'image/jpeg', ContentLength: 100, Url: 'https://exemplo.test/a5' },
+        { Id: 4, DealId: 22, FileName: 'frente.jpeg', ContentType: 'image/jpeg', ContentLength: 100, Url: 'https://exemplo.test/a4' },
+        { Id: 3, DealId: 11, FileName: 'ficha.pdf', ContentType: 'application/pdf', ContentLength: 50, Url: 'https://exemplo.test/a3' },
+        { Id: 2, DealId: 22, FileName: 'costas.PNG', ContentType: null, ContentLength: 70, Url: 'https://exemplo.test/a2' },
+        { Id: 1, DealId: 22, FileName: 'sem-link.jpg', ContentType: 'image/jpeg', ContentLength: 9, Url: null },
+      ] }) };
+    };
+    const r = chamar(g, 'showroom.anexos', { cards: [11, '22', 11, 'x'] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.fotos).toEqual([
+      { id: 5, card: 11, nome: 'frente.jpeg', url: 'https://exemplo.test/a5' },
+      { id: 2, card: 22, nome: 'costas.PNG', url: 'https://exemplo.test/a2' },
+    ]);
+    chamar(g, 'showroom.anexos', { cards: [22, 11] }, tok.Lucca);
+    expect(vezes).toBe(1);
+  });
+
+  it('sem cards não chama o Ploomes; sem Diretoria, não recebe', () => {
+    const { g, tok } = logado();
+    g.Db.inserir('Config', { chave: 'acesso', valor: JSON.stringify(acesso) });
+    g.fetches.responder = () => { throw new Error('não devia chamar'); };
+    expect(chamar(g, 'showroom.anexos', { cards: [] }, tok.Cris).dados).toEqual({ fotos: [] });
+    expect(chamar(g, 'showroom.anexos', { cards: [1] }, tok.Viviane).codigo).toBe('sem_permissao');
+  });
+});

@@ -122,3 +122,14 @@ body.shx .shm .efoot a.btn.y{color:var(--on-yellow);padding:0 16px;min-height:38
   body.shx .shvals{grid-template-columns:1fr 1fr 1fr}
   body.shx .shvals b{font-size:16px}
 }
+/* Outras fotos: anexos de imagem dos cards no Ploomes, em miniatura abaixo da frente e das costas */
+body.shx .shcolfotos{display:grid;gap:14px;align-content:start;min-width:0}
+body.shx .shanx h4{margin:0 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+body.shx .shanx h4 .num{color:var(--ink,#1f2937)}
+body.shx .shanx ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+body.shx .shanx a{display:block;border:1px solid var(--line)}
+body.shx .shanx a:hover{border-color:var(--navy)}
+body.shx .shanx .shfoto{aspect-ratio:3/4}
+body.shx .shanx img{width:100%;height:100%;object-fit:cover;display:block}
+body.shx .shanx .shsem small{font-size:10px}
+body.shx .shanxmsg{color:var(--muted);font-size:12.5px}
