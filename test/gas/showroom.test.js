@@ -111,5 +111,16 @@ describe('Showroom: referência que mudou no Ploomes não duplica a peça', () =
     expect(c.pecas.map((p) => p.ref_mrbl).sort()).toEqual(['127.01.00009X', '127.01.00010X', '226.01.00010X', '226.01.00011X', '226.01.00012X', '226.01.00013X']);
     expect(c.total).toBe(6);
     expect(c.pecas.find((p) => p.ref_mrbl === '226.01.00010X').cards.map((x) => x.id)).toEqual([8]);
+    expect(c.pecas.some((p) => '_linha' in p)).toBe(false);
+    // a linha antiga é apagada na aba (só o conteúdo, sem deslocar as outras) e fica no log
+    expect(sh.rows.map((r) => r[0])).toEqual(['ref_mrbl', '', '127.01.00009X', '226.01.00010X', '127.01.00010X', '226.01.00011X', '226.01.00012X', '226.01.00013X']);
+    const log = g.Db.todos('Logs').pop();
+    expect(log).toMatchObject({ por: 'sistema', tela: 'showroom' });
+    expect(log.txt).toContain('1 linha antiga apagada');
+    expect(log.txt).toContain('226.01.00009X');
+    // na próxima leitura não há mais nada a apagar
+    const n = g.Db.todos('Logs').length;
+    expect(chamar(g, 'showroom.carregar', {}, tok.Lucca).dados.total).toBe(6);
+    expect(g.Db.todos('Logs').length).toBe(n);
   });
 });
