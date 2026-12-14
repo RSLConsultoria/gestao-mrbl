@@ -9,7 +9,7 @@ import { criarPcpFat, FAT_TELAS, FAT_TITULO } from './pcpfat.js';
 import { iniciarOrdenacao } from './ordenar.js';
 import { criarCompras, CMP_TELAS, CMP_TITULO } from './compras.js';
 import { criarShowroom, SHOW_TELAS, SHOW_TITULO, SHOW_MODAL } from './showroom.js';
-import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, comCfg, comRh, comPcp, comCmp } from './acessos.js';
+import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, ocultasDe, telasVisiveis, comCfg, comRh, comPcp, comCmp } from './acessos.js';
 const LISTAS = {"DESPESAS COM FUNCIONARIOS": ["SALARIOS", "SALARIOS PJ", "PLANO DE SAUDE", "CONVENIOS FARMACIA / LOJA", "PREMIO", "REEMBOLSO", "RESCISÃO", "ACORDO TRABALHISTA", "UNIFORME/SAPATOS/EPI", "FERIAS", "VALE ALIMETAÇÃO/ VALE REFEIÇÃO", "SEGURO DE VIDA", "PENSÃO", "EMPRESTIMOS", "HORAS EXTRAS", "VALE TRANSPORTE", "CURSOS/ TREINAMENTOS", "OUTRAS DIVERSAS RH (ALIMENTAÇÃO)", "ATESTADO MEDICO ADMIS / DEMISSIONAL /EXAME MEDICO", "13 SALARIO"], "ENCARGOS SOCIAIS": ["INSS / GPS", "IRRF", "IRRF ( PARCELAMENTO)", "DARF", "GRRF", "SINDICATO / ISS", "FGTS (PARCELAMENTO)", "FGTS"], "DESPESAS COM UTILITARIOS E SERVIÇOS": ["AGUA E ESGOTO", "ENERGIA ELETRICA", "TELEFONE FIXO", "TELEFONE CELULAR", "INTERNET", "OUTROS / DIVERSOS"], "DESPESAS TRIBUTARIAS FEDERAIS": ["PIS", "COFINS", "IRPJ", "CSSLL", "DAS", "IPI", "DAE", "ICMS", "PARCELAMENTO ICMS"], "DESPESAS TRIBUTARIAS MUNICIPAIS": ["IPTU (OUTRAS TAXAS EM GERAL)"], "DESPESAS COM VENDAS E MKT": ["PATROCINIO", "PROPAGANDA/MARKETING", "VEICULOS DE COMUNICAÇÃO", "BONIFICAÇÃO PARA PARCEIROS", "CONSULTAS DE CREDITO (SERASA)", "COMISSOES/GRATIFICAÇÕES", "ASSOCIAÇÕES E SINDICATOS", "OUTRAS"], "DESPESAS ADMINISTRATIVA": ["MATERIAL DE ESCRITORIO", "CARTÃO DE CREDITO", "CORREIO", "MOTOTAXI / ENTREGAS RAPIDAS", "CONSULTORIA/ADVOGADOS", "CONTABILIDADE", "CAIXA INTERNO", "COMPRA EQUIPAMENTOS / MOVÉIS E UTENSÍLIOS", "MANUTENÇÃO DE MÁQUINAS", "MATERIAL USO CONSUMO", "MATERIAL DE EMBALAGENS", "INFORMATICA/SISTEMA", "RECRUTAMENTO ( PUPLICAÇÃO VAGA EMPREGO)", "DESPESA DE VIAGEM / HOSPEDAGEM / CONDOMINIO", "SEM PARAR", "SEGURO EMPRESA", "TAXAS DIVERSAS (CARTORIO)", "ALARME MONITORADO/SEGURANÇA", "LIMPEZA EM GERAL", "TAXAS DIVERSAS"], "ACESSORIAS": ["ACESSORIAS EM GERAL (OF)", "ACESSORIAS EM GERAL (OF) SN", "TERCEIRIZADOS (PJ)", "PASSIVOS DIVERSOS (CO/ST)"], "MANUTENCAO PREDIAL": ["MATERIAIS P/ CONSTRUÇÃO E FERRAMENTAS", "COLETA DE RESIDUOS", "ELEVADOR"], "PREJUIZOS": ["USO E CONSUMO", "PERDAS EM GERAL"], "DESPESAS FINANCEIRAS": ["CAPITALIZAÇÃO E SEGUROS", "TARIFA DIVERSAS + JUROS", "AMORTIZAÇÃO CONTA GARANTIA", "DEVOLUÇÕES DUPLICIDADE TÍTULOS", "ESTORNO", "BLOQUEIO JUDICIAL", "TAXA DE ANTECIPAÇÃO DE RECEBIVEIS", "PROFINANCE ( EMPRESTIMO)", "TRANSFERENCIA"], "FINANCIAMENTOS": ["FINANCIAMENTO BNDES / PRONAMPE", "CONSÓRCIO / EMPRÉSTIMOS", "VEICULOS E OUTROS"], "PRÓ-LABORE": ["DIRETORIA", "INVESTIMENTOS PESSOAIS"], "AQUISIÇÕES / INVESTIMENTOS": ["COMPRA DE MAQUINAS", "ANIMALE ( EMPRESTIMO SEDA )", "CONSTRUÇÃO EM ANDAMENTO"], "MANUTENÇAO VEICULAR": ["TRIBUTOS (IPVA / LICENCIAMENTO / OUTROS / MULTAS )", "SEGURO CARRO", "COMBUSTÍVEL", "MANUTENÇÃO / PEÇAS DE VEÍCULOS"], "PROVISAO": ["FESTA FINAL DE ANO", "13º SALARIO", "FÉRIAS"], "ALUGUEL": ["ALUGUEL"], "FORNECEDORES (CMV)": ["FORNECEDORES"], "FRETE": ["FRETE"]};
 const EMPS = ["MRBL", "STOFFA"];
 const ECATS = ["RECEBIMENTO DE CLIENTE", "DEVOLUÇÃO", "RECEBIMENTO MRBL", "RECEBIMENTO STOFFA", "EMPRÉSTIMO PROFINANCE", "ANTECIPAÇÃO"];
@@ -979,6 +979,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       // ferramentas da tela (busca e filtros do PCP SP) vão para a barra do topo
       const ta = document.querySelector('#topBar .topacts'); if (ta) { ta.querySelectorAll(':scope > .cptop').forEach((x) => x.remove()); const ct = document.querySelector('#app > .cptop'); if (ct) ta.appendChild(ct); document.getElementById('topBar').classList.toggle('cp1', !!ct); } }
     document.getElementById('modalHost').innerHTML = modalHTML();
+    document.querySelectorAll('#app input[data-meio]').forEach((x) => { x.indeterminate = true; }); // Acessos › Telas: subgrupo pela metade
     if (PCP && PCP.ehModal(view.modal)) PCP.depois();
     if (CMP && (CMP_TELAS.includes(view.tela) || CMP.ehModal(view.modal))) CMP.depois();
     const el1 = anchorSel ? document.querySelector(anchorSel) : null;
@@ -3109,11 +3110,34 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   // =====================================================================
   const acPerfil = (id) => (S.acesso.perfis || []).find((p) => p.id === id);
   const acAdmin = () => modsDe(S.acesso, S.user).includes('cfg');
+  // ----- telas dentro dos módulos (14/12): lidas do próprio menu; cada item do menu é uma tela que dá para esconder -----
+  const AC_GRPMOD = { dir: 'dir', fin: 'fin', pcpsp: 'pcpsp', cmp: 'cmp', rh: 'rh' };
+  const acTxt = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+  const acKeyBtn = (b) => { const g = b.closest('.tabs > .navgrp'); return g ? g.dataset.grp + ':' + b.dataset.tela + (b.dataset.facpvis ? '.' + b.dataset.facpvis : '') : ''; };
+  let acItensCache = null;
+  function acItens(){
+    if (acItensCache) return acItensCache;
+    const L = [];
+    document.querySelectorAll('.tabs > .navgrp').forEach((g) => {
+      const top = g.dataset.grp, mod = AC_GRPMOD[top]; if (!mod) return;
+      const gh = g.querySelector(':scope > .grph span'), gNome = gh ? (acTxt(gh) || gh.textContent.trim()) : top;
+      g.querySelectorAll('[data-tela]').forEach((b) => {
+        const sg = b.closest('.navgrp.grpsub'), sh = sg && sg.querySelector(':scope > .grph span');
+        L.push({ key: acKeyBtn(b), mod, top, gNome, sub: sg ? sg.dataset.grp : '', subNome: sh ? (acTxt(sh) || sh.textContent.trim()) : '', nome: acTxt(b) || b.textContent.trim(), tela: b.dataset.tela });
+      });
+    });
+    if (L.length) acItensCache = L;
+    return L;
+  }
   function acAplica(){
-    const ok = telasDe(S.acesso, S.user).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t))) && (S.cmp || !CMP_TELAS.includes(t))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp', cmp: 'cmp' };
-    document.querySelectorAll('.tabs [data-tela]').forEach((b) => { const g = b.closest('.navgrp'), mk = g && GRP[g.dataset.grp]; b.hidden = !ok.includes(b.dataset.tela) || (mk ? !mods.includes(mk) : false); });
+    const ok = telasVisiveis(S.acesso, S.user, acItens()).filter((t) => (S.colaboradores || !RH_TELAS.includes(t)) && (S.pcp || (!PCPSP_TELAS.includes(t) && !FAT_TELAS.includes(t))) && (S.cmp || !CMP_TELAS.includes(t))), mods = modsDe(S.acesso, S.user), GRP = { dir: 'dir', fin: 'fin', rh: 'rh', pcpsp: 'pcpsp', pcpspof: 'pcpsp', pcpfat: 'pcpsp', cmp: 'cmp' };
+    const ocS = ocultasDe(S.acesso, S.user);
+    document.querySelectorAll('.tabs [data-tela]').forEach((b) => { const g = b.closest('.navgrp'), mk = g && GRP[g.dataset.grp]; b.hidden = !ok.includes(b.dataset.tela) || (mk ? !mods.includes(mk) : false) || ocS.includes(acKeyBtn(b)); });
     document.querySelectorAll('.tabs .navgrp').forEach((g) => { g.hidden = !g.querySelector('[data-tela]:not([hidden])'); });
     if (view.tela !== 'inicio' && !ok.includes(view.tela)) { view.tela = ok[0]; view.modal = null; }
+    if (view.tela === 'facp' && PCP) { // visão do PCP escondida: vai para a primeira visão liberada
+      const vb = [...document.querySelectorAll('.tabs [data-tela="facp"]')].filter((b) => !b.hidden);
+      if (vb.length && !vb.some((b) => PCP.pressed(b))) PCP.nav(vb[0]); }
   }
   function cfgConta(){
     const a = S.acesso.usuarios[S.user] || {}, p = acPerfil(a.perfil), m = modsDe(S.acesso, S.user).filter((k) => k !== 'cfg');
@@ -3122,21 +3146,44 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       (m.length ? '' : '<div class="cpalert warn"><b>Seu usuário ainda não tem acesso a nenhum módulo.</b><span>Peça para quem administra o sistema liberar em Configurações › Acessos.</span></div>') +
       '<button type="button" class="btn" id="btnSair"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Sair do sistema</button></div></section>';
   }
+  // coluna Telas de Acessos: quantas estão escondidas (só dos módulos liberados) e a lista para marcar/desmarcar
+  const acNOcultas = (mods, oc) => acItens().filter((it) => mods.includes(it.mod) && oc.includes(it.key)).length;
+  const acTelBtn = (id, mods, oc) => { const n = acNOcultas(mods, oc), ab = view.acAbre === id;
+    return '<button type="button" class="actelb' + (n ? ' tem' : '') + '" data-actog="' + esc(id) + '" aria-expanded="' + ab + '">' + (ab ? '▾ ' : '▸ ') + (n ? n + (n === 1 ? ' oculta' : ' ocultas') : 'Todas') + '</button>'; };
+  function acTelasHTML(dono, mods, oc){
+    const its = acItens(), ms = AC_MODS.filter(([k]) => k !== 'cfg' && mods.includes(k));
+    if (!ms.length) return '<p class="acdvazio">Marque pelo menos um módulo para escolher as telas.</p>';
+    const cb = (on, attr, nome, cls) => '<label class="' + (cls || '') + '"><input type="checkbox" ' + attr + (on ? ' checked' : '') + '><span>' + esc(nome) + '</span></label>';
+    return '<div class="acmods">' + ms.map(([k, n]) => {
+      const lista = its.filter((it) => it.mod === k); if (!lista.length) return '';
+      let h = '<div class="acmod"><h4>' + esc(n) + '</h4>';
+      const feitos = new Set();
+      lista.forEach((it) => {
+        if (!it.sub) { h += cb(!oc.includes(it.key), 'data-actel="' + esc(dono + '|' + it.key) + '"', it.nome); return; }
+        if (feitos.has(it.sub)) return; feitos.add(it.sub);
+        const SG = lista.filter((x) => x.sub === it.sub), nv = SG.filter((x) => !oc.includes(x.key)).length;
+        h += '<label class="acsubh"><input type="checkbox" data-actsub="' + esc(dono + '|' + it.top + '|' + it.sub) + '"' + (nv ? ' checked' : '') + (nv && nv < SG.length ? ' data-meio="1"' : '') + '><span>' + esc(it.subNome) + '</span></label>';
+        SG.forEach((x) => { h += cb(!oc.includes(x.key), 'data-actel="' + esc(dono + '|' + x.key) + '"', x.nome, 'acsubi'); });
+      });
+      return h + '</div>';
+    }).join('') + '</div>';
+  }
   function cfgAcessos(){
     const A = S.acesso, us = S.usuarios || [];
     const ck = (on, attr, tit) => '<input type="checkbox" ' + attr + (on ? ' checked' : '') + (tit ? ' title="' + esc(tit) + '"' : '') + '>';
-    let h = '<div class="acgrid"><section class="panel lpane"><div class="lhead"><div><h2>Perfis</h2><small>Cada perfil libera módulos inteiros. Relatório de despesas aparece para quem tem Diretoria ou Financeiro.</small></div></div>' +
-      '<table class="ltab actab"><thead><tr><th>Perfil</th>' + AC_MODS.map(([, n]) => '<th class="c">' + n + '</th>').join('') + '<th class="c">Usuários</th><th></th></tr></thead><tbody>' +
+    let h = '<div class="acgrid"><section class="panel lpane"><div class="lhead"><div><h2>Perfis</h2><small>Cada perfil libera módulos inteiros e vê todas as telas deles. Em Telas dá para esconder telas de dentro de um módulo.</small></div></div>' +
+      '<table class="ltab actab"><thead><tr><th>Perfil</th>' + AC_MODS.map(([, n]) => '<th class="c">' + n + '</th>').join('') + '<th>Telas</th><th class="c">Usuários</th><th></th></tr></thead><tbody>' +
       A.perfis.map((p) => { const n = us.filter((u) => A.usuarios[u] && A.usuarios[u].perfil === p.id).length;
-        return '<tr><td><b>' + esc(p.nome) + '</b></td>' + AC_MODS.map(([k]) => '<td class="c">' + ck(p.mods.includes(k), 'data-acpm="' + p.id + ':' + k + '" aria-label="' + esc(p.nome) + ': ' + esc(acModNome(k)) + '"', acModNome(k)) + '</td>').join('') + '<td class="c num">' + n + '</td><td class="r">' + (n || p.id === 'adm' ? '' : '<button type="button" class="icon" data-acpdel="' + p.id + '" aria-label="Excluir o perfil ' + esc(p.nome) + '" title="Excluir perfil"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>') + '</td></tr>'; }).join('') +
-      '<tr class="ladd"><td colspan="' + (AC_MODS.length + 2) + '"><input id="acNovoPerfil" placeholder="Novo perfil (ex.: Diretoria)" autocomplete="off" aria-label="Nome do novo perfil"></td><td class="r"><button type="button" class="btn sm y" data-acpadd="1">Adicionar</button></td></tr></tbody></table></section>';
-    h += '<section class="panel lpane"><div class="lhead"><div><h2>Usuários</h2><small>Escolha o perfil de cada pessoa. Para liberar ou tirar um módulo só dela, marque direto na linha: ela fica personalizada.</small></div></div>' +
-      '<table class="ltab actab"><thead><tr><th>Usuário</th><th>Perfil</th>' + AC_MODS.map(([, n]) => '<th class="c">' + n + '</th>').join('') + '<th></th></tr></thead><tbody>' +
-      us.map((u) => { const a = A.usuarios[u] || { perfil: '', mods: null }, m = modsDe(A, u), pers = Array.isArray(a.mods);
+        return '<tr><td><b>' + esc(p.nome) + '</b></td>' + AC_MODS.map(([k]) => '<td class="c">' + ck(p.mods.includes(k), 'data-acpm="' + p.id + ':' + k + '" aria-label="' + esc(p.nome) + ': ' + esc(acModNome(k)) + '"', acModNome(k)) + '</td>').join('') + '<td>' + acTelBtn('p:' + p.id, p.mods, p.ocultas || []) + '</td><td class="c num">' + n + '</td><td class="r">' + (n || p.id === 'adm' ? '' : '<button type="button" class="icon" data-acpdel="' + p.id + '" aria-label="Excluir o perfil ' + esc(p.nome) + '" title="Excluir perfil"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>') + '</td></tr>' + (view.acAbre === 'p:' + p.id ? '<tr class="acdet"><td colspan="' + (AC_MODS.length + 4) + '"><div class="acdeth">Telas que o perfil <b>' + esc(p.nome) + '</b> vê. Desmarque para esconder do menu.</div>' + acTelasHTML('p:' + p.id, p.mods, p.ocultas || []) + '</td></tr>' : ''); }).join('') +
+      '<tr class="ladd"><td colspan="' + (AC_MODS.length + 3) + '"><input id="acNovoPerfil" placeholder="Novo perfil (ex.: Diretoria)" autocomplete="off" aria-label="Nome do novo perfil"></td><td class="r"><button type="button" class="btn sm y" data-acpadd="1">Adicionar</button></td></tr></tbody></table></section>';
+    h += '<section class="panel lpane"><div class="lhead"><div><h2>Usuários</h2><small>Escolha o perfil de cada pessoa. Para liberar ou tirar um módulo ou uma tela só dela, marque direto na linha: ela fica personalizada.</small></div></div>' +
+      '<table class="ltab actab"><thead><tr><th>Usuário</th><th>Perfil</th>' + AC_MODS.map(([, n]) => '<th class="c">' + n + '</th>').join('') + '<th>Telas</th><th></th></tr></thead><tbody>' +
+      us.map((u) => { const a = A.usuarios[u] || { perfil: '', mods: null }, m = modsDe(A, u), oc = ocultasDe(A, u), pers = Array.isArray(a.mods) || Array.isArray(a.ocultas);
         return '<tr><td><b>' + esc(u) + '</b>' + (u === S.user ? ' <span class="chip c-open" style="margin-left:6px">você</span>' : '') + (pers ? '<span class="acpers">personalizado · <button type="button" class="lnk" data-acureset="' + esc(u) + '">voltar ao perfil</button></span>' : '') + '</td>' +
           '<td><select class="acsel" data-acup="' + esc(u) + '" aria-label="Perfil de ' + esc(u) + '"><option value="">Sem perfil</option>' + A.perfis.map((p) => '<option value="' + p.id + '"' + (p.id === a.perfil ? ' selected' : '') + '>' + esc(p.nome) + '</option>').join('') + '</select></td>' +
           AC_MODS.map(([k]) => '<td class="c">' + ck(m.includes(k), 'data-acum="' + esc(u) + ':' + k + '" aria-label="' + esc(u) + ': ' + esc(acModNome(k)) + '"', acModNome(k)) + '</td>').join('') +
-          '<td class="r">' + (m.length ? '' : '<span class="chip c-late">sem acesso</span>') + '</td></tr>'; }).join('') + '</tbody></table>' +
+          '<td>' + acTelBtn('u:' + u, m, oc) + '</td><td class="r">' + (m.length ? '' : '<span class="chip c-late">sem acesso</span>') + '</td></tr>' +
+          (view.acAbre === 'u:' + u ? '<tr class="acdet"><td colspan="' + (AC_MODS.length + 4) + '"><div class="acdeth">Telas que <b>' + esc(u) + '</b> vê' + (Array.isArray(a.ocultas) ? ' (personalizado)' : ' (vindas do perfil)') + '. Desmarque para esconder do menu.</div>' + acTelasHTML('u:' + u, m, oc) + '</td></tr>' : ''); }).join('') + '</tbody></table>' +
       '<p class="cphint" style="padding:10px 14px;margin:0">Novos usuários entram em Usuários e logs e começam sem perfil. Quem tem Configurações é administrador: mexe em acessos, usuários e importações. Sempre fica pelo menos uma pessoa com Configurações, para ninguém trancar o sistema.</p></section></div>';
     return h;
   }
@@ -3158,7 +3205,19 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (t.dataset.acum) { const [u, k] = t.dataset.acum.split(':'), a = S.acesso.usuarios[u] || { perfil: '', mods: null }, cur = modsDe(S.acesso, u);
       const mods = AC_MODS.map((m) => m[0]).filter((x) => x === k ? t.checked : cur.includes(x));
       const p = acPerfil(a.perfil), igual = p && p.mods.filter((x) => AC_MODS.some((m) => m[0] === x)).length === mods.length && mods.every((x) => p.mods.includes(x));
-      acMudaUsuario(u, { perfil: a.perfil, mods: igual ? null : mods }, u + (t.checked ? ' agora acessa ' : ' não acessa mais ') + acModNome(k) + (igual ? ' (igual ao perfil).' : ' (personalizado).')); return; }
+      acMudaUsuario(u, { perfil: a.perfil, mods: igual ? null : mods, ocultas: Array.isArray(a.ocultas) ? a.ocultas : null }, u + (t.checked ? ' agora acessa ' : ' não acessa mais ') + acModNome(k) + (igual ? ' (igual ao perfil).' : ' (personalizado).')); return; }
+    if (t.dataset.actel || t.dataset.actsub) { // telas: marcado = vê; desmarcado = escondida do menu
+      const its = acItens(); let dono, keys, nomeT;
+      if (t.dataset.actel) { const [d, key] = t.dataset.actel.split('|'); dono = d; keys = [key]; const it = its.find((x) => x.key === key); nomeT = it ? it.nome + (it.subNome ? ' (' + it.subNome + ')' : ' (' + it.gNome + ')') : key; }
+      else { const [d, tp, sg] = t.dataset.actsub.split('|'); dono = d; const L = its.filter((x) => x.top === tp && x.sub === sg); keys = L.map((x) => x.key); nomeT = L.length ? L[0].subNome + ' (todas as telas)' : sg; }
+      const tipo = dono.slice(0, 1), id = dono.slice(2);
+      const atual = tipo === 'p' ? ((acPerfil(id) || {}).ocultas || []) : ocultasDe(S.acesso, id);
+      const novo = t.checked ? atual.filter((k) => !keys.includes(k)) : [...new Set(atual.concat(keys))];
+      const txt = (t.checked ? ' volta a ver ' : ' não vê mais ') + nomeT + '.';
+      if (tipo === 'p') { const p = acPerfil(id); if (p) act('Perfil ' + p.nome + txt, () => { const q = acPerfil(id); q.ocultas = novo; }); return; }
+      const a = S.acesso.usuarios[id] || { perfil: '', mods: null }, p = acPerfil(a.perfil), po = (p && p.ocultas) || [];
+      const igual = po.length === novo.length && po.every((k) => novo.includes(k));
+      acMudaUsuario(id, { perfil: a.perfil, mods: Array.isArray(a.mods) ? a.mods : null, ocultas: igual ? null : novo }, id + txt); return; }
   });
   document.addEventListener('click', (e) => {
     const t = e.target; if (!t.closest || view.tela !== 'cfg') return;
@@ -3166,6 +3225,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       if (S.acesso.perfis.some((p) => p.nome.toLowerCase() === n.toLowerCase())) return toast('Já existe um perfil ' + n + '.', false);
       act('Perfil ' + n + ' criado.', () => { S.acesso.perfis.push({ id: 'p' + Date.now().toString(36), nome: n, mods: [] }); }); return; }
     const del = t.closest('[data-acpdel]'); if (del) { const p = acPerfil(del.dataset.acpdel); if (p) act('Perfil ' + p.nome + ' excluído.', () => { S.acesso.perfis = S.acesso.perfis.filter((x) => x.id !== p.id); }); return; }
+    const tg = t.closest('[data-actog]'); if (tg) { view.acAbre = view.acAbre === tg.dataset.actog ? '' : tg.dataset.actog; render(); return; }
     const rs = t.closest('[data-acureset]'); if (rs) { const u = rs.dataset.acureset, a = S.acesso.usuarios[u]; acMudaUsuario(u, { perfil: a.perfil, mods: null }, u + ' voltou a seguir o perfil.'); return; }
   });
 

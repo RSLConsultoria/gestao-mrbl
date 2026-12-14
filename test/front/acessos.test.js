@@ -50,3 +50,32 @@ describe('módulo PCP', () => {
     expect(antigo.perfis[0].mods.filter((m) => m === 'pcpsp')).toHaveLength(1);
   });
 });
+
+// Telas dentro dos módulos (14/12/2026)
+import { ocultasDe, telasVisiveis } from '../../src/app/acessos.js';
+describe('telas dentro dos módulos', () => {
+  const itens = [
+    { key: 'fin:pagar', mod: 'fin', tela: 'pagar' }, { key: 'fin:of', mod: 'fin', tela: 'of' }, { key: 'fin:rel', mod: 'fin', tela: 'rel' },
+    { key: 'dir:rel', mod: 'dir', tela: 'rel' }, { key: 'pcpsp:fat', mod: 'pcpsp', tela: 'fat' }, { key: 'pcpsp:facp.prod', mod: 'pcpsp', tela: 'facp' }, { key: 'pcpsp:facp.hist', mod: 'pcpsp', tela: 'facp' },
+  ];
+  const A = () => ({
+    perfis: [{ id: 'fin', nome: 'Financeiro', mods: ['fin'], ocultas: ['fin:of'] }, { id: 'pcp', nome: 'PCP', mods: ['pcpsp'] }, { id: 'dirfin', nome: 'D', mods: ['dir', 'fin'], ocultas: ['fin:rel'] }],
+    usuarios: { ana: { perfil: 'fin', mods: null }, bia: { perfil: 'fin', mods: null, ocultas: [] }, caio: { perfil: 'pcp', mods: null, ocultas: ['pcpsp:fat', 'pcpsp:facp.hist'] }, dani: { perfil: 'dirfin', mods: null } },
+  });
+  it('por padrão vê tudo do módulo; o perfil esconde telas', () => {
+    expect(ocultasDe(A(), 'ana')).toEqual(['fin:of']);
+    expect(telasVisiveis(A(), 'ana', itens)).toEqual(['pagar', 'parc', 'pr', 'rel', 'dre', 'drel', 'cfg']); // tela fora da lista de itens segue o módulo
+  });
+  it('usuário personalizado com lista vazia vê tudo, mesmo o perfil escondendo', () => {
+    expect(telasVisiveis(A(), 'bia', itens)).toEqual(['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'cfg']);
+  });
+  it('esconder uma visão do PCP mantém a tela se outra visão continua', () => {
+    expect(telasVisiveis(A(), 'caio', itens)).toEqual(['facp', 'off', 'cfg']);
+  });
+  it('tela em dois lugares do menu continua liberada se um deles aparece', () => {
+    expect(telasVisiveis(A(), 'dani', itens)).toContain('rel');
+  });
+  it('sem itens do menu segue só os módulos', () => {
+    expect(telasVisiveis(A(), 'ana', [])).toEqual(['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'cfg']);
+  });
+});

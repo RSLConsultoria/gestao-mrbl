@@ -40,6 +40,27 @@ export function telasDe(A, u) {
   return AC_ORDEM.filter((t) => t === 'cfg' || m.some((k) => (AC_TELAS[k] || []).includes(t)));
 }
 
+// Telas dentro dos módulos (14/12/2026): por padrão a pessoa vê tudo do módulo; o perfil (ou o usuário personalizado)
+// guarda em "ocultas" as telas do menu que ficam escondidas. Chave = grupo de cima do menu + tela (+ visão do PCP),
+// ex.: "fin:pagar", "dir:rel", "pcpsp:facp.hist". Usuário com ocultas = null segue o perfil.
+export function ocultasDe(A, u) {
+  const a = A && A.usuarios && A.usuarios[u];
+  if (!a) return [];
+  if (Array.isArray(a.ocultas)) return a.ocultas;
+  const p = (A.perfis || []).find((x) => x.id === a.perfil);
+  return p && Array.isArray(p.ocultas) ? p.ocultas : [];
+}
+// itens = [{ key, mod, tela }] lidos do menu. Uma tela fica liberada se aparece em pelo menos um lugar do menu que a pessoa vê;
+// tela que não está no menu segue só a regra do módulo.
+export function telasVisiveis(A, u, itens) {
+  const m = modsDe(A, u), oc = ocultasDe(A, u);
+  return telasDe(A, u).filter((t) => {
+    if (t === 'cfg') return true;
+    const no = (itens || []).filter((it) => it.tela === t);
+    return !no.length || no.some((it) => m.includes(it.mod) && !oc.includes(it.key));
+  });
+}
+
 // quantos usuários continuam com Configurações (para ninguém trancar o sistema)
 export const comCfg = (A, usuarios) => (usuarios || []).filter((u) => modsDe(A, u).includes('cfg')).length;
 
