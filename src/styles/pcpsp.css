@@ -841,5 +841,5 @@ body.pcpx .fa-pmod .pr-dt div.pr-sub,body.pcpx .fa-alm .pr-dt div.pr-sub{display
 @media (max-width:900px){.ofc-g4,.ofc-gend{grid-template-columns:1fr 1fr}}
 /* follow-up: referência - descrição inteira e modal mais largo (14/12) */
 .fa-fut td b{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
-.modal.xwide.fa-fum{width:min(1400px,calc(100vw - 32px))}
-.fa-fum .egrid{grid-template-columns:minmax(0,1fr) minmax(0,380px)}
+body.pcpx #modalHost .modal.xwide.fa-fum{width:min(1400px,calc(100vw - 32px))}
+body.pcpx #modalHost .fa-fum .egrid{grid-template-columns:minmax(0,1fr) minmax(0,380px)}
