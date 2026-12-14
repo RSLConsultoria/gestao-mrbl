@@ -47,3 +47,7 @@ body.cmpx .cpmail-ok input{width:16px;height:16px;min-height:0;margin:0;accent-c
 body .cpformcfg{padding:16px 20px;border-bottom:1px solid var(--line)}
 body .cpformlnk{display:flex;gap:8px;align-items:center}
 body .cpformlnk input{flex:1;min-width:0;background:#f7f8fb}
+
+/* card da caixa: as colunas (observação, origem, item) mostram o texto inteiro, quebrando a linha se precisar */
+body.cmpx .cpcxt td{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;height:auto;padding-top:6px;padding-bottom:6px;vertical-align:top;line-height:1.35}
+body.cmpx .cpcxt td.ck{vertical-align:top}
