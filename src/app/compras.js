@@ -573,7 +573,7 @@ export function criarCompras(ctx){
   }
   function cpG2Cab(){ const g = view.cpg; if (!g.solA || !g.prev) return false;
     if (g.solA === 'CLIENTE') return !cpG2Animale() || !!String(g.chamado || '').trim();
-    return !!(String(g.verup || '').trim() && String(g.forn || '').trim()); }
+    return !!(String(g.verup || '').trim() && String(g.forn || '').trim() && parseVal(g.valor) > 0); }
   // Cliente Animale: a reposição é pedida por chamado (nº obrigatório). Os outros clientes: por e-mail.
   function cpG2Animale(){ const g = view.cpg; if (!g || g.solA !== 'CLIENTE') return false; const its = g.sel.map(cpFalta).filter(Boolean); return its.some((f) => /animale/i.test(f.cli || '')); }
   function cpG2Email(){ const g = view.cpg, m = cpPedMap(), its = g.sel.map(cpFalta).filter(Boolean);
@@ -612,7 +612,7 @@ export function criarCompras(ctx){
       (g.solA === 'FORNECEDOR' ? '<label class="ffv"><span>Fornecedor *</span><input id="cpgForn" data-cbx="cpgFornL" data-cbxcria="Criar novo fornecedor" value="' + esc(g.forn || '') + '" placeholder="Escolha ou digite o fornecedor" autocomplete="off"' + req(String(g.forn || '').trim()) + '><datalist id="cpgFornL">' + forns.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' : '') +
       (g.solA === 'CLIENTE' ? (cpG2Animale() ? '<label class="ffv"><span>Nº do chamado (Animale) *</span><input id="cpgCham" value="' + esc(g.chamado || '') + '" placeholder="Ex.: 123456" autocomplete="off"' + req(String(g.chamado || '').trim()) + '></label>' : '') : !g.solA ? '' : '<label class="ffv"><span>Nº pedido VERUP *</span><input id="cpgVerup" value="' + esc(g.verup || '') + '" placeholder="Ex.: 12345" autocomplete="off" inputmode="numeric"' + req(g.verup) + '></label>') +
       (g.solA ? '<label class="ffv"><span>Previsão de entrega *</span><input type="date" id="cpgPrev" min="' + HOJE + '" value="' + esc(g.prev) + '"' + req(g.prev) + '></label>' : '') +
-      (g.solA !== 'FORNECEDOR' ? '' : '<label class="ffv"><span>Valor do pedido (R$)</span><input id="cpgValor" class="r num" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>') +
+      (g.solA !== 'FORNECEDOR' ? '' : '<label class="ffv"><span>Valor do pedido (R$) *</span><input id="cpgValor" class="r num' + (parseVal(g.valor) > 0 ? '' : ' cpreq') + '" value="' + esc(g.valor || '') + '" placeholder="Ex.: 1.250,00" autocomplete="off" inputmode="decimal"></label>') +
       (g.solA === 'FORNECEDOR' ? '<div class="ffv"><span>Cotação (anexo, opcional)</span><label class="btn cpcotbtn cpanx"><input type="file" id="cpgCotArq" accept="image/*,.pdf,.xls,.xlsx,.csv,.doc,.docx" multiple>' + ((g.cotArq || []).length ? '📎 ' + esc((g.cotArq || []).length === 1 ? g.cotArq[0].nome : g.cotArq.length + ' arquivos') : '📎 Anexar cotação') + '</label>' + ((g.cotArq || []).length ? '<button type="button" class="lnk cpanxrm" data-cp="cotArqRm">Remover anexo</button>' : '') + '</div>' +
         '<label class="ffv"><span>Forma de pagamento</span><select id="cpgPag"><option value="">Selecionar</option>' + [['credito', 'Crédito'], ['avista', 'À vista'], ['parcelado', 'Parcelado'], ['outro', 'Outro']].map(([k, t]) => '<option value="' + k + '"' + (g.pag === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
         (g.pag === 'outro' ? '<label class="ffv"><span>Qual forma? *</span><input id="cpgPagOut" value="' + esc(g.pagOut || '') + '" placeholder="Escreva a forma de pagamento"' + req(String(g.pagOut || '').trim()) + '></label>' : '') +
@@ -656,6 +656,7 @@ export function criarCompras(ctx){
     if (g.solA === 'FORNECEDOR' && g.pag === 'parcelado' && !(+g.parc > 1)) return cpErr('Informe em quantas vezes o pagamento é parcelado (2 ou mais).');
     const pagto = g.solA === 'FORNECEDOR' && (g.pag || g.dtPag) ? { forma: g.pag || '', outro: g.pag === 'outro' ? String(g.pagOut || '').trim() : '', parcelas: g.pag === 'parcelado' ? +g.parc : 0, data: g.dtPag || '' } : null;
     const valorPed = String(g.valor || '').trim() ? parseVal(g.valor) : null; if (valorPed != null && !(valorPed > 0)) return cpErr('Valor do pedido inválido. Use só números, ex.: 1.250,00.');
+    if (g.solA === 'FORNECEDOR' && !(valorPed > 0)) return cpErr('Informe o valor do pedido.');
     g.para = g.solA === 'CLIENTE' ? ([...new Set(its.map((f) => f.cli))][0] || '') : '';
     if (!cpG2Cab()) return cpErr('Preencha todas as informações do pedido.');
     const bad = its.find((f) => !(cpParseQ(g.qtd[f.id]) > 0));
@@ -1647,6 +1648,7 @@ export function criarCompras(ctx){
     if (t.id === 'cpgQi') { view.cpg.qIt = t.value; cpRerender('cpgQi'); return; }
     if (t.id === 'cpgForn') { const a = cpG2Cab(); view.cpg.forn = t.value; if (a !== cpG2Cab()) cpRerender('cpgForn'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.id === 'cpgCham') { const a = cpG2Cab(); view.cpg.chamado = t.value; if (a !== cpG2Cab()) cpRerender('cpgCham'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
+    if (t.id === 'cpgValor') { const a = cpG2Cab(); view.cpg.valor = t.value; if (a !== cpG2Cab()) cpRerender('cpgValor'); else t.classList.toggle('cpreq', !(parseVal(t.value) > 0)); return; }
     if (t.id === 'cpgVerup') { const a = cpG2Cab(); view.cpg.verup = t.value; if (a !== cpG2Cab()) cpRerender('cpgVerup'); else t.classList.toggle('cpreq', !t.value.trim()); return; }
     if (t.dataset && t.dataset.cpgq) { view.cpg.qtd[t.dataset.cpgq] = t.value; cpG2Atualiza(); return; }
   });
