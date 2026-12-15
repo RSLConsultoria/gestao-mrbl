@@ -10,6 +10,15 @@ var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas'];
 // Compras: só para quem tem o módulo Compras (ou é administrador).
 var ABAS_CMP = ['CmpPedidos', 'CmpFaltas', 'CmpChaves', 'CmpSuprimentos', 'CmpDevolucoes', 'CmpFornecedores', 'CmpEntrada'];
 var CONFIG_CMP = ['cmpCfg'];
+// Carregamento por partes (15/12/2026): ao abrir, o sistema lê só a base (config, usuários, fornecedores, clientes) e
+// cada módulo pede a sua parte quando é aberto. A versão guarda, por parte, a última gravação (Versao.pn), para a tela
+// saber se a cópia guardada no navegador ainda vale.
+var PARTES = ['fin', 'dir', 'rh', 'pcp', 'cmp', 'logs'];
+var ABA_PARTE = { Contas: 'fin', Despesas: 'fin', Entradas: 'fin', Previsoes: 'fin', Parcelamentos: 'fin', Cheques: 'fin', SaldosBanco: 'fin',
+  ContasSemData: 'fin', DreHistorico: 'fin', FatHistorico: 'dir', Colaboradores: 'rh', PcpPloomes: 'pcp', Logs: 'logs',
+  Fornecedores: 'base', Clientes: 'base', Usuarios: 'base', Config: 'base' };
+ABAS_PCP.forEach(function (a) { ABA_PARTE[a] = 'pcp'; });
+ABAS_CMP.forEach(function (a) { ABA_PARTE[a] = 'cmp'; });
 var CONFIG_EDITAVEL = ['cmpCfg', 'prazoOficinas', 'prevRevisao', 'oficinasFixas', 'relFoto', 'dirMetas', 'dirMetaFat', 'dirFatDre', 'dfcFat', 'acesso', 'rhCfg', 'rhOrgPos', 'pcpCap', 'pcpAval', 'pcpFatMetas'];
 // Configurações que só administrador grava.
 var CONFIG_ADMIN = ['acesso'];
@@ -77,20 +86,23 @@ var Sync = {
     var ac = Sync.config().acesso;
     return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('cmp') >= 0);
   },
-  carregar: function (sess, medir) {
+  // partes: lista do que ler além da base (ex.: ['fin', 'pcp']); sem a lista, lê tudo (telas antigas ainda abertas)
+  carregar: function (sess, medir, partes) {
     Db.cacheAbas(true);
-    try { return Sync.carregar_(sess, medir); } finally { Db.cacheAbas(false); }
+    try { return Sync.carregar_(sess, medir, Array.isArray(partes) ? partes : PARTES); } finally { Db.cacheAbas(false); }
   },
-  carregar_: function (sess, medir) {
+  carregar_: function (sess, medir, partes) {
+    var quer = function (p) { return partes.indexOf(p) >= 0; };
     var t0 = Date.now(), T = [], marca = function (k) { if (medir) T.push([k, Date.now() - t0]); };
     // versão lida antes das abas: se alguém gravar durante a leitura, a tela vê a versão maior e lê de novo
-    var out = { usuario: sess.usuario, hoje: hoje_(), versao: Versao.ler().n, config: Sync.config() };
+    var V = Versao.ler(), out = { usuario: sess.usuario, hoje: hoje_(), versao: V.n, pn: V.pn || {}, config: Sync.config() };
     var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario), cmp = Sync.podeCmp(sess.usuario);
     marca('config');
     Object.keys(ABAS_APP).forEach(function (aba) {
       if (ABAS_RH.indexOf(aba) >= 0 && !rh) return;
       if (ABAS_PCP.indexOf(aba) >= 0 && !pcp) return;
       if (ABAS_CMP.indexOf(aba) >= 0 && !cmp) return;
+      var pt = ABA_PARTE[aba] || 'base'; if (pt !== 'base' && !quer(pt)) return;
       out[ABAS_APP[aba]] = Db.todos(aba).map(function (r) { return Sync.doLinha(aba, r); });
     });
     marca('abas');
@@ -98,18 +110,18 @@ var Sync = {
     out.rh = rh;
     if (!pcp) CONFIG_PCP.forEach(function (k) { delete out.config[k]; });
     out.pcp = pcp;
-    if (pcp) out.pcpPlo = Db.todos('PcpPloomes');
+    if (pcp && quer('pcp')) out.pcpPlo = Db.todos('PcpPloomes');
     if (!cmp) CONFIG_CMP.forEach(function (k) { delete out.config[k]; });
     out.cmp = cmp;
     marca('pcp');
-    if (cmp) {
+    if (cmp && quer('cmp')) {
       out.cmpPlo = Compras.plo();
       try { var cb = Compras.carregar(); out.cmpFaltasBase = cb.faltas; out.cmpCaixasBase = cb.caixas; out.cmpRespsBase = cb.resps; }
       catch (e) { out.cmpFaltasBase = []; out.cmpCaixasBase = {}; out.cmpOrigemErro = 'Não consegui ler a planilha do almoxarifado: ' + e.message; }
     }
     marca('compras');
-    out.dreHistorico = Db.todos('DreHistorico');
-    out.fatHistorico = Db.todos('FatHistorico');
+    if (quer('fin')) out.dreHistorico = Db.todos('DreHistorico');
+    if (quer('dir')) out.fatHistorico = Db.todos('FatHistorico');
     var admin = Sync.admins().indexOf(sess.usuario) >= 0;
     out.admin = admin;
     out.usuarios = Db.todos('Usuarios').filter(function (u) { return String(u.ativo).toUpperCase() !== 'FALSE'; }).map(function (u) {
@@ -117,7 +129,8 @@ var Sync = {
       if (admin && !u.hash && u.convite) x.convite = String(u.convite);
       return x;
     });
-    out.logs = Db.ultimos('Logs', 1000).reverse(); // a aba só cresce: lê só as 1000 mais recentes
+    if (quer('logs')) out.logs = Db.ultimos('Logs', 1000).reverse(); // a aba só cresce: lê só as 1000 mais recentes
+    out.partes = partes.filter(function (p) { return PARTES.indexOf(p) >= 0 && (p !== 'rh' || rh) && (p !== 'pcp' || pcp) && (p !== 'cmp' || cmp); });
     marca('fim');
     if (medir) out._tempos = T;
     return out;
@@ -145,6 +158,14 @@ var Sync = {
     var mud = d.mud || {};
     Object.keys(mud).forEach(function (aba) {
       if (aba !== 'Config' && !ABAS_APP[aba]) throw Auth.erro('aba_proibida', 'O app não pode gravar na aba ' + aba + '.');
+    });
+    // Trava (15/12/2026): uma tela com dados faltando nunca pode apagar metade de uma aba. Mais de 20 exclusões
+    // de uma vez e mais de 20% da aba = recusa (a tela avisa e recarrega). Excluir de propósito em massa é pela planilha.
+    Object.keys(mud).forEach(function (aba) {
+      var del = aba !== 'Config' && mud[aba] && Array.isArray(mud[aba].del) ? mud[aba].del : [];
+      if (del.length <= 20) return;
+      var total = Db.todos(aba).length;
+      if (del.length > total * 0.2) throw Auth.erro('apagar_muito', 'Gravação recusada por segurança: ia apagar ' + del.length + ' de ' + total + ' registros de ' + aba + '. Vou recarregar os dados.');
     });
     var mexeRh = ABAS_RH.some(function (a) { return !!mud[a]; }) || (mud.Config && CONFIG_RH.some(function (k) { return Object.prototype.hasOwnProperty.call(mud.Config, k); }));
     if (mexeRh && !Sync.podeRh(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao RH pode mexer nos colaboradores.');
@@ -250,7 +271,7 @@ var Usuarios = {
   }
 };
 
-acao_('dados.carregar', function (d, s) { return Sync.carregar(s, !!d.medir && Sync.admins().indexOf(s.usuario) >= 0); });
+acao_('dados.carregar', function (d, s) { return Sync.carregar(s, !!d.medir && Sync.admins().indexOf(s.usuario) >= 0, d.partes); });
 // diagnóstico (só administrador): linhas e tempo de leitura de cada aba
 acao_('dados.tempos', function (d, s) {
   if (Sync.admins().indexOf(s.usuario) < 0) throw Auth.erro('sem_permissao', 'Só o administrador.');

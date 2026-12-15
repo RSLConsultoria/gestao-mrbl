@@ -113,3 +113,9 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 /* lista de opções: "+ Criar novo…" no fim (fornecedores de Compras) */
 #cbxHost li.cbxcria{font-weight:700;color:var(--navy,#14287A);border-top:1px solid var(--line,#E3E6ED);cursor:pointer}
 #cbxHost li.cbxcria:hover{background:var(--blue-soft,#EEF2FB)}
+
+/* carregando um módulo (carregamento por partes, 15/12/2026) */
+.carregando{display:flex;align-items:center;gap:12px;padding:28px 4px;color:var(--muted);font-size:14px}
+.carr-sp{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--navy);animation:carrGira .8s linear infinite}
+@keyframes carrGira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.carr-sp{animation:none}}

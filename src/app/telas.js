@@ -9,6 +9,7 @@ import { criarPcpFat, FAT_TELAS, FAT_TITULO } from './pcpfat.js';
 import { iniciarOrdenacao } from './ordenar.js';
 import { criarCompras, CMP_TELAS, CMP_TITULO } from './compras.js';
 import { criarShowroom, SHOW_TELAS, SHOW_TITULO, SHOW_MODAL } from './showroom.js';
+import { cacheLer, cacheGravar } from './cache-local.js';
 import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, ocultasDe, telasVisiveis, comCfg, comRh, comPcp, comCmp } from './acessos.js';
 const LISTAS = {"DESPESAS COM FUNCIONARIOS": ["SALARIOS", "SALARIOS PJ", "PLANO DE SAUDE", "CONVENIOS FARMACIA / LOJA", "PREMIO", "REEMBOLSO", "RESCISÃO", "ACORDO TRABALHISTA", "UNIFORME/SAPATOS/EPI", "FERIAS", "VALE ALIMETAÇÃO/ VALE REFEIÇÃO", "SEGURO DE VIDA", "PENSÃO", "EMPRESTIMOS", "HORAS EXTRAS", "VALE TRANSPORTE", "CURSOS/ TREINAMENTOS", "OUTRAS DIVERSAS RH (ALIMENTAÇÃO)", "ATESTADO MEDICO ADMIS / DEMISSIONAL /EXAME MEDICO", "13 SALARIO"], "ENCARGOS SOCIAIS": ["INSS / GPS", "IRRF", "IRRF ( PARCELAMENTO)", "DARF", "GRRF", "SINDICATO / ISS", "FGTS (PARCELAMENTO)", "FGTS"], "DESPESAS COM UTILITARIOS E SERVIÇOS": ["AGUA E ESGOTO", "ENERGIA ELETRICA", "TELEFONE FIXO", "TELEFONE CELULAR", "INTERNET", "OUTROS / DIVERSOS"], "DESPESAS TRIBUTARIAS FEDERAIS": ["PIS", "COFINS", "IRPJ", "CSSLL", "DAS", "IPI", "DAE", "ICMS", "PARCELAMENTO ICMS"], "DESPESAS TRIBUTARIAS MUNICIPAIS": ["IPTU (OUTRAS TAXAS EM GERAL)"], "DESPESAS COM VENDAS E MKT": ["PATROCINIO", "PROPAGANDA/MARKETING", "VEICULOS DE COMUNICAÇÃO", "BONIFICAÇÃO PARA PARCEIROS", "CONSULTAS DE CREDITO (SERASA)", "COMISSOES/GRATIFICAÇÕES", "ASSOCIAÇÕES E SINDICATOS", "OUTRAS"], "DESPESAS ADMINISTRATIVA": ["MATERIAL DE ESCRITORIO", "CARTÃO DE CREDITO", "CORREIO", "MOTOTAXI / ENTREGAS RAPIDAS", "CONSULTORIA/ADVOGADOS", "CONTABILIDADE", "CAIXA INTERNO", "COMPRA EQUIPAMENTOS / MOVÉIS E UTENSÍLIOS", "MANUTENÇÃO DE MÁQUINAS", "MATERIAL USO CONSUMO", "MATERIAL DE EMBALAGENS", "INFORMATICA/SISTEMA", "RECRUTAMENTO ( PUPLICAÇÃO VAGA EMPREGO)", "DESPESA DE VIAGEM / HOSPEDAGEM / CONDOMINIO", "SEM PARAR", "SEGURO EMPRESA", "TAXAS DIVERSAS (CARTORIO)", "ALARME MONITORADO/SEGURANÇA", "LIMPEZA EM GERAL", "TAXAS DIVERSAS"], "ACESSORIAS": ["ACESSORIAS EM GERAL (OF)", "ACESSORIAS EM GERAL (OF) SN", "TERCEIRIZADOS (PJ)", "PASSIVOS DIVERSOS (CO/ST)"], "MANUTENCAO PREDIAL": ["MATERIAIS P/ CONSTRUÇÃO E FERRAMENTAS", "COLETA DE RESIDUOS", "ELEVADOR"], "PREJUIZOS": ["USO E CONSUMO", "PERDAS EM GERAL"], "DESPESAS FINANCEIRAS": ["CAPITALIZAÇÃO E SEGUROS", "TARIFA DIVERSAS + JUROS", "AMORTIZAÇÃO CONTA GARANTIA", "DEVOLUÇÕES DUPLICIDADE TÍTULOS", "ESTORNO", "BLOQUEIO JUDICIAL", "TAXA DE ANTECIPAÇÃO DE RECEBIVEIS", "PROFINANCE ( EMPRESTIMO)", "TRANSFERENCIA"], "FINANCIAMENTOS": ["FINANCIAMENTO BNDES / PRONAMPE", "CONSÓRCIO / EMPRÉSTIMOS", "VEICULOS E OUTROS"], "PRÓ-LABORE": ["DIRETORIA", "INVESTIMENTOS PESSOAIS"], "AQUISIÇÕES / INVESTIMENTOS": ["COMPRA DE MAQUINAS", "ANIMALE ( EMPRESTIMO SEDA )", "CONSTRUÇÃO EM ANDAMENTO"], "MANUTENÇAO VEICULAR": ["TRIBUTOS (IPVA / LICENCIAMENTO / OUTROS / MULTAS )", "SEGURO CARRO", "COMBUSTÍVEL", "MANUTENÇÃO / PEÇAS DE VEÍCULOS"], "PROVISAO": ["FESTA FINAL DE ANO", "13º SALARIO", "FÉRIAS"], "ALUGUEL": ["ALUGUEL"], "FORNECEDORES (CMV)": ["FORNECEDORES"], "FRETE": ["FRETE"]};
 const EMPS = ["MRBL", "STOFFA"];
@@ -87,6 +88,16 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   return S;
   }
   let S = montarS(dados);
+  // partes do carregamento (o servidor manda só as pedidas; ver CARREGAMENTO POR PARTES no fim)
+  const PARTE_CAMPOS = { fin: ['contas', 'saidas', 'entradas', 'previsoes', 'parcelamentos', 'cheques', 'saldosBanco', 'semData', 'dreHistorico'],
+    dir: ['fatHistorico'], rh: ['colaboradores'], pcp: ['facp', 'pcpFU', 'pcpPlo', 'fatSem', 'fatItens', 'offItens', 'ploOff'],
+    cmp: ['cmpFaltasBase', 'cmpCaixasBase', 'cmpPlo', 'cmpPed', 'cmpFal', 'cmpCh', 'cmpSup', 'cmpDev', 'cmpForn', 'cmpOrigemErro', 'cmpRespsBase', 'cmpEnt'], logs: ['logs'] };
+  const PARTES_TODAS = Object.keys(PARTE_CAMPOS);
+  const CAMPO_PARTE = {}; PARTES_TODAS.forEach((p) => PARTE_CAMPOS[p].forEach((k) => { CAMPO_PARTE[k] = p; }));
+  const DADOS = Object.assign({}, dados);
+  const partePermitida = (p) => (p === 'rh' ? !!DADOS.rh : p === 'pcp' ? !!DADOS.pcp : p === 'cmp' ? !!DADOS.cmp : true);
+  // servidor antigo (sem "partes" na resposta): veio tudo
+  const carregadas = new Set(Array.isArray(dados.partes) ? dados.partes : PARTES_TODAS.filter(partePermitida));
   const OFSUBS = [OF, OFSN];
   // Oficinas com pagamento fixo (ex.: Raul Calderon): não dependem de entrega; a conta fica na data do pagamento.
   const nomeKey = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -148,7 +159,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const blankD = () => ({ data: HOJE, cat: '', sub: '', emp: 'MRBL', valor: '', forn: '', resp: RESPS[RESPS.length-1] || '', obs: '', contaId: null });
   const blankE = () => ({ data: HOJE, cat: ECATS[0], cli: '', nf: '', valor: '', resp: RESPS[RESPS.length-1] || '', obs: '' });
   const view = { cfgTab: 'listas', cfgQ: '', pvYear: 0, cfgCat: AC, newSub: '', modal: null, dForm: blankD(), eForm: blankE(), dStatus: '', eStatus: '', drelTab: 'sai', dreProj: false, dreOpen: {}, dreSel: [], dreSelUlt: '', dreCmp: 'ant', dreCOpen: {}, histPrev: null, dreModo: 'anual', dreMes: '', dreOpenM: {}, dreAllM: true, drelMes: iso(TODAY).slice(0,7), relVis: 'semana', relMes: iso(TODAY).slice(0,7), relVal: 'all', relOpen: {}, prMes: (() => { const d = new Date(TODAY.getFullYear(), TODAY.getMonth()-1, 1); return d.getFullYear() + '-' + pad(d.getMonth()+1); })(), tela: 'inicio', ofWeek: iso(monday(TODAY)), receiving: null, week: iso(monday(TODAY)), addErr: '', paying: null, removing: null, proring: null, histOpen: null, newCat: CATS[0], pCat: AC };
-  if (converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); }
+  // (com o carregamento por partes, roda quando as contas chegam: ver aplicarPartes)
+  if (Array.isArray(dados.contas) && converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); }
   let undoSnap = null, toastTimer = null;
   const snap = () => JSON.stringify(S);
   function toast(msg, canUndo){
@@ -996,8 +1008,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   function renderCore(){
     acAplica();
     document.querySelectorAll('[data-tela]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.facpvis && PCP ? PCP.pressed(b) : b.dataset.tela === view.tela)));
-    if (PCP) PCP.badge();
-    if (CMP) CMP.badge();
+    if (PCP && carregadas.has('pcp')) PCP.badge();
+    if (CMP && carregadas.has('cmp')) CMP.badge();
     navGrupos();
     document.getElementById('btnNew').textContent = view.tela === 'of' ? '+ Nova entrega' : view.tela === 'parc' ? '+ Novo parcelamento' : FAT_TELAS.includes(view.tela) ? '+ Novo item' : '+ Nova conta';
     { const gs = document.getElementById('gSearch'); if (gs) gs.placeholder = view.tela === 'of' ? 'Buscar oficina' : 'Buscar fornecedor ou categoria'; }
@@ -1020,6 +1032,13 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (view.tela === 'inicio') { ['btnNew', 'btnPdf', 'btnXls', 'btnPdfSem'].forEach((id) => { const b = document.getElementById(id); if (b) b.hidden = true; });
       { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = true; }
       return renderInicio(); }
+    { const falta = partesDaTela(view.tela).filter((x) => partePermitida(x) && !carregadas.has(x));
+      if (falta.length) { // módulo ainda não carregado: mostra "carregando" e redesenha quando chegar
+        ['btnNew', 'btnPdf', 'btnXls', 'btnPdfSem'].forEach((id) => { const b = document.getElementById(id); if (b) b.hidden = true; });
+        const nomeMod = { fin: 'Financeiro', dir: 'Diretoria', rh: 'RH', pcp: 'PCP', cmp: 'Compras', logs: 'Logs' }[falta[0]] || '';
+        document.getElementById('app').innerHTML = '<section class="today"><h1>' + esc(nomeMod) + '</h1><span class="sub">Carregando os dados…</span></section><div class="carregando" role="status" aria-live="polite"><span class="carr-sp"></span>Buscando os dados do módulo.</div>';
+        const t = view.tela; garantir(falta).then(() => { if (view.tela === t) render(); }).catch((err) => toast('Não consegui carregar os dados: ' + ((err && err.message) || err), false));
+        return; } }
     if (view.tela === 'parc') return renderParc();
     if (view.tela === 'of') return renderOf();
     if (view.tela === 'pr') return renderPr();
@@ -1587,10 +1606,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const ultimoSaldo = (mk) => { const ds = [...new Set(S.saldosBanco.filter((x) => x.data.slice(0,7) === mk).map((x) => x.data))].sort(); return ds.length ? { d: ds[ds.length-1], v: totBanco(ds[ds.length-1]) } : null; };
   const DRE_MESES = ['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'];
   // janeiro a junho: valores consolidados da aba DRE 2026 da planilha V2_12 (aba DreHistorico)
-  const DRE_HIST = (() => {
+  const calcDreHist = (linhas) => {
     const H = { recCat: {}, cmv: [0,0,0,0,0,0], frete: [0,0,0,0,0,0], opexCat: {}, saldoJan: +(CFG.saldoJan || 0) };
     const z = () => [0,0,0,0,0,0];
-    (dados.dreHistorico || []).forEach((r) => {
+    (linhas || []).forEach((r) => {
       if (String(r.mes).slice(0,4) !== '2026') return; // outros anos (ex.: 2025) são só para a visão comparativa
       const i = +String(r.mes).slice(5,7) - 1; if (!(i >= 0 && i < 6)) return; const v = +r.valor || 0;
       if (r.tipo === 'rec') (H.recCat[r.cat] = H.recCat[r.cat] || z())[i] += v;
@@ -1598,7 +1617,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
       else if (r.tipo === 'opex') { const o = H.opexCat[r.cat] = H.opexCat[r.cat] || { v: z(), subs: {} }; o.v[i] += v; (o.subs[r.sub || '—'] = o.subs[r.sub || '—'] || z())[i] += v; }
     });
     return H;
-  })();
+  };
+  let DRE_HIST = calcDreHist(dados.dreHistorico);
   const grp = (c) => c.cat === 'FORNECEDORES (CMV)' ? 'cmv' : c.cat === 'FRETE' ? 'frete' : 'opex';
   function dreData(){
     const mi = (d) => DRE_MESES.indexOf(d.slice(0,7));
@@ -1717,8 +1737,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   // ---------- Fluxo de Caixa: visão comparativa ----------
   // Anos fechados (ex.: 2025) vêm da aba DreHistorico, importados da aba consolidada da planilha DRE
   // (Fluxo de Caixa › Visão comparativa › Importar). 2026 vem do próprio sistema (dreData).
-  const HIST = dados.dreHistorico || [];
+  const HIST = (dados.dreHistorico || []).slice();
   const histCache = {};
+  // DreHistorico chega com o Financeiro (carregamento por partes): refaz o histórico do Fluxo de Caixa
+  function histCarregar(linhas){ HIST.length = 0; (linhas || []).forEach((r) => HIST.push(r)); Object.keys(histCache).forEach((k) => delete histCache[k]); DRE_HIST = calcDreHist(HIST); }
   function histAno(ano){
     if (histCache[ano]) return histCache[ano];
     const z = () => Array(12).fill(0);
@@ -3317,16 +3339,93 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const RH = criarRh({ getS: () => S, view, render, act, toast, save, esc, money, dmy, dm, parse, iso, addDays, agora, quando, HOJE, cellVal, carregarExcel: () => loadJs(XLS) });
   PCP = criarPcpSp({ getS: () => S, view, render, act, toast, api, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS,
     salvarCom: (msg) => { msgPendente = msg; save(); } });
-  PCP.iniciar();
+  let pcpIniciado = false, finIniciado = Array.isArray(dados.contas);
+  if (carregadas.has('pcp')) { pcpIniciado = true; PCP.iniciar(); }
   CMP = criarCompras({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar });
   FAT = criarPcpFat({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, mesNome, CUR, AC, OFSUBS });
   // =====================================================================
-  // ATUALIZAÇÃO AUTOMÁTICA (15/12/2026): quando outra pessoa grava, esta tela se atualiza sem F5.
-  // Pergunta a versão ao servidor a cada 20 s, ao trocar de tela e ao voltar para a aba; se outra aba gravou,
-  // lê tudo de novo e redesenha. Não atualiza no meio de uma edição (modal aberto, campo em foco, lista aberta
-  // ou gravação pendente): espera ficar livre e tenta de novo a cada 3 s.
+  // CARREGAMENTO POR PARTES (15/12/2026): ao abrir, só a base (config, usuários, fornecedores, clientes) vem do
+  // servidor; cada módulo pede a sua parte quando é aberto (e as outras vêm em segundo plano). Cada parte fica
+  // guardada no navegador (IndexedDB) com a versão em que foi lida: se ninguém mexeu nela desde então
+  // (versão da parte no servidor, DADOS.pn), aparece na hora sem ir ao servidor.
+  // Regra de segurança: sempre que uma parte entra, o Desfazer é limpo e o sync tira nova foto ANTES de qualquer
+  // gravação; assim "parte ainda não carregada" nunca vira "apagar" na planilha.
   // =====================================================================
-  var verTela, verConhecida = +dados.versao || 0, verLendo = false, verPend = null, verUlt = 0;
+  function partesDaTela(t){
+    if (['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel'].includes(t)) return ['fin'];
+    if (DIR_TELAS.includes(t) || SHOW_TELAS.includes(t)) return ['fin', 'dir', 'pcp'];
+    if (PCPSP_TELAS.includes(t) || FAT_TELAS.includes(t)) return ['pcp'];
+    if (CMP_TELAS.includes(t)) return ['fin', 'cmp']; // Compras cria as contas em Contas a pagar
+    if (RH_TELAS.includes(t)) return ['rh'];
+    if (t === 'cfg') return PARTES_TODAS.slice();
+    return [];
+  }
+  function chaveCache(p){ return String(S.user || dados.usuario) + '|' + p; }
+  const pegar = (d, p) => { const o = {}; (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in d) o[k] = d[k]; }); return o; };
+  // estado novo a partir da base guardada em DADOS + os campos das partes da lista
+  function aplicarPartes(d, lista){
+    if (!lista.length) return;
+    lista.forEach((p) => (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in d) DADOS[k] = d[k]; }));
+    const fonte = {}; Object.keys(DADOS).forEach((k) => { if (!CAMPO_PARTE[k] || lista.includes(CAMPO_PARTE[k])) fonte[k] = DADOS[k]; });
+    const T = montarS(fonte);
+    lista.forEach((p) => { (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in T) S[k] = T[k]; }); carregadas.add(p); });
+    if (lista.includes('fin')) { try { normalize(); } catch (e) { console.error(e); } histCarregar(DADOS.dreHistorico); }
+    if (lista.includes('dir') && DIR && DIR.setFat) DIR.setFat(DADOS.fatHistorico);
+    if (lista.includes('pcp') && PCP && pcpIniciado) PCP.prepara();
+    if (lista.includes('cmp')) delete S.cp; // Compras remonta a partir das abas na próxima tela
+    undoSnap = null; sync.base(S);
+    // rotinas da abertura que dependem dessas partes (podem gravar; a foto do sync já está certa)
+    if (lista.includes('fin') && !finIniciado) { finIniciado = true; if (converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); } }
+    if (lista.includes('pcp') && PCP && !pcpIniciado) { pcpIniciado = true; PCP.iniciar(); }
+  }
+  async function lerDoServidor(lista){
+    await sync.esperar(); // gravações pendentes primeiro
+    const d = await api.chamar('dados.carregar', { partes: lista });
+    const ok = Array.isArray(d.partes) ? d.partes.filter((p) => lista.includes(p)) : lista;
+    if (d.pn) DADOS.pn = d.pn;
+    ok.forEach((p) => { cacheGravar(chaveCache(p), { n: +d.versao || 0, campos: pegar(d, p) }); });
+    aplicarPartes(d, ok);
+    lista.filter((p) => !ok.includes(p)).forEach((p) => carregadas.add(p)); // sem permissão: não insiste
+    return d;
+  }
+  // traz as partes: da cópia do navegador quando ainda vale (na hora), senão do servidor.
+  // Cópia que ficou velha também aparece na hora, e a parte é relida assim que a tela estiver livre.
+  async function buscarPartes(lista){
+    const cache = await Promise.all(lista.map((p) => cacheLer(chaveCache(p))));
+    const daCopia = [], velhaCopia = [], doServidor = [];
+    lista.forEach((p, i) => { const c = cache[i];
+      if (c && c.campos && typeof c.campos === 'object') { daCopia.push([p, c]); if (!(+c.n >= (+(DADOS.pn || {})[p] || 0))) velhaCopia.push(p); }
+      else doServidor.push(p); });
+    if (daCopia.length) { const d = {}; daCopia.forEach(([, c]) => Object.assign(d, c.campos)); aplicarPartes(d, daCopia.map((x) => x[0])); }
+    if (velhaCopia.length) { velhaCopia.forEach((p) => velhas.add(p)); setTimeout(() => verChecar(true), 0); }
+    if (doServidor.length) await lerDoServidor(doServidor);
+  }
+  const emVoo = {};
+  function garantir(lista){
+    const falta = lista.filter((p) => partePermitida(p) && !carregadas.has(p));
+    if (!falta.length) return Promise.resolve();
+    const novos = falta.filter((p) => !emVoo[p]);
+    if (novos.length) { const pr = buscarPartes(novos); novos.forEach((p) => { emVoo[p] = pr.finally(() => { delete emVoo[p]; }); }); }
+    return Promise.all(falta.map((p) => emVoo[p])).then(() => {});
+  }
+  // depois da tela de Início: as outras partes do usuário vêm em segundo plano, uma de cada vez
+  async function preCarregar(){
+    for (const p of ['fin', 'pcp', 'cmp', 'dir', 'rh']) {
+      if (!partePermitida(p) || carregadas.has(p)) continue;
+      try { await garantir([p]); } catch (e) { return; }
+      if (view.tela === 'inicio' && !verOcupado()) render(); // contadores do menu (ex.: Alocação)
+    }
+  }
+  // =====================================================================
+  // ATUALIZAÇÃO AUTOMÁTICA (15/12/2026): quando outra pessoa grava, esta tela se atualiza sem F5.
+  // Pergunta a versão ao servidor a cada 20 s, ao trocar de tela e ao voltar para a aba. Se outra aba gravou,
+  // relê só as partes que mudaram e que já estão abertas (as outras, a cópia do navegador fica velha e é relida
+  // quando o módulo abrir). Mudança na base (configurações, acessos, usuários) remonta o estado todo.
+  // Não atualiza no meio de uma edição (modal aberto, campo em foco, lista aberta ou gravação pendente):
+  // espera ficar livre e tenta de novo a cada 3 s.
+  // =====================================================================
+  var verTela, verConhecida = +dados.versao || 0, verLendo = false, verUlt = 0, baseVelha = false;
+  const velhas = new Set(), verQuem = new Set();
   function verOcupado(){
     if (view.modal || sync.pendentes > 0) return true;
     const a = document.activeElement;
@@ -3339,27 +3438,49 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (!forcar && Date.now() - verUlt < 4000) return;
     verLendo = true; verUlt = Date.now();
     try {
-      if (!verPend) {
+      if (!velhas.size && !baseVelha) {
         const r = await api.chamar('dados.versao', { desde: verConhecida, cid: api.cid });
-        if (!r || !r.outros) { if (r && !sync.pendentes) verConhecida = Math.max(verConhecida, +r.n || 0); return; }
-        verPend = r;
+        if (!r) return;
+        if (r.pn) DADOS.pn = r.pn;
+        if (r.outros) {
+          (r.partes && r.partes.length ? r.partes : ['*']).forEach((p) => {
+            if (p === '*') { baseVelha = true; carregadas.forEach((q) => velhas.add(q)); }
+            else if (p === 'base') baseVelha = true;
+            else if (carregadas.has(p)) velhas.add(p);
+          });
+          (r.quem || []).forEach((q) => verQuem.add(q));
+        }
+        verConhecida = Math.max(verConhecida, +r.n || 0);
+        if (!velhas.size && !baseVelha) return;
       }
       if (verOcupado()) return;
-      const antes = salvamentos, d = await api.chamar('dados.carregar');
+      const lista = [...velhas], antes = salvamentos;
+      const d = await api.chamar('dados.carregar', { partes: lista });
       if (salvamentos !== antes || verOcupado()) return; // mexeu enquanto lia: lê de novo quando ficar livre
-      S = montarS(d);
-      try { normalize(); } catch (e) { console.error(e); }
-      if (PCP) PCP.prepara(); // follow-ups e o que já está no card do Ploomes (não reenvia o que outra pessoa mudou)
-      undoSnap = null; sync.base(S);
-      verConhecida = +d.versao || verPend.n; const quem = (verPend.quem || []).filter((x) => x !== S.user); verPend = null;
+      if (d.pn) DADOS.pn = d.pn;
+      const ok = Array.isArray(d.partes) ? d.partes.filter((p) => lista.includes(p)) : lista;
+      ok.forEach((p) => { cacheGravar(chaveCache(p), { n: +d.versao || 0, campos: pegar(d, p) }); });
+      if (baseVelha) { // configurações/acessos/usuários: remonta tudo, mantendo as partes já abertas
+        Object.keys(d).forEach((k) => { if (!CAMPO_PARTE[k]) DADOS[k] = d[k]; });
+        const fonte = {}; Object.keys(DADOS).forEach((k) => { if (!CAMPO_PARTE[k]) fonte[k] = DADOS[k]; });
+        const T = montarS(fonte);
+        carregadas.forEach((p) => (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in S) T[k] = S[k]; }));
+        S = T; if (finIniciado) { try { normalize(); } catch (e) { console.error(e); } }
+        if (PCP && pcpIniciado) PCP.prepara();
+        undoSnap = null; sync.base(S);
+      }
+      aplicarPartes(d, ok);
+      const quem = [...verQuem].filter((x) => x !== S.user);
+      velhas.clear(); baseVelha = false; verQuem.clear();
       render();
       if (quem.length) toast('Atualizado com o que ' + quem.join(' e ') + ' mudou.', false);
     } catch (e) { /* sem rede ou sessão: tenta de novo no próximo ciclo */ } finally { verLendo = false; }
   }
   setInterval(() => verChecar(false), 20000);
-  setInterval(() => { if (verPend) verChecar(true); }, 3000);
+  setInterval(() => { if (velhas.size || baseVelha) verChecar(true); }, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verChecar(true); });
   window.addEventListener('focus', () => verChecar(true));
+  setTimeout(preCarregar, 400);
   render();
   return { recarregar: (d) => d };
 }

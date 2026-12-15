@@ -1,3 +1,4 @@
+import { cacheLimpar } from './app/cache-local.js';
 import './styles/app.css';
 import './styles/extra.css';
 import './styles/diretoria.css';
@@ -37,7 +38,8 @@ async function iniciar() {
   if (iniciado) { location.reload(); return; }
   app.innerHTML = '<p class="lg-note" style="padding:40px">Carregando dados…</p>';
   try {
-    const dados = await api.chamar('dados.carregar');
+    // só a base (config, usuários, fornecedores, clientes): cada módulo carrega o que é dele ao ser aberto
+    const dados = await api.chamar('dados.carregar', { partes: [] });
     const sync = criarSincronizador({
       api,
       aoMudarEstado: (n) => { pendentes = n; document.body.classList.toggle('salvando', n > 0); },
@@ -53,7 +55,7 @@ async function iniciar() {
       app.parentNode.insertBefore(host, app);
       montarCarga(host, { api, aoConcluir: () => location.reload() });
     }
-    iniciarTelas({ dados, api, sync, aoSair: async () => { await sync.esperar(); await api.sair(); location.reload(); } });
+    iniciarTelas({ dados, api, sync, aoSair: async () => { await sync.esperar(); await cacheLimpar(); await api.sair(); location.reload(); } });
   } catch (err) {
     if (err.codigo !== 'sessao_expirada') app.innerHTML = '<p class="lg-err" style="padding:40px">' + err.message + '</p>';
   }

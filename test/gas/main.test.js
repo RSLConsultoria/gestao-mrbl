@@ -76,3 +76,54 @@ describe('versão dos dados', () => {
     expect(chamarCid(g, 'dados.versao', { desde: 0, cid: 'abaViv' }, viv).dados.outros).toBe(1);
   });
 });
+
+// Carregamento por partes (15/12/2026)
+describe('carregar por partes', () => {
+  const chamarCid = (g, acao, dados, token, cid) => JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ acao, dados, token, cid }) } }).getContent());
+  it('sem partes lê só a base; com a parte, lê as abas dela; sem a lista, lê tudo', () => {
+    const { g, viv } = logado();
+    g.Db.inserir('Contas', { id: 'c1', data: '2026-12-01', forn: 'X', valor: 10 });
+    g.Db.inserir('Fornecedores', { id: 'f1', nome: 'ENERGISA', cat: 'U', sub: '' });
+    const base = chamar(g, 'dados.carregar', { partes: [] }, viv).dados;
+    expect(base.contas).toBeUndefined();
+    expect(base.fornecedores.length).toBe(1);
+    expect(base.usuarios.length).toBeGreaterThan(0);
+    expect(base.logs).toBeUndefined();
+    expect(base.partes).toEqual([]);
+    const fin = chamar(g, 'dados.carregar', { partes: ['fin'] }, viv).dados;
+    expect(fin.contas.map((c) => c.id)).toEqual(['c1']);
+    expect(fin.partes).toEqual(['fin']);
+    const tudo = chamar(g, 'dados.carregar', {}, viv).dados;
+    expect(tudo.contas.length).toBe(1);
+    expect(Array.isArray(tudo.logs)).toBe(true);
+  });
+  it('parte sem permissão não vem (RH)', () => {
+    const { g, viv } = logado();
+    const d = chamar(g, 'dados.carregar', { partes: ['rh', 'fin'] }, viv).dados;
+    expect(d.colaboradores).toBeUndefined();
+    expect(d.partes).toEqual(['fin']);
+  });
+  it('a gravação marca só a parte que mudou; dados.versao diz quais partes outra aba mexeu', () => {
+    const { g, viv, cris } = logado();
+    const v0 = chamar(g, 'dados.carregar', { partes: [] }, viv).dados.versao;
+    chamarCid(g, 'sync.aplicar', { tela: 'pagar', msg: 'x', mud: { Contas: { up: [{ id: 'c9', data: '2026-12-02', forn: 'Y', valor: 1 }], del: [] } } }, viv, 'abaViv');
+    const r = chamarCid(g, 'dados.versao', { desde: v0, cid: 'abaCris' }, cris).dados;
+    expect(r.partes.sort()).toEqual(['fin', 'logs']);
+    expect(r.pn.fin).toBe(r.n);
+    expect(r.pn.pcp).toBeUndefined();
+    chamarCid(g, 'config.definir', { chave: 'prazoOficinas', valor: 18 }, viv, 'abaViv');
+    expect(chamarCid(g, 'dados.versao', { desde: r.n, cid: 'abaCris' }, cris).dados.partes.sort()).toEqual(['base', 'logs']);
+  });
+});
+describe('trava de exclusão em massa', () => {
+  it('recusa apagar mais de 20 registros e 20% da aba de uma vez; deixa apagar poucos', () => {
+    const { g, viv } = logado();
+    for (let i = 0; i < 40; i++) g.Db.inserir('Contas', { id: 'c' + i, data: '2026-12-01', forn: 'X', valor: 1 });
+    const muitos = chamar(g, 'sync.aplicar', { tela: 'pagar', msg: 'x', mud: { Contas: { up: [], del: Array.from({ length: 30 }, (_, i) => 'c' + i) } } }, viv);
+    expect(muitos).toMatchObject({ ok: false, codigo: 'apagar_muito' });
+    expect(g.Db.todos('Contas').length).toBe(40);
+    const poucos = chamar(g, 'sync.aplicar', { tela: 'pagar', msg: 'x', mud: { Contas: { up: [], del: ['c1', 'c2'] } } }, viv);
+    expect(poucos.ok).toBe(true);
+    expect(g.Db.todos('Contas').length).toBe(38);
+  });
+});

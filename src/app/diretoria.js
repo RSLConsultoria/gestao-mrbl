@@ -829,5 +829,7 @@ export function criarDiretoria(ctx){
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   });
 
-  return { telas: DIR_TELAS, ehTela: dirTela, render: renderDir, cfg: cfgDir, modal: dirImpModal, parcPainel };
+  // FatHistorico chega depois (carregamento por partes, 15/12/2026)
+  const setFat = (L) => { FAT = Array.isArray(L) ? L : []; fatCache = null; };
+  return { telas: DIR_TELAS, ehTela: dirTela, render: renderDir, cfg: cfgDir, modal: dirImpModal, parcPainel, setFat };
 }
