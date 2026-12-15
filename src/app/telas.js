@@ -1005,7 +1005,6 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     else window.scrollTo(0, y0);
     if (view.tela !== verTela) { verTela = view.tela; setTimeout(() => verChecar(true), 0); } // trocou de tela: confere se alguém mudou algo
     try { rotaGravar(); rotaItemPendente(); } catch (e) { console.error(e); } // endereço do navegador (link de cada tela e item)
-    { const bl = document.getElementById('btnLink'); if (bl) bl.hidden = view.tela === 'inicio'; }
   }
   function renderCore(){
     acAplica();
@@ -3563,11 +3562,6 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     }, 0);
   }
   window.addEventListener('popstate', () => { rotaAplicando = true; rotaAplicar(location.hash); render(); rotaAplicando = false; });
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest || !e.target.closest('#btnLink')) return;
-    const url = location.href, ok = () => toast('Link copiado. Quem abrir vai direto para cá (depois de entrar no sistema).', false);
-    try { navigator.clipboard.writeText(url).then(ok, () => window.prompt('Copie o link:', url)); } catch (err) { window.prompt('Copie o link:', url); }
-  });
   if (location.hash && location.hash.length > 2) { rotaAplicando = true; rotaAplicar(location.hash); }
   render();
   rotaAplicando = false;
