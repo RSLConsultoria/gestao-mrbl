@@ -1540,7 +1540,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       // blocos lado a lado (Componentes | Linha e fio | Etiquetas): mesma altura; o que não cabe desce para a linha de baixo
       'table.wrap{display:block;margin:0 0 .55em}table.wrap>tbody{display:flex;flex-direction:column;gap:.55em}table.wrap>tbody>tr{display:flex;flex-wrap:wrap;gap:.55em;align-items:stretch}' +
       'td.wr,th.wr{display:flex;flex:1 1 auto;min-width:0;border:0;padding:0;background:none}td.wr>table{flex:1 1 auto;margin:0}.mat{min-width:0}' +
-      '.in>table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
+      '.in>table:first-of-type td,.topo>table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
       '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.12em;padding:.3em;margin:0 0 .55em;font-size:1.2em}' +
       '.corpo{display:grid;grid-template-columns:minmax(0,1fr) 24%;gap:.55em;align-items:start}.mat>table:last-child{margin-bottom:0}' +
       '.fotos{display:flex;flex-direction:column;gap:.55em}.fotos figure{margin:0;border:1px solid #555;background:#fff;break-inside:avoid}' +
