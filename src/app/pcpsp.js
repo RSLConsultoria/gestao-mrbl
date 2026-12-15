@@ -1141,6 +1141,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       // o sistema bate com o Ploomes (pedido do Lucca, 10/12): "Será produzido por" e data combinada mudados no Ploomes
       // mudam o pedido aberto. Card que o próprio sistema acabou de mudar e ainda não foi relido fica de fora.
       if (+d.etapaOrd < PLO_RET && !ploSegura(d)) n += ploSegue(d, its, alocar ? '' : (bg ? 'BRAGANÇA' : of), bg);
+      // card que já voltou da assessoria (Acabamento/Faturados): o sistema também segue a assessoria do Ploomes
+      // (pedido do Lucca, 15/12: OS 6962 e 1961702 corrigidas no Ploomes depois de voltar). Pedido já pago não muda.
+      else if (+d.etapaOrd >= PLO_RET && !alocar && !ploSegura(d)) n += ploSegueRet(d, its, bg ? 'BRAGANÇA' : of, bg);
       // pedido inteiro ainda a alocar: acompanha o corte do Ploomes
       if (its.length === 1 && FACP_ALOCAR.test(its[0].oficina || '') && +d.qtd > 0 && +its[0].qtd !== +d.qtd && !its[0].qtdCort) {
         cpLog(its[0], 'Ploomes: corte real ' + int(its[0].qtd) + ' → ' + int(+d.qtd) + ' peças'); its[0].qtd = +d.qtd; n++;
@@ -1157,6 +1160,16 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function ploSegura(d){ const m = ploMudLocal[String(d.deal)]; if (!m) return false;
     const sy = ctx.getS().pcpPloSync, em = sy && sy.em ? new Date(sy.em + ':00-03:00').getTime() : 0;
     if (em && em > m + 60000) { delete ploMudLocal[String(d.deal)]; return false; } return true; }
+  function ploSegueRet(d, its, alvo, bg){
+    const aloc = its.filter((p) => !p.fora && !FACP_ALOCAR.test(p.oficina || '')); if (!aloc.length || !alvo) return 0;
+    const nome = (p) => cpNorm(p.bg ? 'BRAGANÇA' : p.oficina || ''), k = cpNorm(alvo);
+    if (aloc.some((p) => nome(p) === k)) return 0;
+    const soma = {}; aloc.forEach((p) => { soma[nome(p)] = (soma[nome(p)] || 0) + (+p.qtd || 0); });
+    const princ = Object.keys(soma).sort((x, y) => soma[y] - soma[x])[0]; let n = 0;
+    aloc.filter((p) => nome(p) === princ && !p.pagoEm).forEach((p) => {
+      cpLog(p, 'Ploomes: "Será produzido por" mudou de ' + (p.bg ? 'BRAGANÇA' : p.oficina) + ' para ' + alvo + ' (card em ' + (d.etapa || 'Acabamento/Faturados') + ')'); p.oficina = alvo; p.bg = bg ? 1 : 0; n++; });
+    return n;
+  }
   function ploSegue(d, its, alvo, bg){
     const abertos = its.filter((p) => !p.entrega && !p.entregaX && !p.fora), aloc = abertos.filter((p) => !FACP_ALOCAR.test(p.oficina || ''));
     if (!aloc.length) return 0; // nada alocado no sistema: o bloco de cima já trata
@@ -1386,7 +1399,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cor = Object.entries(cores).sort((a, b) => b[1] - a[1])[0];
     // célula curta não quebra no meio ("LINHA 120", "PRETO - 125")
     root.querySelectorAll('td,th').forEach((c) => { const t = c.textContent.replace(/\u00a0/g, ' ').trim(); if (t && t.length <= 12 && !c.classList.contains('lb') && !c.classList.contains('wr')) c.classList.add('nw'); });
-    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', temCor: !!cor, fotos };
+    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', fotos };
   }
   // =====================================================================
   // Página de Acabamento (cinza): a mesma ficha do fluxo "Fichas de Acabamento - Semanal" do n8n, por OS.
@@ -1482,9 +1495,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
 
   function fichaDoc(D, p){
-    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || String(pg.nome || '').toUpperCase();
-    // as da ficha do PCP, o Acabamento e, no Showroom, as outras páginas da proposta (extra) depois, na ordem dela
-    const pags = D.paginas.filter((pg) => !pg.extra).concat([{ nome: 'Acabamento', acab: true }], D.paginas.filter((pg) => pg.extra)).map((pg) => { let h = '', cor = pg.extra ? '#e3e6ec' : '#ffff8f', fotos = []; try { if (pg.erro) throw new Error(pg.erro); const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = pg.extra && !r.temCor ? '#e3e6ec' : r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
+    const pags = D.paginas.concat([{ nome: 'Acabamento', acab: true }]).map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
       // cabeçalho, faixa com o nome da página, descrição; depois o corpo (com a coluna das fotos, se houver)
       const box = new DOMParser().parseFromString('<div id="r">' + h + '</div>', 'text/html').getElementById('r');
       const filhos = [...box.children], tabs = filhos.filter((x) => x.tagName === 'TABLE'), cab = tabs[0] || null, desc = tabs[1] || null;
@@ -1514,7 +1526,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
       'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
-    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha OS ' + esc(p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
   }
   function fichaModal(){
     const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; }
@@ -1544,9 +1556,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function ofPloomesEnvia(){
     const s = ctx.getS(); if (!s.pcp) return; const atual = fDom();
     if (!domAnt) { domAnt = atual; return; }
-    const ret = new Set((s.pcpPlo || []).filter((d) => +d.etapaOrd >= PLO_RET).map((d) => String(d.deal)));
+    // vale para qualquer etapa do card, inclusive depois que voltou da assessoria (pedido do Lucca, 15/12)
     const itens = [];
-    Object.keys(atual).forEach((k) => { const a = atual[k], v = domAnt[k]; if (!v || ret.has(k)) return; const it = { deal: k };
+    Object.keys(atual).forEach((k) => { const a = atual[k], v = domAnt[k]; if (!v) return; const it = { deal: k };
       if (v.of !== a.of) it.oficina = a.of;
       if (a.acordada && v.acordada !== a.acordada) it.acordada = a.acordada;
       if (a.mo != null && v.mo !== a.mo) it.mo = a.mo;
@@ -2157,8 +2169,6 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     },
     cfgOf: () => cadHtml(),
     ehModal: (m) => Object.prototype.hasOwnProperty.call(MODAIS, m || ''),
-    // a mesma ficha técnica, montada para outra tela (Diretoria › Showroom). Não tirar: o Showroom usa.
-    fichaDoc: (D, titulo) => fichaDoc(D, { titulo }),
     modal(){ const f = MODAIS[view.modal]; return f ? f() : ''; },
     // menu: os três itens apontam para a mesma tela, cada um numa visão
     nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },

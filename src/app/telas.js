@@ -3363,8 +3363,11 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   function chaveCache(p){ return String(S.user || dados.usuario) + '|' + p; }
   const pegar = (d, p) => { const o = {}; (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in d) o[k] = d[k]; }); return o; };
   // estado novo a partir da base guardada em DADOS + os campos das partes da lista
-  function aplicarPartes(d, lista){
-    if (!lista.length) return;
+  // velhas: partes que vieram de uma cópia do navegador desatualizada (alguém mexeu depois). Elas aparecem na tela, mas
+  // as rotinas da abertura que gravam sozinhas (PCP.iniciar, converterFixos) esperam a leitura nova do servidor; senão
+  // gravariam a cópia velha por cima do que outra pessoa mudou (15/12: OS que voltava para a assessoria antiga).
+  function aplicarPartes(d, lista, velhas){
+    if (!lista.length) return; velhas = velhas || [];
     lista.forEach((p) => (PARTE_CAMPOS[p] || []).forEach((k) => { if (k in d) DADOS[k] = d[k]; }));
     const fonte = {}; Object.keys(DADOS).forEach((k) => { if (!CAMPO_PARTE[k] || lista.includes(CAMPO_PARTE[k])) fonte[k] = DADOS[k]; });
     const T = montarS(fonte);
@@ -3375,8 +3378,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (lista.includes('cmp')) delete S.cp; // Compras remonta a partir das abas na próxima tela
     undoSnap = null; sync.base(S);
     // rotinas da abertura que dependem dessas partes (podem gravar; a foto do sync já está certa)
-    if (lista.includes('fin') && !finIniciado) { finIniciado = true; if (converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); } }
-    if (lista.includes('pcp') && PCP && !pcpIniciado) { pcpIniciado = true; PCP.iniciar(); }
+    if (lista.includes('fin') && !finIniciado && !velhas.includes('fin')) { finIniciado = true; if (converterFixos()) { msgPendente = 'Oficinas com pagamento fixo: contas ajustadas para a data do pagamento.'; save(); } }
+    if (lista.includes('pcp') && PCP && !pcpIniciado && !velhas.includes('pcp')) { pcpIniciado = true; PCP.iniciar(); }
   }
   async function lerDoServidor(lista){
     await sync.esperar(); // gravações pendentes primeiro
@@ -3396,7 +3399,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     lista.forEach((p, i) => { const c = cache[i];
       if (c && c.campos && typeof c.campos === 'object') { daCopia.push([p, c]); if (!(+c.n >= (+(DADOS.pn || {})[p] || 0))) velhaCopia.push(p); }
       else doServidor.push(p); });
-    if (daCopia.length) { const d = {}; daCopia.forEach(([, c]) => Object.assign(d, c.campos)); aplicarPartes(d, daCopia.map((x) => x[0])); }
+    if (daCopia.length) { const d = {}; daCopia.forEach(([, c]) => Object.assign(d, c.campos)); aplicarPartes(d, daCopia.map((x) => x[0]), velhaCopia); }
     if (velhaCopia.length) { velhaCopia.forEach((p) => velhas.add(p)); setTimeout(() => verChecar(true), 0); }
     if (doServidor.length) await lerDoServidor(doServidor);
   }
