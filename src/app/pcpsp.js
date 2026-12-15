@@ -1331,6 +1331,38 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     });
   }
   const fOculto = (x) => /display\s*:\s*none/i.test(x.getAttribute('style') || '');
+  // roda dentro da ficha (iframe/PDF): página extra que só caberia com letra muito pequena (menos de 80%) continua numa
+  // folha nova, com o mesmo cabeçalho e "(continuação)" na faixa; as tabelas não se partem no meio.
+  function fichaDividir(){
+    var fila = [].slice.call(document.querySelectorAll('.pg.ext'));
+    while (fila.length) {
+      var pg = fila.shift(), i = pg.querySelector('.in'), cp = pg.querySelector('.cp');
+      if (!i || !cp) continue;
+      var H = pg.clientHeight - 2 * parseFloat(getComputedStyle(pg).paddingTop) - 2;
+      i.style.setProperty('--fs', 0.8);
+      if (i.scrollHeight <= H || cp.children.length < 2) continue;
+      var nova = pg.cloneNode(true), cp2 = nova.querySelector('.cp'), b = nova.querySelector('.band');
+      cp2.innerHTML = '';
+      if (b && !/continuação/.test(b.textContent)) b.textContent = b.textContent + ' (continuação)';
+      nova.setAttribute('data-cont', '1');
+      pg.parentNode.insertBefore(nova, pg.nextSibling);
+      while (cp.children.length > 1 && i.scrollHeight > H) cp2.insertBefore(cp.lastElementChild, cp2.firstChild);
+      fila.unshift(nova);
+    }
+  }
+  function fDesmoldura(root, doc){
+    for (let n = 0; n < 200; n++) {
+      const t = [...root.querySelectorAll('table')].find((x) => [...x.querySelectorAll('td,th')].some((c) => c.closest('table') === x && c.querySelector('table')));
+      if (!t) return;
+      const frag = doc.createDocumentFragment();
+      [...t.rows].filter((r) => r.closest('table') === t).forEach((r) => [...r.cells].forEach((c) => {
+        if (c.querySelector('table')) { while (c.firstChild) frag.appendChild(c.firstChild); return; }
+        const tx = c.textContent.replace(/\u00a0/g, ' ').trim(); if (!tx) return;
+        const p = doc.createElement('p'); p.className = 'solto'; p.textContent = tx; frag.appendChild(p);
+      }));
+      t.replaceWith(frag);
+    }
+  }
   function fPagina(pg, D){
     const doc = new DOMParser().parseFromString('<div id="r">' + pg.html + '</div>', 'text/html'), root = doc.getElementById('r');
     // o Ploomes já repete as linhas de produto e os campos múltiplos (original-tag="false"); o modelo que sobra sai
@@ -1386,6 +1418,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     });
     root.querySelectorAll('p').forEach((x) => { if (!x.textContent.replace(/ /g, ' ').trim() && !x.querySelector('img')) x.remove(); });
     const vazio = (x) => !x.textContent.replace(/\u00a0/g, ' ').trim() && !x.querySelector('img');
+    // páginas extra do Showroom (Consumo, Pilotagem…): o modelo do Ploomes põe as tabelas dentro de tabelas de moldura,
+    // lado a lado, e a página estoura. Aqui as molduras saem e as tabelas ficam uma embaixo da outra, na ordem do modelo
+    // (cabeçalho, descrição, tecidos, zíper, componentes…); texto solto de uma moldura vira parágrafo.
+    if (pg.extra) fDesmoldura(root, doc);
     // a linha com o nome da página dentro do cabeçalho sai: o nome já vai na faixa vermelha
     const so = (t) => fSem(t).replace(/[^A-Z]/g, ''), nomes = [so(pg.nome), so(FICHA_TIT[fSem(pg.nome)] || '')];
     [...root.querySelectorAll('table')].slice(0, 3).forEach((t) => [...t.rows].forEach((r) => { const tx = so(r.textContent); if (tx && nomes.includes(tx)) r.remove(); }));
@@ -1505,6 +1541,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const band = '<div class="band">' + esc(nome(pg)) + '</div>';
       const figs = fotos.map((f) => '<figure><figcaption>' + esc(f.lab) + '</figcaption><img src="' + f.src + '" alt="' + esc('Foto da peça · ' + f.lab) + '"></figure>').join('');
       const corpo = fotos.length ? '<div class="corpo"><div class="mat">' + resto + '</div><aside class="fotos">' + figs + '</aside></div>' : resto;
+      // página extra do Showroom: cabeçalho e corpo separados, para a página longa continuar numa segunda folha
+      if (pg.extra && !fotos.length) return '<section class="pg ext" style="--cor:' + esc(cor) + '"><div class="in"><div class="topo">' + (cab ? cab.outerHTML : '') + band + (desc ? desc.outerHTML : '') + '</div><div class="cp">' + corpo + '</div></div></section>';
       return '<section class="pg" style="--cor:' + esc(cor) + '"><div class="in">' + (cab ? cab.outerHTML : '') + band + (desc ? desc.outerHTML : '') + corpo + '</div></section>'; }).join('');
     const css = '@page{size:A4 landscape;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
       'body{font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
@@ -1516,7 +1554,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       // blocos lado a lado (Componentes | Linha e fio | Etiquetas): mesma altura; o que não cabe desce para a linha de baixo
       'table.wrap{display:block;margin:0 0 .55em}table.wrap>tbody{display:flex;flex-direction:column;gap:.55em}table.wrap>tbody>tr{display:flex;flex-wrap:wrap;gap:.55em;align-items:stretch}' +
       'td.wr,th.wr{display:flex;flex:1 1 auto;min-width:0;border:0;padding:0;background:none}td.wr>table{flex:1 1 auto;margin:0}.mat{min-width:0}' +
-      '.in>table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
+      '.in>table:first-of-type td,.topo>table:first-of-type td{text-align:left}td.vz:empty::after{content:"—";color:#aaa}strong{font-weight:700}p{margin:0}' +
       '.band{background:var(--cor);color:#000;border:1px solid #555;font-weight:700;text-align:center;letter-spacing:.12em;padding:.3em;margin:0 0 .55em;font-size:1.2em}' +
       '.corpo{display:grid;grid-template-columns:minmax(0,1fr) 24%;gap:.55em;align-items:start}.mat>table:last-child{margin-bottom:0}' +
       '.fotos{display:flex;flex-direction:column;gap:.55em}.fotos figure{margin:0;border:1px solid #555;background:#fff;break-inside:avoid}' +
@@ -1524,9 +1562,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '.fotos img{display:block;width:100%;height:68mm;object-fit:contain;padding:2mm}.av{color:#b42318;font-weight:700;border:1px solid #b42318;background:#fdf2f2;padding:.4em .6em;margin:0 0 .55em}td.nm{font-weight:700}.cz{color:#aaa}th.lb small{font-weight:600;font-size:.82em;letter-spacing:0}' +
       '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
-    const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
+    const ajuste = '<script>(' + fichaDividir.toString() + ')();(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
-      'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
+      'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();' +
+      // a continuação fica com a mesma letra da folha anterior (se couber)
+      '[].forEach.call(document.querySelectorAll(".pg[data-cont]"),function(pg){var a=pg.previousElementSibling,i=pg.querySelector(".in"),v=a&&parseFloat(a.querySelector(".in").style.getPropertyValue("--fs"));if(v&&v<parseFloat(i.style.getPropertyValue("--fs")))i.style.setProperty("--fs",v);});<\/script>';
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
   }
   function fichaModal(){

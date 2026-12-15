@@ -210,8 +210,8 @@ describe('Showroom: faturamento por OS e ficha com todas as páginas', () => {
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
     const ID = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
     const todas = [{ Id: 1, Name: 'Matéria prima', Ordination: 2 }, { Id: 2, Name: 'PROD - CORTE', Ordination: 3 }, { Id: 3, Name: 'Ficha de Produção', Ordination: 4 },
-      { Id: 4, Name: 'Capa', Ordination: 1 }, { Id: 5, Name: 'Compras', Ordination: 5 }, { Id: 6, Name: 'Vazia', Ordination: 6 }, { Id: 7, Name: 'Quebrada', Ordination: 7 }];
-    const corpo = { 1: '<p>a</p>', 2: '<p>b</p>', 3: '<p>c</p>', 4: '<p>capa</p>', 5: '<table><tr><td>compras</td></tr></table>', 6: '<p>&nbsp;</p>', 7: '<p>q</p>' };
+      { Id: 4, Name: 'Capa', Ordination: 1 }, { Id: 5, Name: 'Compras', Ordination: 5 }, { Id: 6, Name: 'Vazia', Ordination: 6 }, { Id: 7, Name: 'Quebrada', Ordination: 7 }, { Id: 8, Name: 'Revisão', Ordination: 8 }];
+    const corpo = { 1: '<p>a</p>', 2: '<p>b</p>', 3: '<p>c</p>', 4: '<p>capa</p>', 5: '<table><tr><td>compras</td></tr></table>', 6: '<p>&nbsp;</p>', 7: '<p>q</p>', 8: '<p>rev</p>' };
     g.fetches.responder = (url) => {
       const u = decodeURIComponent(url);
       if (u.includes('Deals?$filter=Id eq 5000')) return { code: 200, body: JSON.stringify({ value: [{ Id: 5000, OtherProperties: [{ FieldKey: ID, StringValue: '777777' }] }] }) };
