@@ -107,7 +107,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const app = document.getElementById('app'), F = facpF();
     const b = document.getElementById('btnNew'); b.hidden = true;
     const ab = S.facp.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar');
-        let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP') + '</h1><span class="sub"><b>' + ab.length + '</b> pedidos nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + ' atrasados</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
+        let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP') + '</h1><span class="sub"><b>' + ab.length + '</b> ' + (ab.length === 1 ? 'pedido' : 'pedidos') + ' nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + (atr.length === 1 ? ' atrasado' : ' atrasados') + '</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
     const ofs = [...new Set(S.facp.map((p) => p.oficina).filter(Boolean))].sort(), clis = [...new Set(S.facp.map((p) => p.cli).filter(Boolean))].sort();
     h += '<div class="cptool cptop fa-top"><span class="grow"></span><div class="gsearch" style="max-width:280px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="facpQ" value="' + esc(F.q) + '" placeholder="Buscar" autocomplete="off"></div>' +
       (/^(aloc|acomp|acompbg|hist)$/.test(F.vis) ? '' : selF('facpSit', 'Situação', [['aberto', 'Em aberto'], ['alocar', 'A alocar'], ['oficina', 'Na assessoria'], ['atrasada', 'Atrasada'], ['entregue', 'Entregue'], ['pago', 'Paga'], ['', 'Todos']], F.sit)) +
@@ -124,8 +124,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpDesabBloco(){ facpCapSeed(); const lim = fuAdd(HOJE, 7);
     const todos = facpOfs().map((of) => Object.assign({ of }, facpCapInfo(of)));
     let L = todos.filter((x) => x.ab.length && x.desab && x.desab >= HOJE && x.desab <= lim);
-    // SIMULAÇÃO (protótipo): completa com assessorias de teste para visualizar o bloco; remover em produção
-    const FACP_DSB_SIM = [1, 2, 3, 5, 6, 7]; if (L.length < 5) { const usados = new Set(L.map((x) => x.of)); todos.filter((x) => x.ab.length && !usados.has(x.of)).slice(0, FACP_DSB_SIM.length).forEach((x, i) => L.push(Object.assign({}, x, { desab: fuAdd(HOJE, FACP_DSB_SIM[i]), sim: 1 }))); }
+    // (QA 15/12/2026) a simulação do protótipo, que completava o bloco com datas inventadas, saiu: só aparecem assessorias reais
     L = L.sort((a, b) => a.desab.localeCompare(b.desab) || a.of.localeCompare(b.of, 'pt-BR'));
     const quando = (d) => { const n = pxDias(HOJE, d); return n > 1 ? 'em ' + n + ' dias' : n === 1 ? 'amanhã' : n === 0 ? 'hoje' : 'data já passou (' + -n + (n === -1 ? ' dia' : ' dias') + ')'; };
     return '<section class="panel fa-dsb"><div class="fa-dsbh"><h3>Assessorias perto de desabastecer <small>a produção alocada acaba em até 7 dias</small></h3><b class="num">' + L.length + '</b></div>' +
@@ -1039,7 +1038,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         view.modal = null; view.facpAl = null; }); return; }
     if (a === 'del') { view.facpDel = false; view.modal = 'facpDel'; render(); return; }
     if (a === 'delno') { view.facpDel = false; view.modal = view.facpEd ? 'facp' : null; render(); return; }
-    if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído de Facções.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
+    if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído do PCP.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
     if (a === 'obsok') { const p = view.facpEd, alvo = p && S.facp.find((x) => x.id === p.id), el = document.getElementById('fpeObs'), obs = ((el && el.value) || '').trim();
       if (!alvo) return; if (!obs) return cpErr('Escreva a observação antes de salvar.');
       act('Observação registrada na OS ' + alvo.os + '.', () => { view.facpTlTab = 'obs'; cpLog(alvo, 'Obs: ' + obs); view.facpEd = JSON.parse(JSON.stringify(alvo)); }); return; }
