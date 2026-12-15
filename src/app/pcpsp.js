@@ -327,7 +327,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   const facpRefDesc = (p) => (p.refStoffa ? p.refStoffa + ' - ' : '') + (p.desc || '');
   const FACP_ALST = { atrasada: 'Atrasado', breve: 'Vence em até 3 dias', prazo: 'No prazo', sem: 'Sem data acordada' };
   function facpAlF(){ const F = facpF(); let A = F.al; if (!A) A = F.al = {};
-    ['st', 'plo', 'of', 'os', 'tipo', 'cli', 'desc', 'qtd', 'saida', 'acord'].forEach((k) => { if (!Array.isArray(A[k])) A[k] = A[k] ? [A[k]] : []; }); return A; }
+    ['st', 'plo', 'of', 'os', 'tipo', 'cli', 'canal', 'desc', 'qtd', 'saida', 'acord'].forEach((k) => { if (!Array.isArray(A[k])) A[k] = A[k] ? [A[k]] : []; }); return A; }
   // ordem dos produtos dentro de cada assessoria: pela coluna escolhida no filtro, senão pela data acordada
   // etapa do acompanhamento: aguardando chegar na assessoria → na assessoria (ou atrasada) → retornou (chegou em SP)
   // dias do card na etapa atual do Ploomes (a leitura guarda desde quando ele está nela)
@@ -351,7 +351,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar' && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os)));
     const lim30 = iso(addDays(TODAY, -30)), ab0 = S.facp.filter((p) => (facpAberto(p) || (p.entrega && p.entrega >= lim30 && !FACP_ALOCAR.test(p.oficina || ''))) && ok(p) && (!F.of || p.oficina === F.of)), A = facpAlF();
     const facpCheg = (p) => { const ls = facpLotes(p).filter((l) => l.data); return ls.length ? ls[ls.length - 1].data : (p.entrega || ''); };
-    const val = { st: (p) => facpEtapa(p), plo: (p) => facpProd(p), of: (p) => p.oficina, os: (p) => String(p.os), tipo: (p) => facpTipo(p), cli: (p) => p.cli, desc: (p) => facpRefDesc(p), qtd: (p) => p.qtd || 0, saida: (p) => p.saida || '', acord: (p) => p.acordada || '' };
+    const val = { st: (p) => facpEtapa(p), plo: (p) => facpProd(p), of: (p) => p.oficina, os: (p) => String(p.os), tipo: (p) => facpTipo(p), cli: (p) => p.cli, canal: (p) => fcCanal(p), desc: (p) => facpRefDesc(p), qtd: (p) => p.qtd || 0, saida: (p) => p.saida || '', acord: (p) => p.acordada || '' };
     const valLab = (k, v) => k === 'st' ? FACP_ET[v] : k === 'plo' ? FACP_PRD[v] : k === 'tipo' ? facpTipoN(v) : ['saida', 'acord', 'cheg'].includes(k) ? dmy(v) : k === 'qtd' ? int(v) : v;
     const pass = (p, sk) => Object.keys(val).every((k) => k === sk || !A[k].length || A[k].includes(val[k](p)));
     const ab = ab0.filter((p) => pass(p));
@@ -362,7 +362,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const FIC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
     const thF = (k, lab, cls) => { const sel = A[k], ord = A.ord && A.ord.k === k ? A.ord.d : '';
       return '<th' + (cls ? ' class="' + cls + '"' : '') + '><span class="fa-thf"><span>' + esc(lab) + (ord ? ' ' + (ord === 'asc' ? '▲' : '▼') : '') + '</span><button type="button" class="fa-fbt' + (sel.length || ord ? ' on' : '') + '" id="alF-' + k + '" data-msf="fa:' + k + '" aria-haspopup="dialog" aria-expanded="false" aria-label="Filtrar ' + esc(lab) + '" title="' + (sel.length ? 'Filtrado: ' + esc(msfTxt(sel, view.facpAlOpc[k] || [], '')) : 'Filtrar ' + esc(lab)) + '">' + FIC + '</button></span></th>'; };
-    const headF = [['os', 'OS'], ['desc', 'Referência - descrição'], ['cli', 'Cliente'], ['of', 'Assessoria'], ['qtd', 'Qtd'], ['saida', 'Chegada na assessoria'], ['acord', 'Data acordada'], ['plo', 'Etapa no Ploomes'], ['st', 'Status']].map(([k, l]) => thF(k, l)).join('');
+    const headF = [['os', 'OS'], ['desc', 'Referência - descrição'], ['cli', 'Cliente'], ['canal', 'Canal'], ['of', 'Assessoria'], ['qtd', 'Qtd'], ['saida', 'Chegada na assessoria'], ['acord', 'Data acordada'], ['plo', 'Etapa no Ploomes'], ['st', 'Status']].map(([k, l]) => thF(k, l)).join('');
     const fb = (k, lab, vazio) => { const sel = A[k], o = view.facpAlOpc[k], ord = A.ord && A.ord.k === k ? A.ord.d : '';
       return '<button type="button" class="cpmbtn msfb' + (sel.length ? ' on' : '') + '" id="alF-' + k + '" data-msf="fa:' + k + '" aria-haspopup="dialog" aria-expanded="false"><span>' + lab + '</span><b>' + esc(msfTxt(sel, o, vazio)) + '</b>' + (ord ? '<em class="fa-ordi" title="Ordenado ' + (ord === 'asc' ? 'crescente' : 'decrescente') + '">' + (ord === 'asc' ? '▲' : '▼') + '</em>' : '') + '</button>'; };
     const alF = '<div class="cptool fa-alf2">' + fb('plo', 'Produção', 'Todas') + fb('st', 'Status', 'Todos') + fb('of', 'Assessoria', 'Todas') + fb('os', 'OS', 'Todas') + fb('tipo', 'Tipo de produto', 'Todos') + fb('cli', 'Cliente', 'Todos') +
@@ -402,9 +402,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const hHead = '<section class="panel fa-tb"><div class="fa-tbh"><h2>Acompanhamento dos alocados</h2><span><b>' + ab.length + '</b> produtos em <b>' + ofCnt + '</b> assessorias · ' + pc(ab.reduce((a, p) => a + (p.qtd || 0), 0)) + (Object.keys(val).some((k) => A[k].length) ? ' · <button type="button" class="lnk" data-facp="allimpar">Limpar filtros</button>' : '') + '</span>' + acvSeg + '</div>';
     if (acv === 'gantt') h += hHead + '<div class="fa-acvg">' + facpGantt(ab) + '</div></section>';
     else h += hHead +
-      '<table class="fa-tab fa-eq fa-acg"><colgroup><col style="width:7%"><col style="width:19%"><col style="width:9%"><col style="width:12%"><col style="width:6%"><col style="width:11%"><col style="width:10%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>' + headF + '</tr></thead><tbody>' +
-      (L.length ? LP.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + fcBtn(p) + '</td><td>' + esc(p.cli) + '</td><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(p.oficina) + '" title="Ver o desempenho da assessoria">' + esc(p.oficina) + '</button>' + (p.bg ? '' : facpCheiaIco(p.oficina) + facpFUTag(p.oficina)) + '</td><td class="num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td class="fa-plc">' + facpPloCel(p) + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
-        : '<tr><td colspan="9" class="cpempty">Nenhum produto com esses filtros.</td></tr>') + '</tbody></table>' + acPager + '</section>';
+      '<table class="fa-tab fa-eq fa-acg"><colgroup><col style="width:6%"><col style="width:18%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>' + headF + '</tr></thead><tbody>' +
+      (L.length ? LP.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + fcBtn(p) + '</td><td>' + esc(p.cli) + '</td><td>' + esc(fcCanal(p) || '—') + '</td><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(p.oficina) + '" title="Ver o desempenho da assessoria">' + esc(p.oficina) + '</button>' + (p.bg ? '' : facpCheiaIco(p.oficina) + facpFUTag(p.oficina)) + '</td><td class="num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td class="fa-plc">' + facpPloCel(p) + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
+        : '<tr><td colspan="10" class="cpempty">Nenhum produto com esses filtros.</td></tr>') + '</tbody></table>' + acPager + '</section>';
     const sub = force || 'aloc'; return sub === 'acomp' ? h : hA;
   }
 
@@ -1383,7 +1383,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cor = Object.entries(cores).sort((a, b) => b[1] - a[1])[0];
     // célula curta não quebra no meio ("LINHA 120", "PRETO - 125")
     root.querySelectorAll('td,th').forEach((c) => { const t = c.textContent.replace(/\u00a0/g, ' ').trim(); if (t && t.length <= 12 && !c.classList.contains('lb') && !c.classList.contains('wr')) c.classList.add('nw'); });
-    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', temCor: !!cor, fotos };
+    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', fotos };
   }
   // =====================================================================
   // Página de Acabamento (cinza): a mesma ficha do fluxo "Fichas de Acabamento - Semanal" do n8n, por OS.
@@ -1479,9 +1479,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
 
   function fichaDoc(D, p){
-    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || String(pg.nome || '').toUpperCase();
-    // as da ficha do PCP, o Acabamento e, no Showroom, as outras páginas da proposta (extra) depois, na ordem dela
-    const pags = D.paginas.filter((pg) => !pg.extra).concat([{ nome: 'Acabamento', acab: true }], D.paginas.filter((pg) => pg.extra)).map((pg) => { let h = '', cor = pg.extra ? '#e3e6ec' : '#ffff8f', fotos = []; try { if (pg.erro) throw new Error(pg.erro); const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = pg.extra && !r.temCor ? '#e3e6ec' : r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
+    const pags = D.paginas.concat([{ nome: 'Acabamento', acab: true }]).map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
       // cabeçalho, faixa com o nome da página, descrição; depois o corpo (com a coluna das fotos, se houver)
       const box = new DOMParser().parseFromString('<div id="r">' + h + '</div>', 'text/html').getElementById('r');
       const filhos = [...box.children], tabs = filhos.filter((x) => x.tagName === 'TABLE'), cab = tabs[0] || null, desc = tabs[1] || null;
@@ -1511,7 +1510,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
       'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
-    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha OS ' + esc(p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
   }
   function fichaModal(){
     const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; }
@@ -1906,14 +1905,22 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (FACP_ALOCAR.test(p.oficina || '') || !p.oficina) return cpErr('Aloque a OS numa assessoria antes de gerar a ficha de costura.');
     const ps = fcGrupo(p), u = (p.fcost || [])[(p.fcost || []).length - 1] || null;
     view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck) : {}, obs: u ? Object.assign({}, u.obs) : {},
+      gr: u ? (u.linhas || []).reduce((o, l) => { if (l.id && Object.keys(l.m || {}).length) o[l.id] = Object.assign({}, l.m); return o; }, {}) : {},
+      gt: u ? (u.linhas || []).reduce((o, l) => { if (l.id && !Object.keys(l.m || {}).length) o[l.id] = l.tot; return o; }, {}) : {},
       volta: view.modal === 'facp' ? 'facp' : null };
     view.modal = 'facpFCost'; render(); }
   function fcLer(){ const F = view.fcost; if (!F) return; const g = (id) => document.getElementById(id);
     if (g('fc_prod')) F.prod = g('fc_prod').value; if (g('fc_mo')) F.mo = g('fc_mo').value; if (g('fc_tot')) F.tot = g('fc_tot').value;
     FC_CHECK.forEach(([k]) => { const c = g('fc_ck_' + k); if (c) F.ck[k] = c.checked; const o = g('fc_obs_' + k); if (o) F.obs[k] = o.value; });
+    document.querySelectorAll('[data-fcg]').forEach((i) => { const [id, tm] = i.dataset.fcg.split('|'), v = cpParseQ(i.value || '0'); (F.gr = F.gr || {})[id] = F.gr[id] || {}; F.gr[id][tm] = isNaN(v) ? 0 : v; });
+    document.querySelectorAll('[data-fct]').forEach((i) => { const v = cpParseQ(i.value || '0'); (F.gt = F.gt || {})[i.dataset.fct] = isNaN(v) ? 0 : v; });
     const sel = [...document.querySelectorAll('[data-fcinc]')]; if (sel.length) F.ids = [F.ids[0]].concat(sel.filter((c) => c.checked).map((c) => c.dataset.fcinc)); }
   function fcDados(){ const s = ctx.getS(), F = view.fcost, ps = F.ids.map((id) => (s.facp || []).find((x) => x.id === id)).filter(Boolean), p = ps[0];
-    const { L, tams } = fcLinhas(ps), qtd = ps.reduce((a, x) => a + (+x.qtd || 0), 0), mo = parseVal(String(F.mo || '')), sug = !isNaN(mo) && mo > 0 ? Math.round(mo * qtd * 100) / 100 : null;
+    const { L, tams } = fcLinhas(ps), gr = F.gr || {}, gt = F.gt || {};
+    L.forEach((l) => { const id = l.x.id; if (gr[id]) Object.keys(gr[id]).forEach((tm) => { if (!tams.includes(tm)) tams.push(tm); l.m[tm] = gr[id][tm]; });
+      const ks = Object.keys(l.m); l.tot = ks.length ? ks.reduce((a, k) => a + (+l.m[k] || 0), 0) : (gt[id] != null ? gt[id] : (+l.x.qtd || 0)); });
+    tams.sort((a, b) => fcTamOrd(a) - fcTamOrd(b));
+    const qtd = L.reduce((a, l) => a + (+l.tot || 0), 0), mo = parseVal(String(F.mo || '')), sug = !isNaN(mo) && mo > 0 ? Math.round(mo * qtd * 100) / 100 : null;
     const pago = ps.every((x) => x.pagoEm) ? ps.reduce((a, x) => a + facpMO(x), 0) : null;
     const ent = ps.map((x) => x.entrega).filter(Boolean).sort().pop() || '';
     return { ps, p, L, tams, qtd, mo, sug, pago, ent, nAlt: (p.acAlt || []).length }; }
@@ -1922,7 +1929,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const outras = fcGrupo(p).slice(1), info = (l, v) => '<div class="ffv"><span>' + l + '</span><b class="fc-ro">' + v + '</b></div>';
     const tot = D.tams.map((t) => D.L.reduce((a, l) => a + (+l.m[t] || 0), 0));
     const grade = '<table class="fa-tab fc-gr nosort"><thead><tr><th>OS / tamanho</th>' + D.tams.map((t) => '<th class="r">' + esc(t) + '</th>').join('') + '<th class="r">Total</th></tr></thead><tbody>' +
-      D.L.map((l) => '<tr><td>' + esc(l.lab) + (l.g.length ? '' : ' <small class="fa-late">sem grade no Ploomes</small>') + '</td>' + D.tams.map((t) => '<td class="r num">' + (l.m[t] ? int(l.m[t]) : '') + '</td>').join('') + '<td class="r num"><b>' + int(l.tot) + '</b></td></tr>').join('') +
+      D.L.map((l, li) => { const sem = !Object.keys(l.m).length;
+        return '<tr><td>' + esc(l.lab) + (sem ? ' <small class="fa-late">sem grade no Ploomes</small>' : '') + '</td>' + D.tams.map((t) => '<td class="r">' + (sem ? '' : '<input class="fc-gi num r" inputmode="numeric" id="fcg_' + li + '_' + esc(t) + '" data-fcg="' + esc(l.x.id) + '|' + esc(t) + '" value="' + (l.m[t] ? int(l.m[t]) : '') + '">') + '</td>').join('') +
+        '<td class="r num">' + (sem ? '<input class="fc-gi num r" inputmode="numeric" id="fct_' + li + '" data-fct="' + esc(l.x.id) + '" value="' + int(l.tot) + '">' : '<b>' + int(l.tot) + '</b>') + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr><th>Total</th>' + tot.map((v) => '<th class="r num">' + int(v) + '</th>').join('') + '<th class="r num">' + int(D.qtd) + '</th></tr></tfoot></table>';
     const inc = outras.length ? '<div class="fc-inc"><span>Mesma referência nesta assessoria:</span>' + outras.map((x) => '<label><input type="checkbox" data-fcinc="' + esc(x.id) + '"' + (F.ids.includes(x.id) ? ' checked' : '') + '> OS ' + esc(x.os) + ' · ' + esc(fcPre(x) ? 'Pré-produção' : (fcCanal(x) || 'Produção')) + ' · ' + int(x.qtd) + ' pç</label>').join('') + '</div>' : '';
     const ck = '<div class="fc-ck">' + FC_CHECK.map(([k, l]) => '<div class="fc-cki"><label><input type="checkbox" id="fc_ck_' + k + '"' + (F.ck[k] ? ' checked' : '') + '> ' + l + '</label>' +
@@ -1934,7 +1943,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       info('Início costura', p.saida ? dmy(p.saida) : '<span class="fc-mut">quando marcar que chegou na assessoria</span>') +
       info('Data acordada', (p.acordada ? dmy(p.acordada) : '—') + (D.nAlt ? ' <span class="chip c-warn">alterada ' + D.nAlt + (D.nAlt === 1 ? ' vez' : ' vezes') + '</span>' : '')) +
       info('Data entregue', D.ent ? dmy(D.ent) : '<span class="fc-mut">depois da entrega</span>') + '</div></section>' +
-      '<section class="cpbox"><h3 class="cph3">Grade enviada</h3>' + inc + grade + '</section>' +
+      '<section class="cpbox"><h3 class="cph3">Grade enviada</h3>' + inc + grade + '<p class="cphint">A quantidade da ficha é a soma da grade: mude os tamanhos para mudar a quantidade. Isso vale só para a ficha; a OS no sistema e no Ploomes não muda.</p></section>' +
       '<section class="cpbox"><div class="fc-g2">' +
       '<label class="ffv"><span>Valor total acordado (R$)</span><input id="fc_tot" inputmode="decimal" class="r num" value="' + esc(F.tot || '') + '" placeholder="' + (D.sug != null ? esc(num(D.sug)) : '0,00') + '">' +
       (D.sug != null ? '<small class="fa-moint">Sugestão: ' + money(D.sug) + ' (MO × quantidade) · <button type="button" class="lnk" data-fcsug="1">usar sugestão</button></small>' : '<small class="fa-moint">Preencha o valor MO para ver a sugestão</small>') + '</label>' +
@@ -1979,7 +1988,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (tot != null && (isNaN(tot) || tot < 0)) return cpErr('Valor total acordado inválido. Use só números, ex.: 3.250,00.');
     if (!String(F.prod || '').trim()) return cpErr('Preencha o produto.');
     const sn = { em: agora(), quem: S.user, os: D.ps.map((x) => x.os), ids: D.ps.map((x) => x.id), prod: String(F.prod).trim(), of: p.bg ? 'BRAGANÇA' : p.oficina, qtd: D.qtd, mo, tot, pago: D.pago,
-      ini: p.saida || '', acord: p.acordada || '', nAlt: D.nAlt, ent: D.ent, tams: D.tams, linhas: D.L.map((l) => ({ lab: l.lab, m: l.m, tot: l.tot })), ck: Object.assign({}, F.ck), obs: Object.assign({}, F.obs) };
+      ini: p.saida || '', acord: p.acordada || '', nAlt: D.nAlt, ent: D.ent, tams: D.tams, linhas: D.L.map((l) => ({ id: l.x.id, lab: l.lab, m: l.m, tot: l.tot })), ck: Object.assign({}, F.ck), obs: Object.assign({}, F.obs) };
     fcImprimir(fcDoc(sn));
     const r2m = (v) => (v == null ? null : Math.round(v * 100) / 100);
     act('Ficha de costura gerada: OS ' + sn.os.join(' + ') + ' · ' + sn.of + '.', () => { const s = ctx.getS();
@@ -1997,6 +2006,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (t.dataset.fcsug) { fcLer(); const D = fcDados(); if (D.sug != null) view.fcost.tot = num(D.sug); render(); return; }
     if (t.dataset.fcvolta) { fcLer(); view.modal = 'facp'; render(); } }, true);
   document.addEventListener('change', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && e.target.dataset.fcinc != null) { fcLer(); render(); } });
+  document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcg != null || e.target.dataset.fct != null)) { fcLer(); cpRerender(e.target.id); } });
   document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.id === 'fc_mo') { fcLer(); const D = fcDados(), el = document.getElementById('fc_tot'); if (el && D.sug != null) el.placeholder = num(D.sug); } });
   // linha do Acompanhamento e card da OS: botão e situação da ficha
   const fcBtn = (p) => { const n = (p.fcost || []).length; return '<button type="button" class="lnk fc-lk" data-fcost="' + esc(p.id) + '" title="Gerar a ficha de costura para a assessoria">' + (n ? 'Ficha de costura ✓ ' + dm(String(p.fcost[n - 1].em).slice(0, 10)) : 'Gerar ficha de costura') + '</button>'; };
@@ -2012,7 +2022,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     return pr || nx ? ' fa-gj' + (pr ? '' : ' fa-gj1') + (nx ? '' : ' fa-gjN') : ''; }
   function alJuntoCel(p, L, i){ const r = fcRef(p), pre = fcPre(p) ? ' <span class="chip c-info fa-pre">pré-produção</span>' : ''; if (!r) return pre;
     const pr = i > 0 && fcRef(L[i - 1]) === r; if (pr) return pre; const j = alJuntos(p).filter((x) => L.includes(x)); if (!j.length) return pre;
-    return pre + '<button type="button" class="lnk fa-junto" data-aljunto="' + esc([p.id].concat(j.map((x) => x.id)).join(',')) + '" title="Abre a alocação desta OS já com as outras da mesma referência">Alocar as ' + (j.length + 1) + ' juntas</button>'; }
+    return pre + '<button type="button" class="lnk fa-junto" data-aljunto="' + esc([p.id].concat(j.map((x) => x.id)).join(',')) + '" title="Abre a alocação desta OS já com as outras da mesma Referência MRBL">Alocar junto com OS ' + esc(j.map((x) => x.os).join(', ')) + '</button>'; }
   window.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-aljunto]'); if (!t) return; e.stopPropagation(); e.preventDefault();
     const ids = t.dataset.aljunto.split(','); facpAlAbrir(ids[0]); if (view.facpAl) { view.facpAl.junto = ids.slice(1); render(); } }, true);
   function alJuntoBox(A){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === A.id); if (!p) return ''; const j = alJuntos(p); if (!j.length) return '';
@@ -2058,8 +2068,6 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     // número no menu: produtos para alocar
     badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
       nb.hidden = !n; nb.textContent = n ? String(n) : ''; nb.title = n ? n + (n === 1 ? ' produto para alocar' : ' produtos para alocar') : ''; nb.parentElement.setAttribute('aria-label', 'Alocação' + (n ? ', ' + n + ' para alocar' : '')); },
-    depois(){ try { facpPvRows(); } catch (e) {} },
-    // a mesma ficha técnica, montada para outra tela (Diretoria › Showroom)
-    fichaDoc(D, titulo){ return fichaDoc(D, { titulo }); }
+    depois(){ try { facpPvRows(); } catch (e) {} }
   };
 }
