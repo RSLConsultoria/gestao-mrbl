@@ -1509,7 +1509,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
       'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
-    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha OS ' + esc(p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
   }
   function fichaModal(){
     const p = S.facp.find((x) => x.id === view.facpFichaId); if (!p) { view.modal = null; return ''; }
@@ -1906,6 +1906,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     // número no menu: produtos para alocar
     badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
       nb.hidden = !n; nb.textContent = n ? String(n) : ''; nb.title = n ? n + (n === 1 ? ' produto para alocar' : ' produtos para alocar') : ''; nb.parentElement.setAttribute('aria-label', 'Alocação' + (n ? ', ' + n + ' para alocar' : '')); },
-    depois(){ try { facpPvRows(); } catch (e) {} }
+    depois(){ try { facpPvRows(); } catch (e) {} },
+    // a mesma ficha técnica, montada para outra tela (Diretoria › Showroom)
+    fichaDoc(D, titulo){ return fichaDoc(D, { titulo }); }
   };
 }

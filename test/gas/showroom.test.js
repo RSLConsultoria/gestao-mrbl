@@ -124,3 +124,45 @@ describe('Showroom: referência que mudou no Ploomes não duplica a peça', () =
     expect(g.Db.todos('Logs').length).toBe(n);
   });
 });
+
+describe('Showroom: confere no Ploomes se os cards ainda existem', () => {
+  function aba(g, linhas) {
+    const sh = g.SpreadsheetApp.getActive().insertSheet('Showroom');
+    sh.appendRow(['ref_mrbl', 'descricao', 'cards_json', 'atualizado_em']);
+    linhas.forEach((l) => sh.appendRow(l));
+    return sh;
+  }
+  const card = (ids) => JSON.stringify(ids.map((i) => ({ id: i, link: 'https://app10.ploomes.com/deal/' + i })));
+  it('apaga a peça cujo card não existe mais (ou foi perdido) e guarda os vivos no cache', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const linhas = [['900.66.00001X', 'CALÇA TESTE', card([99]), '2026-12-01T10:00:00.000Z'], ['900.01.00002X', 'SAIA', card([5, 98]), '2026-12-01T10:00:00.000Z']];
+    for (let i = 10; i < 20; i++) linhas.push(['900.02.000' + i + 'X', 'PEÇA ' + i, card([i]), '2026-12-01T10:00:00.000Z']);
+    const sh = aba(g, linhas);
+    let vezes = 0;
+    g.fetches.responder = (url) => {
+      vezes++;
+      const u = decodeURIComponent(url);
+      expect(u).toContain('StatusId ne 3');
+      const vivos = [...u.matchAll(/Id eq (\d+)/g)].map((m) => +m[1]).filter((x) => x !== 99 && x !== 98);
+      return { code: 200, body: JSON.stringify({ value: vivos.map((Id) => ({ Id })) }) };
+    };
+    const r = chamar(g, 'showroom.conferir', {}, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.removidas).toEqual(['900.66.00001X']);           // a saia tem outro card vivo: fica
+    expect(sh.rows.find((x) => x[1] === 'CALÇA TESTE')).toBeUndefined();
+    expect(sh.rows.some((x) => x[0] === '900.01.00002X')).toBe(true);
+    expect(g.Db.todos('Logs').pop().txt).toContain('900.66.00001X');
+    chamar(g, 'showroom.conferir', {}, tok.Lucca);                    // os vivos vêm do cache: só pergunta pelos mortos
+    expect(vezes).toBe(2);
+  });
+  it('se o Ploomes não acha cards demais, não apaga nada', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const sh = aba(g, [['900.01.00001X', 'A', card([1]), '2026-12-01T10:00:00.000Z'], ['900.01.00002X', 'B', card([2]), '2026-12-01T10:00:00.000Z']]);
+    g.fetches.responder = () => ({ code: 200, body: JSON.stringify({ value: [] }) });
+    const r = chamar(g, 'showroom.conferir', {}, tok.Lucca);
+    expect(r.dados).toEqual({ removidas: [], aviso: 'muitos' });
+    expect(sh.rows.filter((x) => x[0]).length).toBe(3);
+  });
+});

@@ -73,6 +73,8 @@ export function criarFakes({ agora = () => Date.now() } = {}) {
       get: (k) => (cache.has(k) ? cache.get(k) : null),
       put: (k, v) => { cache.set(k, String(v)); },
       remove: (k) => { cache.delete(k); },
+      getAll: (ks) => { const o = {}; ks.forEach((k) => { if (cache.has(k)) o[k] = cache.get(k); }); return o; },
+      putAll: (o) => { Object.keys(o).forEach((k) => cache.set(k, String(o[k]))); },
     }) },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }) },
     props,

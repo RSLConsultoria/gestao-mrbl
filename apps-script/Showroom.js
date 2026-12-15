@@ -50,7 +50,6 @@ var Showroom = {
     var todas = pecas;
     pecas = Showroom.semOrfas_(pecas);
     var antigas = todas.filter(function (p) { return pecas.indexOf(p) < 0; });
-    pecas.forEach(function (p) { delete p._linha; });
     // referência maior primeiro: começa pelo ano da coleção, então é "mais nova primeiro"
     pecas.sort(function (a, b) { return a.ref_mrbl < b.ref_mrbl ? 1 : a.ref_mrbl > b.ref_mrbl ? -1 : 0; });
     var maisRecente = pecas.reduce(function (m, p) { return p.atualizado_em > m ? p.atualizado_em : m; }, '');
@@ -88,11 +87,57 @@ var Showroom = {
     if (!sh) return Showroom.vazio_();
     var n = sh.getLastRow(), nc = sh.getLastColumn();
     if (n < 2 || nc < 1) return Showroom.vazio_();
-    var vals = sh.getRange(1, 1, n, nc).getValues(), cab = vals.shift().map(function (c) { return String(c).trim(); });
-    var cat = Showroom.montar(vals.map(function (r, i) { var o = { _linha: i + 2 }; cab.forEach(function (c, j) { if (c) o[c] = r[j]; }); return o; }));
-    Showroom.apagarAntigas_(sh, nc, cat.antigas);
+    var cat = Showroom.ler_(sh);
+    Showroom.apagarAntigas_(sh, sh.getLastColumn(), cat.antigas);
     delete cat.antigas;
+    cat.pecas.forEach(function (p) { delete p._linha; });
     return cat;
+  },
+  ler_: function (sh) {
+    var n = sh.getLastRow(), nc = sh.getLastColumn();
+    var vals = sh.getRange(1, 1, n, nc).getValues(), cab = vals.shift().map(function (c) { return String(c).trim(); });
+    return Showroom.montar(vals.map(function (r, i) { var o = { _linha: i + 2 }; cab.forEach(function (c, j) { if (c) o[c] = r[j]; }); return o; }));
+  },
+  // Confere no Ploomes se os cards das peças ainda existem e não estão perdidos. Peça sem nenhum card que exista
+  // (card apagado, como uma peça de teste, ou negócio perdido) tem a linha apagada na aba, como a referência antiga.
+  // Card conferido fica 6 horas no cache; lê no Ploomes de 40 em 40. Se faltar card demais (mais de 1 em 5), não
+  // apaga nada: é mais provável o Ploomes ter respondido errado do que tanta peça ter sumido.
+  conferir: function (sess) {
+    if (!Showroom.pode(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
+    var sh = SpreadsheetApp.getActive().getSheetByName(SHOWROOM_ABA);
+    if (!sh || sh.getLastRow() < 2) return { removidas: [] };
+    var cat = Showroom.ler_(sh), pecas = cat.pecas;
+    var ids = [];
+    pecas.forEach(function (p) { (Array.isArray(p.cards) ? p.cards : []).forEach(function (c) { var x = parseInt(c && c.id, 10); if (x > 0 && ids.indexOf(x) < 0) ids.push(x); }); });
+    if (!ids.length) return { removidas: [] };
+    var cache = CacheService.getScriptCache(), vivo = {}, em = cache.getAll(ids.map(function (x) { return 'shok:' + x; })) || {};
+    ids.forEach(function (x) { if (em['shok:' + x]) vivo[x] = true; });
+    var falta = ids.filter(function (x) { return !vivo[x]; }), chave = falta.length ? Ploomes.chave_() : null, novos = {};
+    for (var i = 0; i < falta.length; i += 40) {
+      var lote = falta.slice(i, i + 40), f = lote.map(function (x) { return 'Id eq ' + x; }).join(' or ');
+      Ploomes.get_('Deals?$filter=' + encodeURIComponent('(' + f + ') and StatusId ne 3') + '&$select=Id&$top=100', chave)
+        .forEach(function (d) { vivo[d.Id] = true; novos['shok:' + d.Id] = '1'; });
+    }
+    try { if (Object.keys(novos).length) cache.putAll(novos, 21600); } catch (e) { /* sem cache: confere de novo da próxima vez */ }
+    var mortos = ids.filter(function (x) { return !vivo[x]; });
+    if (mortos.length > ids.length / 5) {
+      Logs.registrar('sistema', 'showroom', 'Showroom: a conferência no Ploomes não achou ' + mortos.length + ' de ' + ids.length + ' cards; nada foi apagado.');
+      return { removidas: [], aviso: 'muitos' };
+    }
+    var sem = pecas.filter(function (p) {
+      var cs = (Array.isArray(p.cards) ? p.cards : []).map(function (c) { return parseInt(c && c.id, 10); }).filter(function (x) { return x > 0; });
+      return cs.length && cs.every(function (x) { return !vivo[x]; });
+    });
+    if (!sem.length) return { removidas: [] };
+    var trava = LockService.getScriptLock();
+    if (!trava.tryLock(5000)) return { removidas: [] };
+    try {
+      var nc = sh.getLastColumn();
+      sem.forEach(function (p) { if (p._linha) sh.getRange(p._linha, 1, 1, nc).clearContent(); });
+      Logs.registrar('sistema', 'showroom', 'Showroom: ' + sem.length + (sem.length === 1 ? ' peça apagada' : ' peças apagadas') +
+        ' (o card não existe mais no Ploomes ou o negócio foi perdido): ' + sem.map(function (p) { return p.ref_mrbl; }).join(', '));
+    } finally { trava.releaseLock(); }
+    return { removidas: sem.map(function (p) { return p.ref_mrbl; }) };
   },
   // Linha antiga de uma referência que mudou no Ploomes (o card já está na linha da referência nova): o conteúdo é
   // apagado na aba, para não ficar dado duplicado. Só limpa a linha (não remove), para não deslocar as linhas
@@ -139,3 +184,12 @@ var Showroom = {
 
 acao_('showroom.carregar', function (d, s) { return Showroom.carregar(s); });
 acao_('showroom.anexos', function (d, s) { return Showroom.anexos(s, d); });
+acao_('showroom.conferir', function (d, s) { return Showroom.conferir(s); });
+// Ficha da peça: a mesma ficha técnica do PCP (páginas da proposta no Ploomes), lida na hora. Usa o card da
+// Produção da peça, se houver (traz a página de Acabamento da OS); senão o card mais novo.
+acao_('showroom.ficha', function (d, s) {
+  if (!Showroom.pode(s.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
+  var card = parseInt(d && d.card, 10);
+  if (!card) throw Auth.erro('ficha_deal', 'Esta peça não tem card do Ploomes.');
+  return PloomesFicha.gerar_(card);
+});

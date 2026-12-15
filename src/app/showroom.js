@@ -54,7 +54,7 @@ export function criarShowroom(ctx) {
   const { view, esc, api } = ctx;
   const reRender = () => (ctx.render ? ctx.render() : desenhar());
   let raiz = null;   // o que esta tela desenhou (os cliques da página só valem dentro dele)
-  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '', anx: {} };
+  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '', anx: {}, ficha: null, fichas: {} };
   const ehTela = () => SHOW_TELAS.includes(view.tela);
   const $ = (id) => document.getElementById(id);
   const C = () => globalThis.HubConfig, F = () => globalThis.HubFiltros, T = () => globalThis.HubTela;
@@ -64,9 +64,21 @@ export function criarShowroom(ctx) {
   function carregar() {
     H.carregando = true; H.erro = ''; desenhar();
     return api.chamar('showroom.carregar')
-      .then((cat) => { H.cat = cat; })
+      .then((cat) => { H.cat = cat; conferir(); })
       .catch((e) => { if (e.codigo !== 'sessao_expirada') H.erro = e.message || 'Não consegui carregar o Showroom.'; })
       .then(() => { H.carregando = false; if (ehTela()) desenhar(); if (view.modal === SHOW_MODAL) reRender(); });
+  }
+  // Depois de mostrar o catálogo, confere no Ploomes (em segundo plano) se os cards das peças ainda existem; a peça
+  // cujo card foi apagado ou perdido sai da aba e some da tela. Uma vez por abertura do sistema.
+  let conferido = false;
+  function conferir() {
+    if (conferido || !api.chamar) return; conferido = true;
+    Promise.resolve(api.chamar('showroom.conferir')).then((r) => {
+      const fora = (r && r.removidas) || []; if (!fora.length || !H.cat) return;
+      const pecas = H.cat.pecas.filter((p) => !fora.includes(p.ref_mrbl)); H.cat = Object.assign({}, H.cat, { pecas, total: pecas.length });
+      if (H.ref && fora.includes(H.ref) && view.modal === SHOW_MODAL) { view.modal = null; H.ref = null; reRender(); }
+      if (ehTela()) desenhar();
+    }).catch(() => { conferido = false; });
   }
 
   // ---------- filtros ----------
@@ -229,10 +241,10 @@ export function criarShowroom(ctx) {
   function modal() {
     const L = todas(), p = L.find((x) => x.ref_mrbl === H.ref);
     if (!p) { view.modal = null; return ''; }
-    const det = F().detalhesDaPeca(p, famDe()), tem = famDe().filter((f) => det[f.chave]);
-    const mats = (p.materiais || []).filter((m) => m && (m.campos || []).length);
+    if (H.ficha === p.ref_mrbl) return modalFicha(p);
     const par = F().parecidas(p, L, famDe(), 8), cards = p.cards || [];
-    const abas = [['tem', 'Tem na peça', tem.length], ['ficha', 'Ficha técnica', mats.length], ['par', 'Peças parecidas', par.length], ['plo', 'No Ploomes', cards.length]].filter((a) => a[2]);
+    // "Tem na peça" e "Ficha técnica" saíram da ficha (pedido do Lucca, 15/12): no lugar, o botão Gerar ficha
+    const abas = [['par', 'Peças parecidas', par.length], ['plo', 'No Ploomes', cards.length]].filter((a) => a[2]);
     if (!abas.some((a) => a[0] === H.aba)) H.aba = abas.length ? abas[0][0] : '';
     const sobre = ['Showroom', p.cliente, p.ref_mrbl].filter(Boolean).join(' · ');
     const fotos = [[p.foto_frente, 'Frente'], [p.foto_costas, 'Costas']].filter((f) => f[0]);
@@ -242,13 +254,7 @@ export function criarShowroom(ctx) {
       ['Tecido', (p.tecidos || []).join(' · ')], ['Composição', (p.composicoes || []).join(' · ')]].filter((x) => x[1]);
     const val = (lab, v, cls) => '<div class="' + (cls || '') + '"><span>' + lab + '</span><b class="num">' + (typeof v === 'number' ? moeda(v) : '—') + '</b></div>';
     let corpo = '';
-    if (H.aba === 'tem') corpo = '<ul class="shtem">' + tem.map((f) => '<li><span>' + esc(f.rotulo) + '</span>' + (typeof det[f.chave].qtd === 'number' ? '<b class="num">' + String(det[f.chave].qtd).replace('.', ',') + '</b>' : '<b class="sv">sem quantidade</b>') + '</li>').join('') + '</ul>';
-    else if (H.aba === 'ficha') corpo = mats.map((m) => {
-      const pri = m.campos.find((c) => /tecido$/i.test(nomeLimpo(c.nome)) || /^material/i.test(nomeLimpo(c.nome))) || m.campos[0];
-      return '<details class="shmat"><summary><b>' + esc(m.produto || 'Item') + '</b><span>' + esc(pri ? pri.valor : '') + '</span></summary><table class="shkv"><tbody>' +
-        m.campos.map((c) => '<tr><th>' + esc(nomeLimpo(c.nome)) + '</th><td>' + esc(c.valor) + '</td></tr>').join('') + '</tbody></table></details>';
-    }).join('');
-    else if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
+    if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
     else if (H.aba === 'plo') corpo = '<table class="shplo"><thead><tr><th>Funil</th><th>Etapa</th><th>Criado em</th><th></th></tr></thead><tbody>' + cards.map((c) => '<tr><td>' + esc(c.funil || '') + '</td><td>' + esc(c.etapa || '') + '</td><td class="num">' + (c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : '') + '</td><td class="r"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Abrir card ' + SVG_SAIR + '</a></td></tr>').join('') + '</tbody></table>';
     const principal = cards[0];
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
@@ -259,7 +265,39 @@ export function criarShowroom(ctx) {
         (abas.length ? '<div class="pxtabs" role="tablist">' + abas.map(([k, n, c]) => '<button type="button" role="tab" data-shaba="' + k + '" aria-selected="' + (H.aba === k) + '">' + n + ' <span class="num">' + c + '</span></button>').join('') + '</div><div class="shaba">' + corpo + '</div>' : '') +
       '</div>' + blocoAnx + '</div>' +
       '<div class="efoot"><span class="shatu">' + (p.atualizado_em ? esc(T().quando(p.atualizado_em)) : '') + '</span><div class="fact">' +
-        (principal ? '<a class="btn y" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</div></div>' +
+        (principal ? '<a class="btn" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') +
+        (cardFicha(p) ? '<button type="button" class="btn y" data-shficha="abrir">Gerar ficha</button>' : '') + '</div></div>' +
+      '</div></div>';
+  }
+
+  // ---------- Gerar ficha: a ficha técnica do PCP (proposta do Ploomes lida na hora), em PDF ----------
+  // Card usado: o da Produção mais novo (traz a página de Acabamento da OS); sem ele, o card mais novo da peça.
+  function cardFicha(p) {
+    const cs = (p.cards || []).filter((c) => c && c.id).slice().sort((a, b) => b.id - a.id);
+    const c = cs.find((x) => /^produ[cç][aã]o\b/i.test(String(x.funil || '').trim())) || cs[0];   // funil Produção (não "Desenvolvimento de Produto")
+    return c ? String(c.id) : '';
+  }
+  function lerFicha(p, forcar) {
+    const k = cardFicha(p); if (!k || (H.fichas[k] && !H.fichas[k].erro && !forcar)) return;
+    const F0 = H.fichas[k] = { lendo: true };
+    api.chamar('showroom.ficha', { card: k })
+      .then((r) => { F0.dados = r; F0.html = ctx.fichaDoc ? ctx.fichaDoc(r, 'Ficha ' + p.ref_mrbl + (p.descricao ? ' ' + p.descricao : '')) : ''; if (!F0.html) F0.erro = 'Não consegui montar a ficha.'; })
+      .catch((e) => { F0.erro = (e && e.message) || 'Não consegui ler a proposta no Ploomes.'; })
+      .then(() => { F0.lendo = false; if (view.modal === SHOW_MODAL && H.ficha === p.ref_mrbl) reRender(); });
+  }
+  function modalFicha(p) {
+    const st = H.fichas[cardFicha(p)] || { lendo: true };
+    const sobre = ['Showroom', 'Ficha', p.ref_mrbl].join(' · ');
+    const corpo = st.erro ? '<div class="cpalert red"><b>Não consegui gerar a ficha</b><span>' + esc(st.erro) + '</span></div>'
+      : st.lendo ? '<p class="shanxmsg" style="padding:40px 0;text-align:center">Lendo a proposta no Ploomes…</p>'
+      : '<p class="shanxmsg" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ')</p>' +
+        '<iframe id="shFichaIf" title="Ficha técnica da peça" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
+    if (st.html) setTimeout(() => { const f = document.getElementById('shFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
+    return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
+      '<div class="mh"><small class="cpsobre">' + esc(sobre) + '</small><h2 id="shmt">' + esc(p.descricao || 'Sem descrição') + '</h2><button type="button" class="mx" data-modal-close aria-label="Fechar">' + SVG_X + '</button></div>' +
+      '<div class="ebody">' + corpo + '</div>' +
+      '<div class="efoot"><button type="button" class="btn" data-shficha="voltar">‹ Voltar à peça</button><div class="fact">' +
+        (st.html ? '<button type="button" class="btn y" data-shficha="pdf">Baixar PDF</button>' : st.erro ? '<button type="button" class="btn" data-shficha="de-novo">Tentar de novo</button>' : '') + '</div></div>' +
       '</div></div>';
   }
 
@@ -290,7 +328,7 @@ export function criarShowroom(ctx) {
 
   // ---------- eventos ----------
   function abrir(ref) {
-    H.ref = ref; H.aba = ''; view.modal = SHOW_MODAL;
+    H.ref = ref; H.aba = ''; H.ficha = null; view.modal = SHOW_MODAL;
     const p = todas().find((x) => x.ref_mrbl === ref); if (p) lerAnexos(p);
     reRender(); const m = document.querySelector('.shm'); if (m) m.scrollTop = 0;
   }
@@ -300,6 +338,14 @@ export function criarShowroom(ctx) {
     if (!naTela && !noModal) return;
     const c = t.closest('[data-shref]'); if (c) { e.preventDefault(); abrir(c.dataset.shref); return; }
     const ab = t.closest('[data-shaba]'); if (ab && noModal) { H.aba = ab.dataset.shaba; reRender(); return; }
+    const fi = t.closest('[data-shficha]');
+    if (fi && noModal) {
+      const p = todas().find((x) => x.ref_mrbl === H.ref), a = fi.dataset.shficha;
+      if (!p) return;
+      if (a === 'abrir' || a === 'de-novo') { H.ficha = p.ref_mrbl; lerFicha(p, a === 'de-novo'); reRender(); return; }
+      if (a === 'voltar') { H.ficha = null; reRender(); return; }
+      if (a === 'pdf') { const f = document.getElementById('shFichaIf'); if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } return; }
+    }
     const ax = t.closest('[data-shanx]'); if (ax && noModal) { const p = todas().find((x) => x.ref_mrbl === H.ref); if (p) { lerAnexos(p, true); reRender(); } return; }
     const fo = t.closest('[data-shfoto]'); if (fo) { H.foto = fo.dataset.shfoto; ls(CHAVE_FOTO, H.foto === 'so' ? '1' : '0'); desenhar(); return; }
     const od = t.closest('[data-shordem]'); if (od) { H.ordem = od.dataset.shordem; desenhar(); return; }

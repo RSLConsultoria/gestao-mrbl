@@ -16,12 +16,12 @@ const espera = () => new Promise((r) => setTimeout(r, 0));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const apiFalsa = (resp) => { const chamadas = []; return { chamadas, chamar: (acao, d) => { chamadas.push(acao); return resp(acao, d); } }; };
 
-function montar(api) {
+function montar(api, extra) {
   const view = { tela: 'dirh', modal: null };
   const app = document.getElementById('app'), host = document.getElementById('modalHost');
   let S;
   const render = () => { S.render(app); host.innerHTML = view.modal === SHOW_MODAL ? S.modal() : ''; };
-  S = criarShowroom({ view, esc, api, render });
+  S = criarShowroom({ view, esc, api, render, ...(extra || {}) });
   render();
   return { S, view, render };
 }
@@ -44,7 +44,7 @@ describe('Showroom: tela', () => {
     const api = apiFalsa(() => Promise.resolve(CAT));
     const { S } = montar(api);
     await espera(); await espera();
-    expect(api.chamadas).toEqual(['showroom.carregar']);
+    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.conferir']);   // depois de mostrar, confere os cards no Ploomes
     expect(txt('shTit')).toBe('Peças · 2'); // só com foto, ligado por padrão
     document.querySelector('[data-shfoto="todas"]').click();
     expect(txt('shTit')).toBe('Peças · 3');
@@ -67,7 +67,7 @@ describe('Showroom: tela', () => {
     // atualizar busca de novo no servidor
     document.querySelector('[data-sha="carregar"]').click();
     await espera(); await espera();
-    expect(api.chamadas).toHaveLength(2);
+    expect(api.chamadas.filter((c) => c === 'showroom.carregar')).toHaveLength(2);   // a conferência no Ploomes é uma vez só
   });
 
   it('abre a ficha no modal do sistema, com abas', async () => {
@@ -79,10 +79,44 @@ describe('Showroom: tela', () => {
     expect(m.querySelector('#shmt').textContent).toBe('CALÇA TESTE');
     expect(m.querySelector('.cpsobre').textContent).toBe('Showroom · MARCA A · 900.01.00001X');
     expect(m.querySelector('.shvals').textContent).toContain('R$ 100,00');
-    expect(m.querySelector('[data-shaba="tem"]').getAttribute('aria-selected')).toBe('true');
-    expect(m.querySelector('.shtem').textContent).toContain('Travete');
+    expect(m.querySelector('[data-shaba="tem"]')).toBeNull();          // saíram "Tem na peça" e "Ficha técnica"
+    expect(m.querySelector('[data-shaba="ficha"]')).toBeNull();
+    expect(m.querySelector('[data-shficha="abrir"]')).toBeNull();      // card sem id: não há de onde gerar a ficha
     m.querySelector('[data-shaba="plo"]').click();
     expect(document.querySelector('#modalHost .shplo a').getAttribute('href')).toBe('https://app10.ploomes.com/deal/1');
+  });
+
+  it('Gerar ficha lê a proposta no Ploomes pelo card da Produção e mostra a ficha do PCP', async () => {
+    const cat = JSON.parse(JSON.stringify(CAT));
+    cat.pecas[1].cards = [{ id: 30, funil: 'Desenvolvimento de Produto', link: 'x' }, { id: 20, funil: 'Produção', link: 'y' }, { id: 10, funil: 'Produção', link: 'z' }];
+    let pedido = null, resolver;
+    const api = apiFalsa((acao, d) => {
+      if (acao === 'showroom.carregar') return Promise.resolve(cat);
+      if (acao === 'showroom.anexos') return Promise.resolve({ fotos: [] });
+      pedido = { acao, d }; return new Promise((r) => { resolver = r; });
+    });
+    const docs = [];
+    const { view, render } = montar(api, { fichaDoc: (D, t) => { docs.push(t); return '<html>ficha ' + D.proposta.numero + '</html>'; } });
+    await espera(); await espera();
+    document.querySelector('[data-shref="900.01.00001X"]').click();
+    document.querySelector('[data-shficha="abrir"]').click();
+    expect(JSON.stringify(pedido)).toBe(JSON.stringify({ acao: 'showroom.ficha', d: { card: '20' } }));
+    expect(document.querySelector('#modalHost .shm').textContent).toContain('Lendo a proposta no Ploomes');
+    resolver({ proposta: { id: 5, numero: 77, card: 9 } });
+    await espera(); await espera();
+    expect(docs).toEqual(['Ficha 900.01.00001X CALÇA TESTE']);
+    expect(document.querySelector('#modalHost #shFichaIf')).not.toBeNull();
+    expect(document.querySelector('#modalHost [data-shficha="pdf"]').textContent).toBe('Baixar PDF');
+    document.querySelector('[data-shficha="voltar"]').click();
+    expect(document.querySelector('#modalHost .shvals')).not.toBeNull();
+  });
+
+  it('a peça cujo card não existe mais no Ploomes some da tela depois da conferência', async () => {
+    const api = apiFalsa((acao) => Promise.resolve(acao === 'showroom.conferir' ? { removidas: ['900.01.00002X'] } : CAT));
+    montar(api);
+    await espera(); await espera(); await espera();
+    expect(document.querySelector('[data-shref="900.01.00002X"]')).toBeNull();
+    expect(document.querySelector('[data-shref="900.01.00001X"]')).not.toBeNull();
   });
 
   it('a ficha mostra as outras fotos anexadas aos cards no Ploomes, sem repetir a frente', async () => {
@@ -99,7 +133,7 @@ describe('Showroom: tela', () => {
     const { view, render } = montar(api);
     await espera(); await espera();
     document.querySelector('[data-shref="900.01.00001X"]').click();
-    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.anexos']);
+    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.conferir', 'showroom.anexos']);
     expect(document.querySelector('#modalHost .shanx').textContent).toContain('Buscando os anexos');
     resolver({ fotos: [{ id: 1, card: 11, nome: 'frente.jpeg', url: 'https://exemplo.test/f1?sig=b' }, { id: 2, card: 22, nome: 'lado.jpeg', url: 'https://exemplo.test/f2' }, { id: 3, card: 22, nome: 'detalhe.jpeg', url: 'https://exemplo.test/f3' }] });
     await espera(); await espera();
