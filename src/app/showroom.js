@@ -48,7 +48,7 @@ export function criarShowroom(ctx) {
   const { view, esc, api } = ctx;
   const reRender = () => (ctx.render ? ctx.render() : desenhar());
   let raiz = null;   // o que esta tela desenhou (os cliques da página só valem dentro dele)
-  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '', anx: {}, ficha: null, fichas: {} };
+  const H = { cat: null, erro: '', carregando: false, termo: '', sel: {}, qtd: {}, foto: ls(CHAVE_FOTO) === '0' ? 'todas' : 'so', ordem: 'nova', mais: false, ref: null, aba: '', anx: {}, prod: {}, ficha: null, fichas: {} };
   const ehTela = () => SHOW_TELAS.includes(view.tela);
   const $ = (id) => document.getElementById(id);
   const C = () => globalThis.HubConfig, F = () => globalThis.HubFiltros, T = () => globalThis.HubTela;
@@ -249,10 +249,7 @@ export function criarShowroom(ctx) {
     let corpo = '';
     if (H.aba === 'fotos') corpo = maisFotos(p) || '<p class="shanxmsg">Nenhuma outra foto anexada aos cards desta peça no Ploomes.</p>';
     else if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
-    else if (H.aba === 'prod') corpo = prod.length ? '<table class="shplo shprod"><thead><tr><th>OS</th><th class="r">Peças</th><th>Produzido por</th><th>Início</th><th>Data acordada</th><th>Entrega</th><th></th></tr></thead><tbody>' +
-      prod.map((o) => '<tr><td class="num"><b>' + esc(o.os || '—') + '</b></td><td class="r num">' + (o.qtd ? Number(o.qtd).toLocaleString('pt-BR') : '—') + '</td><td>' + esc(o.por || '—') + '</td><td class="num">' + esc(o.inicio || '—') + '</td><td class="num">' + esc(o.acordada || '—') + '</td><td class="num">' + esc(o.entrega || o.etapa || '—') + '</td><td class="r">' +
-        (o.link ? '<a href="' + esc(o.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</td></tr>').join('') + '</tbody></table>'
-      : '<p class="shanxmsg">Nenhuma OS desta peça no PCP nem no funil Produção do Ploomes.</p>';
+    else if (H.aba === 'prod') corpo = abaProducao(p, prod);
     else if (H.aba === 'plo') corpo = '<table class="shplo"><thead><tr><th>Funil</th><th>Etapa</th><th>Criado em</th><th></th></tr></thead><tbody>' + cards.map((c) => '<tr><td>' + esc(c.funil || '') + '</td><td>' + esc(c.etapa || '') + '</td><td class="num">' + (c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : '') + '</td><td class="r"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a></td></tr>').join('') + '</tbody></table>';
     const principal = cards[0];
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
@@ -267,17 +264,56 @@ export function criarShowroom(ctx) {
       '</div></div>';
   }
 
-  // Produção: as OS da peça. Vêm do PCP (pedidos com esta referência, cada parte com a assessoria que produziu) e,
-  // para OS que o PCP não tem, dos cards do funil Produção no Ploomes (sem "produzido por").
+  // Produção: faturamento por OS da peça (pedido do Lucca, 15/12). Uma linha por OS (card do funil Produção): quem
+  // produziu, total de peças (corte real), valor total do corte (o faturado: "Valor Total - Corte Real" do card) e
+  // previsão de faturamento. Os cards vêm do Ploomes, lidos na hora pela referência MRBL (showroom.producao); até
+  // chegarem, valem a leitura de hora em hora do PCP e os pedidos do PCP. "Produzido por" é a assessoria de cada
+  // parte do pedido no PCP; sem pedido, o "Será produzido por" do card.
+  const SEM_OF = /^(ALOCAR|NONE|)$/i;
   const dmy0 = (d) => (d && /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
+  function cardsDaPeca(p) { return (p.cards || []).map((c) => c && c.id).filter(Boolean).map(String); }
   function producao(p) {
     const ped = (ctx.pedidosDaRef ? ctx.pedidosDaRef(p.ref_mrbl) : []) || [];
-    const linhas = ped.map((x) => ({ os: x.os, qtd: x.qtd, por: x.oficina && x.oficina !== 'ALOCAR' ? x.oficina : (x.oficina === 'ALOCAR' ? 'A alocar' : ''), inicio: dmy0(x.saida), acordada: dmy0(x.acordada), entrega: dmy0(x.entrega),
-      link: x.deal ? 'https://app10.ploomes.com/deal/' + x.deal : '', deal: x.deal ? String(x.deal) : '' }));
-    const tem = new Set(linhas.map((l) => l.deal).filter(Boolean));
-    (p.cards || []).filter((c) => c && c.id && /^produ[cç][aã]o\b/i.test(String(c.funil || '').trim()) && !tem.has(String(c.id)))
-      .forEach((c) => linhas.push({ os: '', qtd: null, por: '', inicio: '', acordada: '', entrega: '', etapa: c.etapa || '', link: c.link, deal: String(c.id) }));
-    return linhas.sort((a, b) => String(b.os).localeCompare(String(a.os), 'pt-BR', { numeric: true }));
+    const R = H.prod[p.ref_mrbl], porDeal = new Map();
+    const card = (c) => { if (!c || !c.deal) return; porDeal.set(String(c.deal), Object.assign({}, porDeal.get(String(c.deal)) || {}, c)); };
+    ((ctx.ploDaRef && ctx.ploDaRef(p.ref_mrbl)) || []).forEach(card);
+    ped.forEach((x) => { if (x.deal && !porDeal.has(String(x.deal)) && ctx.ploDoDeal) card(ctx.ploDoDeal(x.deal)); });
+    if (R && R.os) R.os.forEach(card);
+    const G = new Map();
+    const grupo = (k) => G.get(k) || (G.set(k, { os: '', deal: '', por: [], qtdPed: 0, card: null }), G.get(k));
+    porDeal.forEach((c, k) => { if (+c.status === 3) return; const g = grupo('d' + k); g.card = c; g.deal = k; g.os = c.os || g.os; });
+    ped.forEach((x) => { const g = grupo(x.deal ? 'd' + x.deal : 'o' + x.os); g.os = g.os || x.os; g.deal = g.deal || (x.deal ? String(x.deal) : '');
+      g.qtdPed += +x.qtd || 0; const of = x.bg ? 'BRAGANÇA' : String(x.oficina || '').trim().toUpperCase(); if (!SEM_OF.test(of) && !g.por.includes(of)) g.por.push(of); });
+    // cards do funil Produção que a planilha do Showroom conhece mas o Ploomes ainda não respondeu
+    if (!R || R.lendo || R.erro) (p.cards || []).filter((c) => c && c.id && /^produ[cç][aã]o\b/i.test(String(c.funil || '').trim()) && !G.has('d' + c.id))
+      .forEach((c) => { const g = grupo('d' + c.id); g.deal = String(c.id); g.card = { etapa: c.etapa || '' }; });
+    return [...G.values()].map((g) => { const c = g.card || {}, of = String(c.oficina || '').trim().toUpperCase();
+      return { os: g.os, deal: g.deal, etapa: String(c.etapa || '').replace(/^\d+\.\s*/, ''),
+        por: g.por.length ? g.por.join(', ') : (!SEM_OF.test(of) ? of : (of === 'ALOCAR' ? 'A alocar' : '')),
+        qtd: +c.qtd > 0 ? +c.qtd : (g.qtdPed || null), valor: typeof c.valor === 'number' && isFinite(c.valor) ? c.valor : (c.valor != null && c.valor !== '' && isFinite(+c.valor) ? +c.valor : null),
+        prevFat: dmy0(c.prevFat), link: g.deal ? 'https://app10.ploomes.com/deal/' + g.deal : '' }; })
+      .sort((a, b) => String(b.os).localeCompare(String(a.os), 'pt-BR', { numeric: true }));
+  }
+  function abaProducao(p, prod) {
+    const R = H.prod[p.ref_mrbl] || {}, lendo = R.lendo;
+    if (!prod.length) return '<p class="shanxmsg">' + (lendo ? 'Lendo as OS desta peça no Ploomes…' : R.erro ? esc(R.erro) + ' <button type="button" class="lnk" data-shprod="de-novo">Tentar de novo</button>' : 'Nenhuma OS desta peça no PCP nem no funil Produção do Ploomes.') + '</p>';
+    const n = (v) => (v ? Number(v).toLocaleString('pt-BR') : '—');
+    const tp = prod.reduce((a, o) => a + (+o.qtd || 0), 0), tv = prod.reduce((a, o) => a + (o.valor || 0), 0), semV = prod.some((o) => o.valor == null);
+    return '<table class="shplo shprod"><thead><tr><th>OS</th><th>Produzido por</th><th class="r">Total de peças</th><th class="r">Valor total corte</th><th>Previsão de faturamento</th><th></th></tr></thead><tbody>' +
+      prod.map((o) => '<tr><td class="num"><b>' + esc(o.os || '—') + '</b>' + (o.etapa ? '<small class="shetapa">' + esc(o.etapa) + '</small>' : '') + '</td><td>' + esc(o.por || '—') + '</td><td class="r num">' + n(o.qtd) + '</td>' +
+        '<td class="r num">' + (o.valor != null ? moeda(o.valor) : lendo ? '…' : '—') + '</td><td class="num">' + (o.prevFat || (lendo ? '…' : '—')) + '</td><td class="r">' +
+        (o.link ? '<a href="' + esc(o.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</td></tr>').join('') + '</tbody>' +
+      (prod.length > 1 ? '<tfoot><tr><td colspan="2">Total · ' + prod.length + ' OS</td><td class="r num">' + n(tp) + '</td><td class="r num">' + moeda(tv) + (semV ? '<small class="shetapa">sem o valor de alguma OS</small>' : '') + '</td><td colspan="2"></td></tr></tfoot>' : '') + '</table>' +
+      (lendo ? '<p class="shanxmsg">Lendo o Ploomes…</p>' : R.erro ? '<p class="shanxmsg">' + esc(R.erro) + ' <button type="button" class="lnk" data-shprod="de-novo">Tentar de novo</button></p>' : R.parcial ? '<p class="shanxmsg">O Ploomes não respondeu a busca pela referência: aparecem só as OS que o PCP e a peça já conhecem.</p>' : '');
+  }
+  function lerProducao(p, forcar) {
+    const ref = p.ref_mrbl; if (!ref || (H.prod[ref] && !H.prod[ref].erro && !forcar)) return;
+    const pedDeals = ((ctx.pedidosDaRef ? ctx.pedidosDaRef(ref) : []) || []).map((x) => x.deal).filter(Boolean).map(String);
+    const R = H.prod[ref] = { lendo: true };
+    api.chamar('showroom.producao', { ref, cards: [...new Set(cardsDaPeca(p).concat(pedDeals))] })
+      .then((r) => { R.os = (r && r.os) || []; R.parcial = !!(r && r.parcial); })
+      .catch((e) => { if (e && e.codigo === 'sessao_expirada') { delete H.prod[ref]; return; } R.erro = 'Não consegui ler as OS no Ploomes.'; })
+      .then(() => { R.lendo = false; if (view.modal === SHOW_MODAL && H.ref === ref && !H.ficha) reRender(); });
   }
 
   // ---------- Gerar ficha: a ficha técnica do PCP (proposta do Ploomes lida na hora), em PDF ----------
@@ -295,12 +331,18 @@ export function criarShowroom(ctx) {
       .catch((e) => { F0.erro = (e && e.message) || 'Não consegui ler a proposta no Ploomes.'; })
       .then(() => { F0.lendo = false; if (view.modal === SHOW_MODAL && H.ficha === p.ref_mrbl) reRender(); });
   }
+  // todas as páginas da proposta: as da ficha do PCP, o Acabamento e as outras depois
+  function paginasFicha(D) {
+    const ps = D.paginas || [], nm = (x) => String(x.nome || '').toUpperCase();
+    const L = ps.filter((x) => !x.extra).map(nm).concat(['ACABAMENTO'], ps.filter((x) => x.extra).map(nm));
+    return L.length + ' páginas: ' + esc(L.join(', '));
+  }
   function modalFicha(p) {
     const st = H.fichas[cardFicha(p)] || { lendo: true };
     const sobre = ['Showroom', 'Ficha', p.ref_mrbl].join(' · ');
     const corpo = st.erro ? '<div class="cpalert red"><b>Não consegui gerar a ficha</b><span>' + esc(st.erro) + '</span></div>'
       : st.lendo ? '<p class="shanxmsg" style="padding:40px 0;text-align:center">Lendo a proposta no Ploomes…</p>'
-      : '<p class="shanxmsg" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ')</p>' +
+      : '<p class="shanxmsg" style="margin:0 0 8px">Proposta ' + esc(st.dados.proposta.numero || st.dados.proposta.id) + (st.dados.proposta.revisao ? ' · revisão ' + esc(st.dados.proposta.revisao) : '') + ' (card ' + esc(st.dados.proposta.card) + ') · ' + paginasFicha(st.dados) + '</p>' +
         '<iframe id="shFichaIf" title="Ficha técnica da peça" style="width:100%;height:68vh;border:1px solid var(--line);background:#e9ebf0"></iframe>';
     if (st.html) setTimeout(() => { const f = document.getElementById('shFichaIf'); if (f && !f.dataset.ok) { f.dataset.ok = '1'; f.srcdoc = st.html; } }, 0);
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
@@ -342,7 +384,7 @@ export function criarShowroom(ctx) {
   // ---------- eventos ----------
   function abrir(ref) {
     H.ref = ref; H.aba = ''; H.ficha = null; view.modal = SHOW_MODAL;
-    const p = todas().find((x) => x.ref_mrbl === ref); if (p) lerAnexos(p);
+    const p = todas().find((x) => x.ref_mrbl === ref); if (p) { lerAnexos(p); lerProducao(p); }
     reRender(); const m = document.querySelector('.shm'); if (m) m.scrollTop = 0;
   }
   document.addEventListener('click', (e) => {
@@ -359,6 +401,7 @@ export function criarShowroom(ctx) {
       if (a === 'voltar') { H.ficha = null; reRender(); return; }
       if (a === 'pdf') { const f = document.getElementById('shFichaIf'); if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } return; }
     }
+    const pr = t.closest('[data-shprod]'); if (pr && noModal) { const p = todas().find((x) => x.ref_mrbl === H.ref); if (p) { lerProducao(p, true); reRender(); } return; }
     const ax = t.closest('[data-shanx]'); if (ax && noModal) { const p = todas().find((x) => x.ref_mrbl === H.ref); if (p) { lerAnexos(p, true); reRender(); } return; }
     const fo = t.closest('[data-shfoto]'); if (fo) { H.foto = fo.dataset.shfoto; ls(CHAVE_FOTO, H.foto === 'so' ? '1' : '0'); desenhar(); return; }
     const od = t.closest('[data-shordem]'); if (od) { H.ordem = od.dataset.shordem; desenhar(); return; }

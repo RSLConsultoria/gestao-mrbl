@@ -1382,7 +1382,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cor = Object.entries(cores).sort((a, b) => b[1] - a[1])[0];
     // célula curta não quebra no meio ("LINHA 120", "PRETO - 125")
     root.querySelectorAll('td,th').forEach((c) => { const t = c.textContent.replace(/\u00a0/g, ' ').trim(); if (t && t.length <= 12 && !c.classList.contains('lb') && !c.classList.contains('wr')) c.classList.add('nw'); });
-    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', fotos };
+    return { html: root.innerHTML, cor: cor ? cor[0] : '#ffff8f', temCor: !!cor, fotos };
   }
   // =====================================================================
   // Página de Acabamento (cinza): a mesma ficha do fluxo "Fichas de Acabamento - Semanal" do n8n, por OS.
@@ -1478,8 +1478,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
 
   function fichaDoc(D, p){
-    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || pg.nome;
-    const pags = D.paginas.concat([{ nome: 'Acabamento', acab: true }]).map((pg) => { let h = '', cor = '#ffff8f', fotos = []; try { const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
+    const nome = (pg) => FICHA_TIT[fSem(pg.nome)] || String(pg.nome || '').toUpperCase();
+    // as da ficha do PCP, o Acabamento e, no Showroom, as outras páginas da proposta (extra) depois, na ordem dela
+    const pags = D.paginas.filter((pg) => !pg.extra).concat([{ nome: 'Acabamento', acab: true }], D.paginas.filter((pg) => pg.extra)).map((pg) => { let h = '', cor = pg.extra ? '#e3e6ec' : '#ffff8f', fotos = []; try { if (pg.erro) throw new Error(pg.erro); const r = pg.acab ? fichaAcab(D) : fPagina(pg, D); h = r.html; cor = pg.extra && !r.temCor ? '#e3e6ec' : r.cor; fotos = r.fotos || []; } catch (e) { h = '<p class="av">Não consegui montar esta página: ' + esc(e.message) + '</p>'; }
       // cabeçalho, faixa com o nome da página, descrição; depois o corpo (com a coluna das fotos, se houver)
       const box = new DOMParser().parseFromString('<div id="r">' + h + '</div>', 'text/html').getElementById('r');
       const filhos = [...box.children], tabs = filhos.filter((x) => x.tagName === 'TABLE'), cab = tabs[0] || null, desc = tabs[1] || null;

@@ -3300,7 +3300,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
 
   const SHOW = criarShowroom({ view, esc, api, render, fichaDoc: (D, t) => PCP.fichaDoc(D, t),
     // Showroom › aba Produção: as OS do PCP com a referência MRBL da peça
-    pedidosDaRef: (ref) => (S.facp || []).filter((x) => x && x.refStoffa && String(x.refStoffa).trim().toUpperCase() === String(ref || '').trim().toUpperCase()) });
+    pedidosDaRef: (ref) => (S.facp || []).filter((x) => x && x.refStoffa && String(x.refStoffa).trim().toUpperCase() === String(ref || '').trim().toUpperCase()),
+    // e os cards do funil Produção da leitura de hora em hora do PCP (peças, valor do corte, previsão de faturamento)
+    ploDaRef: (ref) => (S.pcpPlo || []).filter((x) => x && x.ref && String(x.ref).trim().toUpperCase() === String(ref || '').trim().toUpperCase()),
+    ploDoDeal: (deal) => (S.pcpPlo || []).find((x) => x && String(x.deal) === String(deal)) || null });
   const DIR = criarDiretoria({ getS: () => S, view, render, act, toast, api, esc, money, num, pad, cap, MESES, MES3, mesNome, mAdd, CUR, agora, cellVal, normTxt, msfExtra: (k) => SHOW.msfDef(k) || (PCP ? PCP.msfDef(k) : null) || (CMP ? CMP.msfDef(k) : null),
     carregarExcel: () => loadJs(XLS), admin: ADMIN, fat: dados.fatHistorico || [], imp: CFG.dirFatImp,
     DRE_ANO: +DRE_MESES[0].slice(0, 4), dreData, histAno, parcInfo, chqSit, chqValor, abrirLanc: (k, id) => openLanc(k, id) });

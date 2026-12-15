@@ -93,6 +93,7 @@ describe('Showroom: tela', () => {
     const api = apiFalsa((acao, d) => {
       if (acao === 'showroom.carregar') return Promise.resolve(cat);
       if (acao === 'showroom.anexos') return Promise.resolve({ fotos: [] });
+      if (acao === 'showroom.producao') return Promise.resolve({ os: [] });
       pedido = { acao, d }; return new Promise((r) => { resolver = r; });
     });
     const docs = [];
@@ -102,9 +103,11 @@ describe('Showroom: tela', () => {
     document.querySelector('[data-shficha="abrir"]').click();
     expect(JSON.stringify(pedido)).toBe(JSON.stringify({ acao: 'showroom.ficha', d: { card: '20' } }));
     expect(document.querySelector('#modalHost .shm').textContent).toContain('Lendo a proposta no Ploomes');
-    resolver({ proposta: { id: 5, numero: 77, card: 9 } });
+    resolver({ proposta: { id: 5, numero: 77, card: 9 }, paginas: [{ nome: 'Matéria prima' }, { nome: 'Capa', extra: true }] });
     await espera(); await espera();
     expect(docs).toEqual(['Ficha 900.01.00001X CALÇA TESTE']);
+    // todas as páginas da proposta: as da ficha do PCP, o Acabamento e as outras depois
+    expect(document.querySelector('#modalHost .shm').textContent).toContain('3 páginas: MATÉRIA PRIMA, ACABAMENTO, CAPA');
     expect(document.querySelector('#modalHost #shFichaIf')).not.toBeNull();
     expect(document.querySelector('#modalHost [data-shficha="pdf"]').textContent).toBe('Baixar PDF');
     document.querySelector('[data-shficha="voltar"]').click();
@@ -119,25 +122,46 @@ describe('Showroom: tela', () => {
     expect(document.querySelector('[data-shref="900.01.00001X"]')).not.toBeNull();
   });
 
-  it('aba Produção: OS do PCP com quem produziu, e OS só do Ploomes sem produzido por', async () => {
+  it('aba Produção: faturamento por OS (quem produziu, peças, valor do corte e previsão de faturamento), lido no Ploomes', async () => {
     const cat = JSON.parse(JSON.stringify(CAT));
     cat.pecas[1].cards = [{ id: 20, funil: 'Produção', etapa: '19. Faturados', link: 'https://app10.ploomes.com/deal/20' }, { id: 21, funil: 'Produção', etapa: '17. Costura', link: 'https://app10.ploomes.com/deal/21' }];
-    const api = apiFalsa((acao) => Promise.resolve(acao === 'showroom.carregar' ? cat : acao === 'showroom.anexos' ? { fotos: [] } : {}));
-    const ped = [{ os: '76948', qtd: 300, oficina: 'ANA', saida: '2026-11-19', acordada: '2026-12-01', entrega: '', deal: '20' }, { os: '76948', qtd: 120, oficina: 'BRAGANÇA', saida: '2026-11-20', acordada: '', entrega: '2026-12-04', deal: '20' }];
+    let pedidoProd = null, resolver;
+    const api = apiFalsa((acao, d) => {
+      if (acao === 'showroom.carregar') return Promise.resolve(cat);
+      if (acao === 'showroom.anexos') return Promise.resolve({ fotos: [] });
+      if (acao === 'showroom.producao') { pedidoProd = d; return new Promise((r) => { resolver = r; }); }
+      return Promise.resolve({});
+    });
+    // uma OS dividida entre duas assessorias no PCP; a leitura de hora em hora do PCP já tem o card 20
+    const ped = [{ os: '76948', qtd: 300, oficina: 'ANA', deal: '20' }, { os: '76948', qtd: 120, oficina: 'ALOCAR', bg: true, deal: '20' }];
     const pedidos = [];
-    montar(api, { pedidosDaRef: (ref) => { pedidos.push(ref); return ped; } });
+    montar(api, { pedidosDaRef: (ref) => { pedidos.push(ref); return ped; }, ploDaRef: () => [{ deal: '20', os: '76948', qtd: 420, valor: 8400.5, prevFat: '2026-12-18', oficina: 'ANA', etapa: '19. Faturados' }] });
     await espera(); await espera();
     document.querySelector('[data-shref="900.01.00001X"]').click();
     await espera();
+    expect(pedidoProd).toEqual({ ref: '900.01.00001X', cards: ['20', '21'] });
     const tabs = [...document.querySelectorAll('#modalHost [data-shaba]')].map((b) => b.dataset.shaba);
     expect(tabs).toEqual(['fotos', 'prod', 'plo']);   // sem parecidas neste catálogo pequeno: a aba some
     document.querySelector('#modalHost [data-shaba="prod"]').click();
-    const linhas = [...document.querySelectorAll('#modalHost .shprod tbody tr')].map((tr) => [...tr.cells].slice(0, 6).map((c) => c.textContent));
-    expect(linhas).toEqual([
-      ['76948', '300', 'ANA', '19/11/2026', '01/12/2026', '—'],
-      ['76948', '120', 'BRAGANÇA', '20/11/2026', '—', '04/12/2026'],
-      ['—', '—', '—', '—', '—', '17. Costura'],
+    const linhas = () => [...document.querySelectorAll('#modalHost .shprod tbody tr')].map((tr) => [...tr.cells].slice(0, 5).map((c) => c.textContent));
+    const cab = [...document.querySelectorAll('#modalHost .shprod thead th')].map((c) => c.textContent);
+    expect(cab.slice(0, 5)).toEqual(['OS', 'Produzido por', 'Total de peças', 'Valor total corte', 'Previsão de faturamento']);
+    // enquanto o Ploomes não responde: o que o PCP já tem, e o card 21 que só a peça conhece
+    expect(linhas()).toEqual([
+      ['76948Faturados', 'ANA, BRAGANÇA', '420', 'R$ 8.400,50', '18/12/2026'],
+      ['—Costura', '—', '—', '…', '…'],
     ]);
+    resolver({ os: [
+      { deal: '20', os: '76948', qtd: 420, valor: 8400.5, prevFat: '2026-12-18', oficina: 'ANA', etapa: '19. Faturados', status: 2 },
+      { deal: '21', os: '77001', qtd: 200, valor: 3000, prevFat: '2027-01-10', oficina: 'MARIA', etapa: '17. Costura', status: 1 },
+    ] });
+    await espera(); await espera();
+    expect(linhas()).toEqual([
+      ['77001Costura', 'MARIA', '200', 'R$ 3.000,00', '10/01/2027'],
+      ['76948Faturados', 'ANA, BRAGANÇA', '420', 'R$ 8.400,50', '18/12/2026'],
+    ]);
+    expect(document.querySelector('#modalHost .shprod tfoot').textContent).toContain('R$ 11.400,50');
+    expect(document.querySelector('#modalHost .shprod tfoot').textContent).toContain('620');
     expect(pedidos[0]).toBe('900.01.00001X');
     expect(document.querySelector('#modalHost .shtopo [data-shficha="abrir"]')).not.toBeNull();   // Gerar ficha lá em cima
     expect(document.querySelector('#modalHost .cpinfo').textContent).not.toContain('Tecido');
@@ -151,13 +175,14 @@ describe('Showroom: tela', () => {
     let resolver;
     const api = apiFalsa((acao, d) => {
       if (acao === 'showroom.carregar') return Promise.resolve(cat);
+      if (acao === 'showroom.producao') return Promise.resolve({ os: [] });
       expect(d).toEqual({ cards: [11, 22] });
       return new Promise((r) => { resolver = r; });
     });
     const { view, render } = montar(api);
     await espera(); await espera();
     document.querySelector('[data-shref="900.01.00001X"]').click();
-    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.conferir', 'showroom.anexos']);
+    expect(api.chamadas).toEqual(['showroom.carregar', 'showroom.conferir', 'showroom.anexos', 'showroom.producao']);
     expect(document.querySelector('#modalHost .shanx').textContent).toContain('Buscando os anexos');
     resolver({ fotos: [{ id: 1, card: 11, nome: 'frente.jpeg', url: 'https://exemplo.test/f1?sig=b' }, { id: 2, card: 22, nome: 'lado.jpeg', url: 'https://exemplo.test/f2' }, { id: 3, card: 22, nome: 'detalhe.jpeg', url: 'https://exemplo.test/f3' }] });
     await espera(); await espera();

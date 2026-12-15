@@ -164,3 +164,74 @@ describe('Showroom: confere no Ploomes se os cards ainda existem', () => {
     expect(sh.rows.filter((x) => x[0]).length).toBe(3);
   });
 });
+
+describe('Showroom: faturamento por OS e ficha com todas as páginas', () => {
+  const C = { os: 'deal_C06992BA-FF1E-47A8-9330-5242026E691E', qtd: 'deal_9990FF2B-430A-4A4A-9C82-02E953AE9BAD', valor: 'deal_A974EF64-47C5-4E6A-B7BD-30B7B15A437C',
+    prevFat: 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB', oficina: 'deal_89DE05E0-467F-4012-9B82-F1E077F968E4' };
+  const deal = (id, os, qtd, valor, prev, of, etapa) => ({ Id: id, StatusId: 1, Stage: { Name: etapa }, OtherProperties: [{ FieldKey: C.os, StringValue: os }, { FieldKey: C.qtd, DecimalValue: qtd },
+    { FieldKey: C.valor, DecimalValue: valor }, { FieldKey: C.prevFat, DateTimeValue: prev + 'T00:00:00-03:00' }, { FieldKey: C.oficina, UserValueName: of }] });
+
+  it('lê as OS da peça no funil Produção pela referência e pelos cards, sem perdidos, e guarda 10 minutos', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const urls = [];
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url); urls.push(u);
+      expect(u).toContain('PipelineId eq 60015827 and StatusId ne 3');
+      if (u.includes('OtherProperties/any(')) { expect(u).toContain("o/StringValue eq '900.01.00001X'"); return { code: 200, body: JSON.stringify({ value: [deal(20, '76948', 420, 8400.5, '2026-12-18', 'Ana', '19. Faturados')] }) }; }
+      expect(u).toContain('(Id eq 20 or Id eq 21)');
+      return { code: 200, body: JSON.stringify({ value: [deal(20, '76948', 420, 8400.5, '2026-12-18', 'Ana', '19. Faturados'), deal(21, '77001', 200, 3000, '2027-01-10', 'Maria', '17. Costura')] }) };
+    };
+    const r = chamar(g, 'showroom.producao', { ref: '900.01.00001X', cards: [20, '21', 20] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.parcial).toBe(false);
+    expect(r.dados.os.sort((a, b) => a.deal.localeCompare(b.deal))).toEqual([
+      { deal: '20', os: '76948', qtd: 420, valor: 8400.5, prevFat: '2026-12-18', oficina: 'ANA', etapa: '19. Faturados', status: 1 },
+      { deal: '21', os: '77001', qtd: 200, valor: 3000, prevFat: '2027-01-10', oficina: 'MARIA', etapa: '17. Costura', status: 1 },
+    ]);
+    chamar(g, 'showroom.producao', { ref: '900.01.00001X', cards: [21, 20] }, tok.Lucca);
+    expect(urls).toHaveLength(2);
+    g.Db.inserir('Config', { chave: 'acesso', valor: JSON.stringify(acesso) });
+    expect(chamar(g, 'showroom.producao', { ref: 'x' }, tok.Viviane).codigo).toBe('sem_permissao');
+  });
+
+  it('se a busca pela referência falhar, devolve as OS dos cards conhecidos e avisa', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    g.fetches.responder = (url) => (decodeURIComponent(url).includes('OtherProperties/any(') ? { code: 400, body: 'filtro' } : { code: 200, body: JSON.stringify({ value: [deal(21, '77001', 200, 3000, '2027-01-10', 'Maria', '17. Costura')] }) });
+    const r = chamar(g, 'showroom.producao', { ref: '900.01.00001X', cards: [21] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.parcial).toBe(true);
+    expect(r.dados.os.map((x) => x.os)).toEqual(['77001']);
+  });
+
+  it('a ficha do Showroom traz as páginas da ficha do PCP e depois as outras, na ordem da proposta', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const ID = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+    const todas = [{ Id: 1, Name: 'Matéria prima', Ordination: 2 }, { Id: 2, Name: 'PROD - CORTE', Ordination: 3 }, { Id: 3, Name: 'Ficha de Produção', Ordination: 4 },
+      { Id: 4, Name: 'Capa', Ordination: 1 }, { Id: 5, Name: 'Compras', Ordination: 5 }, { Id: 6, Name: 'Vazia', Ordination: 6 }, { Id: 7, Name: 'Quebrada', Ordination: 7 }];
+    const corpo = { 1: '<p>a</p>', 2: '<p>b</p>', 3: '<p>c</p>', 4: '<p>capa</p>', 5: '<table><tr><td>compras</td></tr></table>', 6: '<p>&nbsp;</p>', 7: '<p>q</p>' };
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url);
+      if (u.includes('Deals?$filter=Id eq 5000')) return { code: 200, body: JSON.stringify({ value: [{ Id: 5000, OtherProperties: [{ FieldKey: ID, StringValue: '777777' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777')) return { code: 200, body: JSON.stringify({ value: [{ Id: 777777, LastQuoteId: 42 }] }) };
+      if (u.includes('Quotes?') && u.includes("Name eq 'Matéria prima'")) return { code: 200, body: JSON.stringify({ value: [{ Id: 42, QuoteNumber: 9, DealId: 777777, OtherProperties: [], Pages: todas.slice(0, 3).map((p) => ({ ...p, BodySourceCode: corpo[p.Id] })) }] }) };
+      if (u.includes('Quotes?') && u.includes('Pages($select=Id,Name,Ordination)')) return { code: 200, body: JSON.stringify({ value: [{ Id: 42, Pages: todas.map(({ Id, Name, Ordination }) => ({ Id, Name, Ordination })) }] }) };
+      if (u.includes('Quotes?') && u.includes('BodySourceCode;$filter=Id eq')) {
+        const ids = [...u.matchAll(/Id eq (\d+)/g)].map((m) => +m[1]).filter((x) => x !== 42);
+        if (ids.includes(7)) return { code: 500, body: 'tempo' };   // a página 7 nunca vem
+        return { code: 200, body: JSON.stringify({ value: [{ Id: 42, Pages: ids.map((i) => ({ ...todas.find((p) => p.Id === i), BodySourceCode: corpo[i] })) }] }) };
+      }
+      return { code: 200, body: '{"value":[]}' };
+    };
+    const r = chamar(g, 'showroom.ficha', { card: 5000 }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.paginas.map((p) => [p.nome, !!p.extra, p.erro || ''])).toEqual([
+      ['Matéria prima', false, ''], ['PROD - CORTE', false, ''], ['Ficha de Produção', false, ''],
+      ['Capa', true, ''], ['Compras', true, ''], ['Quebrada', true, 'O Ploomes não devolveu esta página.'],
+    ]);
+    // a ficha do PCP continua só com as três
+    expect(chamar(g, 'pcp.ficha', { deal: '5000' }, tok.Lucca).dados.paginas.map((p) => p.nome)).toEqual(['Matéria prima', 'PROD - CORTE', 'Ficha de Produção']);
+  });
+});

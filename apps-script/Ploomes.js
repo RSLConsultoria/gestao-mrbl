@@ -202,11 +202,29 @@ var PloomesFicha = {
     if (p.AttachmentValueId) return PloomesFicha.imagem_(p.AttachmentValueId, chave);
     return null;
   },
+  // As páginas da proposta que não são da ficha do PCP, na ordem da proposta. Lidas de 2 em 2 (a proposta inteira
+  // de uma vez volta 500 no Ploomes); a que não vier sozinha sai com o aviso, sem derrubar a ficha.
+  outras_: function (base, pgSel, ja, chave) {
+    var lista = ((PloomesFicha.um_(base + encodeURIComponent('Pages($select=Id,Name,Ordination)'), chave) || {}).Pages || [])
+      .filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) < 0; })
+      .sort(function (a, b) { return (a.Ordination == null ? 1e9 : a.Ordination) - (b.Ordination == null ? 1e9 : b.Ordination) || a.Id - b.Id; }).slice(0, 30);
+    var html = {};
+    var ler = function (L) { return ((PloomesFicha.um_(base + encodeURIComponent(pgSel + L.map(function (pg) { return 'Id eq ' + pg.Id; }).join(' or ') + ')'), chave) || {}).Pages || []); };
+    for (var i = 0; i < lista.length; i += 2) {
+      var lote = lista.slice(i, i + 2), lidas = null;
+      try { lidas = ler(lote); } catch (e) { lidas = null; }
+      if (!lidas) lidas = [].concat.apply([], lote.map(function (pg) { try { return ler([pg]); } catch (e) { return []; } }));
+      lidas.forEach(function (pg) { html[pg.Id] = pg.BodySourceCode || ''; });
+    }
+    return lista.map(function (pg) { var h = html[pg.Id]; return h === undefined ? { nome: pg.Name, html: '', extra: true, erro: 'O Ploomes não devolveu esta página.' } : { nome: pg.Name, html: h, extra: true }; })
+      .filter(function (pg) { return pg.erro || String(pg.html).replace(/<[^>]*>|&nbsp;|\s/g, '') !== '' || /<img\b/i.test(pg.html); });
+  },
   montar: function (d, sess) {
     if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP pode gerar a ficha.');
     return PloomesFicha.gerar_(d && d.deal);
   },
-  gerar_: function (idCard) {
+  // opc.todas (Showroom): além das páginas da ficha do PCP, as outras páginas da proposta, na ordem dela (marcadas extra)
+  gerar_: function (idCard, opc) {
     var chave = Ploomes.chave_(), dealId = parseInt(idCard, 10);
     if (!dealId) throw Auth.erro('ficha_deal', 'Este pedido não tem card do Ploomes.');
     var deal = PloomesFicha.um_('Deals?$filter=Id eq ' + dealId + '&$select=Id,Title,LastQuoteId&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPO_ID_PROPOSTA + "')"), chave);
@@ -235,6 +253,7 @@ var PloomesFicha = {
     var paginas = (q.Pages || []).filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) >= 0; })
       .sort(function (a, b) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(a.Name)) - PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(b.Name)); })
       .map(function (pg) { return { nome: pg.Name, html: pg.BodySourceCode || '' }; });
+    if (opc && opc.todas) paginas = paginas.concat(PloomesFicha.outras_(base, pgSel, paginas, chave));
     if (!paginas.length) throw Auth.erro('ficha_sem_paginas', 'A proposta ' + (q.QuoteNumber || q.Id) + ' não tem as páginas Matéria prima, PROD - CORTE e Ficha de Produção.');
     // negócio da proposta (os campos do cabeçalho e as listas do negócio vêm dele) e as fotos
     var dq = PloomesFicha.um_('Deals?$filter=Id eq ' + q.DealId + '&$select=Id,Title,ContactName,OriginDealId&$expand=' + encodeURIComponent('Stage($select=Name),OtherProperties($select=' + vals + ')'), chave) || {};

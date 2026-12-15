@@ -73,6 +73,9 @@ body.shx .shtopo .cpinfo{margin:0!important}
 body.shx .shfichab{display:flex;align-items:stretch}
 body.shx .shfichab .btn{min-height:100%;padding:0 26px;font-size:15px}
 body.shx .shprod td,body.shx .shprod th{white-space:nowrap}
+body.shx .shprod th.r{text-align:right}
+body.shx .shprod .shetapa{display:block;font-size:11.5px;font-weight:400;color:var(--muted);font-family:inherit}
+body.shx .shprod tfoot td{font-weight:700;border-top:1px solid var(--line);border-bottom:0;background:#F3F5FA}
 body.shx .shfotos{display:grid;gap:10px;align-content:start}
 body.shx .shfotos.dupla{grid-template-columns:1fr 1fr}
 body.shx .shfotos figure{margin:0}

@@ -171,17 +171,49 @@ var Showroom = {
     var r = { fotos: fotos };
     try { cache.put(ck, JSON.stringify(r), 600); } catch (e) { /* grande demais para o cache: só não guarda */ }
     return r;
+  },
+  // Faturamento por OS da peça (pedido do Lucca, 15/12): cards do funil Produção do Ploomes com a referência MRBL
+  // da peça (e os cards que a peça e o PCP já conhecem), lidos na hora, com peças do corte real, "Valor Total - Corte
+  // Real", previsão de faturamento, "Será produzido por" e etapa. Negócio perdido não entra. Guardado 10 minutos.
+  producao: function (sess, d) {
+    if (!Showroom.pode(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
+    var ref = String((d && d.ref) || '').trim().slice(0, 60);
+    var ids = ((d && d.cards) || []).map(function (x) { return Math.floor(Number(x)); })
+      .filter(function (x, i, a) { return x > 0 && isFinite(x) && a.indexOf(x) === i; }).slice(0, 40);
+    if (!ref && !ids.length) return { os: [] };
+    var cache = CacheService.getScriptCache(), ck = 'shprod:' + ref + ':' + ids.slice().sort().join(','), em = cache.get(ck.slice(0, 240));
+    if (em) { try { return JSON.parse(em); } catch (e) { /* lê de novo */ } }
+    var C = PLOOMES_CAMPOS, chave = Ploomes.chave_(), V = Ploomes.valor_;
+    var fo = ['os', 'qtd', 'valor', 'prevFat', 'oficina'].map(function (k) { return "FieldKey eq '" + C[k] + "'"; }).join(' or ');
+    var resto = '&$select=Id,StatusId&$expand=' + encodeURIComponent('Stage($select=Name),OtherProperties($filter=' + fo + ')') + '&$orderby=Id%20desc&$top=100';
+    var base = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3', porId = {}, parcial = false;
+    var junta = function (L) { L.forEach(function (x) { if (x && x.Id) porId[x.Id] = x; }); };
+    if (ref) {
+      try { junta(Ploomes.get_('Deals?$filter=' + encodeURIComponent(base + " and OtherProperties/any(o: o/FieldKey eq '" + C.ref + "' and o/StringValue eq '" + ref.replace(/'/g, "''") + "')") + resto, chave)); }
+      catch (e) { parcial = true; }
+    }
+    if (ids.length) junta(Ploomes.get_('Deals?$filter=' + encodeURIComponent('(' + ids.map(function (x) { return 'Id eq ' + x; }).join(' or ') + ') and ' + base) + resto, chave));
+    var os = Object.keys(porId).map(function (k) {
+      var x = porId[k];
+      return { deal: String(x.Id), os: String(V(x, C.os) || '').trim(), qtd: Ploomes.num_(V(x, C.qtd)), valor: Ploomes.num_(V(x, C.valor)),
+        prevFat: Ploomes.data_(V(x, C.prevFat)), oficina: String(V(x, C.oficina) || '').trim().toUpperCase(), etapa: String((x.Stage || {}).Name || '').trim(), status: x.StatusId == null ? null : +x.StatusId };
+    });
+    var r = { os: os, parcial: parcial };
+    if (!parcial) { try { cache.put(ck.slice(0, 240), JSON.stringify(r), 600); } catch (e) { /* sem cache */ } }
+    return r;
   }
 };
 
 acao_('showroom.carregar', function (d, s) { return Showroom.carregar(s); });
 acao_('showroom.anexos', function (d, s) { return Showroom.anexos(s, d); });
 acao_('showroom.conferir', function (d, s) { return Showroom.conferir(s); });
+acao_('showroom.producao', function (d, s) { return Showroom.producao(s, d); });
 // Ficha da peça: a mesma ficha técnica do PCP (páginas da proposta no Ploomes), lida na hora. Usa o card da
-// Produção da peça, se houver (traz a página de Acabamento da OS); senão o card mais novo.
+// Produção da peça, se houver (traz a página de Acabamento da OS); senão o card mais novo. No Showroom vêm todas as
+// páginas da proposta: as da ficha do PCP primeiro e, depois do Acabamento, as outras na ordem da proposta.
 acao_('showroom.ficha', function (d, s) {
   if (!Showroom.pode(s.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
   var card = parseInt(d && d.card, 10);
   if (!card) throw Auth.erro('ficha_deal', 'Esta peça não tem card do Ploomes.');
-  return PloomesFicha.gerar_(card);
+  return PloomesFicha.gerar_(card, { todas: true });
 });
