@@ -851,7 +851,10 @@ body.pcpx #modalHost .modal.fc-m{width:min(980px,calc(100vw - 32px))}
 .fc-ro{display:block;padding-top:8px;font-weight:600}
 .fc-mut{color:var(--muted,#6b6b6b);font-weight:400;font-style:italic}
 .fc-gr th,.fc-gr td{white-space:nowrap}
-.fc-gr input.fc-gi{width:64px;padding:4px 6px;text-align:right}
+.fc-gr{table-layout:fixed;width:100%}
+.fc-gr th:first-child,.fc-gr td:first-child{width:34%;text-align:left!important}
+.fc-gr th:not(:first-child),.fc-gr td:not(:first-child){text-align:center!important}
+.fc-gr input.fc-gi{width:64px;padding:4px 6px;text-align:center;margin:0 auto;display:block;border:1px solid #b9bfcc;background:#fff;font:inherit}
 .fc-gr tfoot th{background:var(--bg2,#f2f2f2)}
 .fc-inc{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:0 0 8px;font-size:13px}
 .fc-inc label{display:inline-flex;gap:6px;align-items:center}

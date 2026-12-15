@@ -840,7 +840,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (!novo) { // card da produção: só visualização, compacto
       const r = S.facp.find((x) => x.id === p.id) || p, ls = facpLotes(r), rec = facpRecebido(r), pl = facpPlo(r.os);
       const cheg = ls.length ? ls.map((l) => (l.data ? dm(l.data) : 'sem data') + (ls.length > 1 || rec < (r.qtd || 0) ? ' · ' + int(l.qtd) + ' pç' : '')).join('<br>') + (rec < (r.qtd || 0) ? '<br><small class="fa-late">parcial: ' + int(rec) + ' de ' + int(r.qtd) + ' pç</small>' : '') : '';
-      b = '<section class="cpbox fa-pview"><h3 class="cph3">Pedido</h3>' + pxInfo([['OS', esc(r.os)], ['Cliente', esc(r.cli)], ['Tipo de demanda', esc(r.canal)], ['Qtd cortada', int(r.qtd) + ' pç'],
+      b = '<section class="cpbox fa-pview"><h3 class="cph3">Pedido</h3>' + pxInfo([['Canal', esc(fcCanal(r) || '—')], ['Cliente', esc(r.cli)], ['Tipo de demanda', esc(r.canal)], ['Qtd cortada', int(r.qtd) + ' pç'],
           ['Ref. Stoffa', esc(r.refStoffa)], ['Ref. cliente', esc(r.refCli)], ['Etapa no Ploomes', pl ? esc(pl.et) : 'não encontrada'], ['Lead time', pl && pl.lead ? dmy(pl.lead) : '']]) + '</section>' +
         (fpeEditando(r) ? fpeAssessoria(r) + (prodDeP(r) ? '' : fpeBarra()) : '<section class="cpbox fa-pview fa-pv3"><h3 class="cph3">Assessoria' + fpeBtn(r) + '</h3>' + pxInfo([['Assessoria', esc(r.oficina)], ['Valor pago por peça', r.mo != null ? money(r.mo) : ''], ['Status', FACP_ET[facpEtapa(r)]],
           ['Chegou na assessoria', r.saida ? dmy(r.saida) : ''], ['Data acordada', r.acordada ? dmy(r.acordada) : ''], ['Chegada no acabamento', cheg]]) + '</section>');
