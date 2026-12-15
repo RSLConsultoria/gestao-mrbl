@@ -77,20 +77,23 @@ var Sync = {
     var ac = Sync.config().acesso;
     return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('cmp') >= 0);
   },
-  carregar: function (sess) {
+  carregar: function (sess, medir) {
     Db.cacheAbas(true);
-    try { return Sync.carregar_(sess); } finally { Db.cacheAbas(false); }
+    try { return Sync.carregar_(sess, medir); } finally { Db.cacheAbas(false); }
   },
-  carregar_: function (sess) {
+  carregar_: function (sess, medir) {
+    var t0 = Date.now(), T = [], marca = function (k) { if (medir) T.push([k, Date.now() - t0]); };
     // versão lida antes das abas: se alguém gravar durante a leitura, a tela vê a versão maior e lê de novo
     var out = { usuario: sess.usuario, hoje: hoje_(), versao: Versao.ler().n, config: Sync.config() };
     var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario), cmp = Sync.podeCmp(sess.usuario);
+    marca('config');
     Object.keys(ABAS_APP).forEach(function (aba) {
       if (ABAS_RH.indexOf(aba) >= 0 && !rh) return;
       if (ABAS_PCP.indexOf(aba) >= 0 && !pcp) return;
       if (ABAS_CMP.indexOf(aba) >= 0 && !cmp) return;
       out[ABAS_APP[aba]] = Db.todos(aba).map(function (r) { return Sync.doLinha(aba, r); });
     });
+    marca('abas');
     if (!rh) CONFIG_RH.forEach(function (k) { delete out.config[k]; });
     out.rh = rh;
     if (!pcp) CONFIG_PCP.forEach(function (k) { delete out.config[k]; });
@@ -98,11 +101,13 @@ var Sync = {
     if (pcp) out.pcpPlo = Db.todos('PcpPloomes');
     if (!cmp) CONFIG_CMP.forEach(function (k) { delete out.config[k]; });
     out.cmp = cmp;
+    marca('pcp');
     if (cmp) {
       out.cmpPlo = Compras.plo();
       try { var cb = Compras.carregar(); out.cmpFaltasBase = cb.faltas; out.cmpCaixasBase = cb.caixas; out.cmpRespsBase = cb.resps; }
       catch (e) { out.cmpFaltasBase = []; out.cmpCaixasBase = {}; out.cmpOrigemErro = 'Não consegui ler a planilha do almoxarifado: ' + e.message; }
     }
+    marca('compras');
     out.dreHistorico = Db.todos('DreHistorico');
     out.fatHistorico = Db.todos('FatHistorico');
     var admin = Sync.admins().indexOf(sess.usuario) >= 0;
@@ -113,6 +118,8 @@ var Sync = {
       return x;
     });
     out.logs = Db.ultimos('Logs', 1000).reverse(); // a aba só cresce: lê só as 1000 mais recentes
+    marca('fim');
+    if (medir) out._tempos = T;
     return out;
   },
   // mud: { Contas: { up: [...], del: [ids] }, ..., Config: { prazoOficinas: 20 } }
@@ -224,7 +231,7 @@ var Usuarios = {
   }
 };
 
-acao_('dados.carregar', function (d, s) { return Sync.carregar(s); });
+acao_('dados.carregar', function (d, s) { return Sync.carregar(s, !!d.medir && Sync.admins().indexOf(s.usuario) >= 0); });
 // diagnóstico (só administrador): linhas e tempo de leitura de cada aba
 acao_('dados.tempos', function (d, s) {
   if (Sync.admins().indexOf(s.usuario) < 0) throw Auth.erro('sem_permissao', 'Só o administrador.');

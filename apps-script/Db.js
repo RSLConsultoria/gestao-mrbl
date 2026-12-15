@@ -12,8 +12,9 @@ var Db = (function () {
     return sh;
   }
   // leitura de tudo (dados.carregar): as abas são listadas uma vez, em vez de um getSheetByName por aba
-  var abas_ = null;
-  function cacheAbas(liga) { abas_ = null; if (liga) { abas_ = {}; SpreadsheetApp.getActive().getSheets().forEach(function (s) { abas_[s.getName()] = s; }); } }
+  // Enquanto ligado, a mesma aba lida duas vezes (ex.: Config, lida por config/admins/podeRh/podePcp/podeCmp) sai da memória.
+  var abas_ = null, lidas_ = null;
+  function cacheAbas(liga) { abas_ = null; lidas_ = liga ? {} : null; if (liga) { abas_ = {}; SpreadsheetApp.getActive().getSheets().forEach(function (s) { abas_[s.getName()] = s; }); } }
   function aba_(nome) {
     var sh = abas_ ? (abas_[nome] || null) : SpreadsheetApp.getActive().getSheetByName(nome);
     if (!sh && abas_) sh = SpreadsheetApp.getActive().getSheetByName(nome);
@@ -54,9 +55,11 @@ var Db = (function () {
   function linha_(cols, o) { return cols.map(function (c) { return paraCelula_(o[c], c); }); }
 
   function todos(nome) {
+    if (lidas_ && lidas_[nome]) return lidas_[nome];
     var sh = aba_(nome), n = sh.getLastRow(), cols = SCHEMA[nome];
-    if (n < 2) return [];
-    return sh.getRange(2, 1, n - 1, cols.length).getValues().map(function (r) { return obj_(cols, r); });
+    var L = n < 2 ? [] : sh.getRange(2, 1, n - 1, cols.length).getValues().map(function (r) { return obj_(cols, r); });
+    if (lidas_) lidas_[nome] = L;
+    return L;
   }
   // só as últimas "qtd" linhas (ex.: Logs, que só cresce)
   function ultimos(nome, qtd) {
