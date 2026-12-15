@@ -12,7 +12,8 @@ describe('cliente da API', () => {
     const [url, opts] = fetchFn.mock.calls[0];
     expect(url).toBe('https://x');
     expect(opts.headers['Content-Type']).toBe('text/plain;charset=utf-8');
-    expect(JSON.parse(opts.body)).toEqual({ acao: 'auth.entrar', dados: { nome: 'Lucca', senha: 'segredo1' } });
+    expect(JSON.parse(opts.body)).toMatchObject({ acao: 'auth.entrar', dados: { nome: 'Lucca', senha: 'segredo1' } });
+    expect(typeof JSON.parse(opts.body).cid).toBe('string');
     fetchFn.mockImplementation(() => resposta({ ok: true, dados: [] }));
     await api.chamar('dados.carregar');
     expect(JSON.parse(fetchFn.mock.calls[1][1].body).token).toBe('t1');

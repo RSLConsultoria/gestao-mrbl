@@ -78,7 +78,8 @@ var Sync = {
     return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('cmp') >= 0);
   },
   carregar: function (sess) {
-    var out = { usuario: sess.usuario, hoje: hoje_(), config: Sync.config() };
+    // versão lida antes das abas: se alguém gravar durante a leitura, a tela vê a versão maior e lê de novo
+    var out = { usuario: sess.usuario, hoje: hoje_(), versao: Versao.ler().n, config: Sync.config() };
     var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario), cmp = Sync.podeCmp(sess.usuario);
     Object.keys(ABAS_APP).forEach(function (aba) {
       if (ABAS_RH.indexOf(aba) >= 0 && !rh) return;

@@ -52,3 +52,27 @@ describe('roteador e escrita', () => {
     expect(cris.itens.map((x) => x.txt)).toEqual(['Ação 19', 'Ação 17', 'Ação 15', 'Ação 13', 'Ação 11', 'Ação 1']);
   });
 });
+
+// Atualização automática (15/12/2026): a versão soma a cada gravação e separa as gravações desta aba (cid) das outras
+describe('versão dos dados', () => {
+  const chamarCid = (g, acao, dados, token, cid) => JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ acao, dados, token, cid }) } }).getContent());
+  it('gravação soma a versão e diz quem foi; a própria aba não conta como mudança', () => {
+    const { g, viv, cris } = logado();
+    const v0 = chamar(g, 'dados.carregar', {}, viv).dados.versao;
+    const r = chamarCid(g, 'config.definir', { chave: 'prazoOficinas', valor: 20 }, viv, 'abaViv');
+    expect(r.v).toBe(v0 + 1);
+    expect(chamarCid(g, 'dados.versao', { desde: v0, cid: 'abaViv' }, viv).dados).toMatchObject({ n: v0 + 1, outros: 0 });
+    expect(chamarCid(g, 'dados.versao', { desde: v0, cid: 'abaCris' }, cris).dados).toMatchObject({ n: v0 + 1, outros: 1, quem: ['Viviane'] });
+  });
+  it('leitura não soma a versão', () => {
+    const { g, viv } = logado();
+    const v0 = chamar(g, 'dados.carregar', {}, viv).dados.versao;
+    chamar(g, 'dados.carregar', {}, viv); chamar(g, 'logs.listar', {}, viv);
+    expect(chamar(g, 'dados.versao', { desde: v0, cid: 'x' }, viv).dados).toMatchObject({ n: v0, outros: 0 });
+  });
+  it('quem ficou muito tempo sem perguntar recarrega (histórico guardado é limitado)', () => {
+    const { g, viv } = logado();
+    for (let i = 0; i < 70; i++) chamarCid(g, 'config.definir', { chave: 'prazoOficinas', valor: 10 + (i % 5) }, viv, 'abaViv');
+    expect(chamarCid(g, 'dados.versao', { desde: 0, cid: 'abaViv' }, viv).dados.outros).toBe(1);
+  });
+});

@@ -5,6 +5,9 @@ export class ErroApi extends Error {
   constructor(codigo, msg) { super(msg); this.codigo = codigo; }
 }
 
+// id desta aba do navegador: o servidor guarda quem gravou e a tela ignora as próprias gravações ao se atualizar
+export const CID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
 export function criarApi({ url, fetchFn = (...a) => fetch(...a), storage = localStorage, aoExpirar = () => {} }) {
   const lerSessao = () => { try { return JSON.parse(storage.getItem(CHAVE_SESSAO) || 'null'); } catch { return null; } };
   const gravarSessao = (s) => { try { s ? storage.setItem(CHAVE_SESSAO, JSON.stringify(s)) : storage.removeItem(CHAVE_SESSAO); } catch { /* navegador sem storage */ } };
@@ -16,7 +19,7 @@ export function criarApi({ url, fetchFn = (...a) => fetch(...a), storage = local
       resp = await fetchFn(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ acao, dados, token: s ? s.token : undefined }),
+        body: JSON.stringify({ acao, dados, token: s ? s.token : undefined, cid: CID }),
         redirect: 'follow',
       });
     } catch {
@@ -36,5 +39,5 @@ export function criarApi({ url, fetchFn = (...a) => fetch(...a), storage = local
   async function sair() { try { await chamar('auth.sair'); } finally { gravarSessao(null); } }
   const sessao = () => { const s = lerSessao(); return s && s.expira > Date.now() ? s : null; };
 
-  return { chamar, entrar, criarSenha, sair, sessao };
+  return { chamar, entrar, criarSenha, sair, sessao, cid: CID };
 }

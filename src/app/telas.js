@@ -44,7 +44,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   const F = 'DESPESAS COM FUNCIONARIOS', AD = 'DESPESAS ADMINISTRATIVA', AC = 'ACESSORIAS', FO = 'FORNECEDORES (CMV)', FI = 'FINANCIAMENTOS', UT = 'DESPESAS COM UTILITARIOS E SERVIÇOS', EN = 'ENCARGOS SOCIAIS', AQ = 'AQUISIÇÕES / INVESTIMENTOS';
   const OF = 'ACESSORIAS EM GERAL (OF)', OFSN = 'ACESSORIAS EM GERAL (OF) SN';
   const CFG = dados.config || {};
-  let S = {
+  // monta o estado com o que veio do servidor: na abertura e quando outra pessoa muda algo (ver "atualização automática")
+  function montarS(dados){
+  const CFG = dados.config || {};
+  const S = {
     contas: dados.contas || [], saidas: dados.saidas || [], entradas: dados.entradas || [], previsoes: dados.previsoes || [],
     fornecedores: dados.fornecedores || [], parcelamentos: dados.parcelamentos || [], cheques: dados.cheques || [], semData: (dados.semData || []).map((x) => Object.assign(x, { valor: +x.valor || 0, log: x.log || [] })), saldosBanco: (dados.saldosBanco || []).map((x) => Object.assign(x, { valor: +x.valor || 0 })), prazoOf: CFG.prazoOficinas == null ? 15 : +CFG.prazoOficinas,
     ofFixas: Array.isArray(CFG.oficinasFixas) ? CFG.oficinasFixas : ['RAUL CALDERON'],
@@ -81,6 +84,9 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   S.acesso = acessoValido(CFG.acesso) ? comCmp(comPcp(comRh(CFG.acesso))) : acessoPadrao(S.usuarios, (Array.isArray(CFG.admins) && CFG.admins.length ? CFG.admins : ['Lucca']).concat(dados.admin ? [dados.usuario] : []));
   S.previsoes.forEach((p) => { if (!Array.isArray(p.subs)) p.subs = p.subs ? String(p.subs).split(';').map((x) => x.trim()).filter(Boolean) : []; });
   S.contas.forEach((c) => { if (!c.hist) c.hist = c.orig && c.orig !== c.data ? [{ de: c.orig, para: c.data, em: null }] : []; });
+  return S;
+  }
+  let S = montarS(dados);
   const OFSUBS = [OF, OFSN];
   // Oficinas com pagamento fixo (ex.: Raul Calderon): não dependem de entrega; a conta fica na data do pagamento.
   const nomeKey = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -107,7 +113,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   try { normalize(); } catch (e) { console.error(e); }
   const ADMIN = !!dados.admin;
   // grava na planilha só o que mudou desde a última gravação
-  let msgPendente = null;
+  let msgPendente = null, salvamentos = 0;
   sync.base(S);
   // De-para das listas (Config.depara): nome antigo → nome único. Aplicado a cada gravação, então um nome antigo
   // digitado ou vindo de planilha vira o nome certo antes de chegar na base.
@@ -126,7 +132,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   let FAT = null;   // PCP › Faturamento (Semanal e Off acabamento)
   let CMP = null;   // Compras (Solicitações de compras e Devoluções)
   let PCP = null;   // PCP SP (criado no fim): antes de gravar, junta os follow-ups nas linhas da aba
-  const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); if (CMP) CMP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; sync.salvar(S, msg, view.tela); };
+  const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); if (CMP) CMP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; salvamentos++; sync.salvar(S, msg, view.tela); };
   const logar = (txt, tela) => { S.logs.unshift({ em: agora(), por: S.user, txt, tela }); api.chamar('logs.registrar', { txt, tela }).catch(() => {}); };
     // oficina que passou a ser fixa: a conta volta para a data da entrega (que era a data do pagamento) e sai do controle de entrega
   function converterFixos(){
@@ -985,6 +991,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     const el1 = anchorSel ? document.querySelector(anchorSel) : null;
     if (el1 && top0 != null) window.scrollBy(0, el1.getBoundingClientRect().top - top0);
     else window.scrollTo(0, y0);
+    if (view.tela !== verTela) { verTela = view.tela; setTimeout(() => verChecar(true), 0); } // trocou de tela: confere se alguém mudou algo
   }
   function renderCore(){
     acAplica();
@@ -3313,6 +3320,46 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   PCP.iniciar();
   CMP = criarCompras({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, parseVal, cbxOpen, cbxClose, loadJs, baixar });
   FAT = criarPcpFat({ getS: () => S, view, render, act, toast, save, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, mesNome, CUR, AC, OFSUBS });
+  // =====================================================================
+  // ATUALIZAÇÃO AUTOMÁTICA (15/12/2026): quando outra pessoa grava, esta tela se atualiza sem F5.
+  // Pergunta a versão ao servidor a cada 20 s, ao trocar de tela e ao voltar para a aba; se outra aba gravou,
+  // lê tudo de novo e redesenha. Não atualiza no meio de uma edição (modal aberto, campo em foco, lista aberta
+  // ou gravação pendente): espera ficar livre e tenta de novo a cada 3 s.
+  // =====================================================================
+  var verTela, verConhecida = +dados.versao || 0, verLendo = false, verPend = null, verUlt = 0;
+  function verOcupado(){
+    if (view.modal || sync.pendentes > 0) return true;
+    const a = document.activeElement;
+    if (a && a !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#app, #modalHost, #topBar')) return true;
+    const ch = document.getElementById('cbxHost'); if (ch && ch.innerHTML) return true;
+    return !!document.querySelector('.navgrp.fly');
+  }
+  async function verChecar(forcar){
+    if (verLendo || document.hidden) return;
+    if (!forcar && Date.now() - verUlt < 4000) return;
+    verLendo = true; verUlt = Date.now();
+    try {
+      if (!verPend) {
+        const r = await api.chamar('dados.versao', { desde: verConhecida, cid: api.cid });
+        if (!r || !r.outros) { if (r && !sync.pendentes) verConhecida = Math.max(verConhecida, +r.n || 0); return; }
+        verPend = r;
+      }
+      if (verOcupado()) return;
+      const antes = salvamentos, d = await api.chamar('dados.carregar');
+      if (salvamentos !== antes || verOcupado()) return; // mexeu enquanto lia: lê de novo quando ficar livre
+      S = montarS(d);
+      try { normalize(); } catch (e) { console.error(e); }
+      if (PCP) PCP.prepara(); // follow-ups e o que já está no card do Ploomes (não reenvia o que outra pessoa mudou)
+      undoSnap = null; sync.base(S);
+      verConhecida = +d.versao || verPend.n; const quem = (verPend.quem || []).filter((x) => x !== S.user); verPend = null;
+      render();
+      if (quem.length) toast('Atualizado com o que ' + quem.join(' e ') + ' mudou.', false);
+    } catch (e) { /* sem rede ou sessão: tenta de novo no próximo ciclo */ } finally { verLendo = false; }
+  }
+  setInterval(() => verChecar(false), 20000);
+  setInterval(() => { if (verPend) verChecar(true); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verChecar(true); });
+  window.addEventListener('focus', () => verChecar(true));
   render();
   return { recarregar: (d) => d };
 }
