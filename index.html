@@ -6,6 +6,18 @@
 <title>MRBL Financeiro</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<script>
+  // Depois de cada publicação, o navegador pode ficar com a página antiga guardada (até 10 min no GitHub Pages), apontando
+  // para um arquivo do sistema que não existe mais: a tela ficava em branco. Se o arquivo do sistema não carregar, abre
+  // a página de novo sem usar a cópia guardada (uma vez só).
+  window.addEventListener('error', function (e) {
+    var t = e && e.target;
+    if (!t || t.tagName !== 'SCRIPT' || !/\/assets\//.test(t.src || '')) return;
+    try { if (sessionStorage.getItem('mrbl-recarregou')) return; sessionStorage.setItem('mrbl-recarregou', '1'); } catch (x) { return; }
+    location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+  }, true);
+  window.addEventListener('load', function () { setTimeout(function () { try { sessionStorage.removeItem('mrbl-recarregou'); } catch (x) {} }, 15000); });
+</script>
 </head>
 <body>
 <header class="top">
