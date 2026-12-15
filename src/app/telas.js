@@ -3338,7 +3338,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     carregarExcel: () => loadJs(XLS), admin: ADMIN, fat: dados.fatHistorico || [], imp: CFG.dirFatImp,
     DRE_ANO: +DRE_MESES[0].slice(0, 4), dreData, histAno, parcInfo, chqSit, chqValor, abrirLanc: (k, id) => openLanc(k, id) });
   const RH = criarRh({ getS: () => S, view, render, act, toast, save, esc, money, dmy, dm, parse, iso, addDays, agora, quando, HOJE, cellVal, carregarExcel: () => loadJs(XLS) });
-  PCP = criarPcpSp({ getS: () => S, view, render, act, toast, api, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS,
+  PCP = criarPcpSp({ getS: () => S, admin: ADMIN, view, render, act, toast, api, esc, money, num, dm, dmy, iso, parse, addDays, agora, quando, HOJE, TODAY, pad, monday, parseVal, payFrom, AC, OFSUBS,
     salvarCom: (msg) => { msgPendente = msg; save(); } });
   let pcpIniciado = false, finIniciado = Array.isArray(dados.contas);
   if (carregadas.has('pcp')) { pcpIniciado = true; PCP.iniciar(); }

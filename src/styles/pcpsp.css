@@ -923,3 +923,7 @@ body.pcpx #modalHost .modal.fc-m{width:min(1180px,calc(100vw - 32px))}
 .fc-ck3 .fc-cr textarea{width:100%;min-width:0;min-height:40px;resize:vertical;font:inherit;border-color:#b00020}
 .fc-ck3 .fc-cr.fc-ptp{border:2px solid #b00020;background:#fff7f8}
 .fc-ck3 .fc-ptl{font-weight:600}
+
+/* QA 15/12/2026: sinais simples na lista do Acompanhamento e aviso de data acordada */
+body.pcpx .fa-flag{color:#B54708;font-weight:700;font-size:12px;white-space:normal;font-family:inherit}
+body.pcpx .fa-acw{display:block;margin-top:4px;color:#B54708;font-size:12px;font-weight:600;line-height:1.35}

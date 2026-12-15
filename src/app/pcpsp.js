@@ -332,13 +332,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // dias do card na etapa atual do Ploomes (a leitura guarda desde quando ele está nela)
   const facpDias = (pl) => (pl && pl.desde ? Math.max(0, Math.round((Date.parse(HOJE) - Date.parse(pl.desde)) / 864e5)) : null);
   const facpDiasCel = (pl) => { const d = facpDias(pl); return '<td class="r num' + (d != null && d >= 7 ? ' fa-late' : '') + '" title="Dias no estágio atual do Ploomes">' + (d == null ? '—' : d + (d === 1 ? ' dia' : ' dias')) + '</td>'; };
-  function facpEtapa(p){ if (p.entrega || p.entregaX) return 'ret'; return p.acordada && p.acordada < HOJE ? 'atr' : 'naof'; }
+  function facpEtapa(p){ if (p.entrega || p.entregaX) return 'ret'; if (p.acordada && p.acordada < HOJE) return 'atr'; return p.saida ? 'naof' : 'agu'; } // agu: alocado e ainda não chegou na assessoria (QA 15/12)
   // já está sendo produzido? pela etapa do card no Ploomes: antes da costura = ainda vai produzir; 17. Costura = em produção; 18 em diante = já produzido
   const FACP_PRD = { prod: 'Em produção', vai: 'Ainda vai produzir', feito: 'Já produzido' };
   function facpProd(p){ const x = facpPlo(p.os); if (!x || !x.ord) return ''; return x.ord >= 18 ? 'feito' : x.ord === 17 ? 'prod' : 'vai'; }
   function facpPloCel(p){ const x = facpPlo(p.os), k = facpProd(p); if (!x || !x.et) return '<span class="fa-mut">—</span>';
     return '<span class="fa-plet">' + esc(x.et) + '</span>' + (k ? '<span class="fa-prd p-' + k + '">' + FACP_PRD[k] + '</span>' : ''); }
-  const FACP_ET = { naof: 'Costurando no prazo', atr: 'Produção atrasada', ret: 'Entregue para o acabamento' }, FACP_ETC = { atr: 'c-late', naof: 'c-sent', ret: 'c-ok' }, FACP_ETR = { atr: 0, naof: 1, ret: 2 };
+  const FACP_ET = { naof: 'Costurando no prazo', agu: 'Aguardando chegada', atr: 'Produção atrasada', ret: 'Entregue para o acabamento' }, FACP_ETC = { atr: 'c-late', naof: 'c-sent', agu: 'c-open', ret: 'c-ok' }, FACP_ETR = { atr: 0, naof: 1, agu: 2, ret: 3 };
   function facpAlCmp(A, val){ const o = A.ord, rk = FACP_ETR;
     if (!o) return (a, b) => rk[facpEtapa(a)] - rk[facpEtapa(b)] || (a.acordada || '9').localeCompare(b.acordada || '9');
     const g = o.k === 'st' ? (p) => rk[facpEtapa(p)] : val[o.k], sg = o.d === 'desc' ? -1 : 1;
@@ -355,7 +355,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const pass = (p, sk) => Object.keys(val).every((k) => k === sk || !A[k].length || A[k].includes(val[k](p)));
     const ab = ab0.filter((p) => pass(p));
     view.facpAlOpc = {}; Object.keys(val).forEach((k) => { const vs = [...new Set(ab0.filter((p) => pass(p, k)).map(val[k]).filter(Boolean))];
-      view.facpAlOpc[k] = (k === 'st' ? ['naof', 'atr', 'ret'].filter((x) => vs.includes(x)) : k === 'plo' ? ['prod', 'vai', 'feito'].filter((x) => vs.includes(x)) : vs.sort((a, b) => typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true }))).map((v) => [v, valLab(k, v)]); });
+      view.facpAlOpc[k] = (k === 'st' ? ['naof', 'agu', 'atr', 'ret'].filter((x) => vs.includes(x)) : k === 'plo' ? ['prod', 'vai', 'feito'].filter((x) => vs.includes(x)) : vs.sort((a, b) => typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true }))).map((v) => [v, valLab(k, v)]); });
     // filtro em cada coluna da tabela do acompanhamento
     // filtro de cada coluna: botãozinho à esquerda do nome da coluna
     const FIC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
@@ -381,8 +381,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     // 3) acompanhamento dos alocados: cada linha tem o botão da próxima etapa
     const by = new Map(); ab.forEach((p) => { if (!by.has(p.oficina)) by.set(p.oficina, []); by.get(p.oficina).push(p); });
     const ofs = [...by.keys()].sort((a, b) => (A.ord && A.ord.k === 'of' && A.ord.d === 'desc' ? -1 : 1) * a.localeCompare(b, 'pt-BR'));
-    const nEt = { atr: 0, naof: 0, ret: 0 }; ab0.forEach((p) => nEt[facpEtapa(p)]++);
-    const etc = ['naof', 'atr', 'ret'].map((k) => '<button type="button" class="fa-etb' + (A.st.length === 1 && A.st[0] === k ? ' on' : '') + ' e-' + k + '" data-facp="alet:' + k + '"><b class="num">' + nEt[k] + '</b>' + FACP_ET[k] + (k === 'ret' ? ' (30 dias)' : '') + '</button>').join('');
+    const nEt = { atr: 0, naof: 0, agu: 0, ret: 0 }; ab0.forEach((p) => nEt[facpEtapa(p)]++);
+    const etc = ['naof', 'agu', 'atr', 'ret'].map((k) => '<button type="button" class="fa-etb' + (A.st.length === 1 && A.st[0] === k ? ' on' : '') + ' e-' + k + '" data-facp="alet:' + k + '"><b class="num">' + nEt[k] + '</b>' + FACP_ET[k] + (k === 'ret' ? ' (30 dias)' : '') + '</button>').join('');
     const ret = (p) => { const ls = facpLotes(p); if (!ls.length) return ''; const rec = facpRecebido(p), r = +p.retrab || 0, pend = facpPendConf(p).length;
       return ls.map((l) => (l.data ? dm(l.data) : 'sem data') + (ls.length > 1 || rec < (p.qtd || 0) ? ' · ' + int(l.qtd) + ' pç' : '')).join('<br>') +
         (rec < (p.qtd || 0) ? '<small class="fa-late">parcial: ' + int(rec) + ' de ' + int(p.qtd) + ' pç</small>' : '') +
@@ -402,7 +402,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (acv === 'gantt') h += hHead + '<div class="fa-acvg">' + facpGantt(ab) + '</div></section>';
     else h += hHead +
       '<table class="fa-tab fa-eq fa-acg"><colgroup><col style="width:6%"><col style="width:18%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>' + headF + '</tr></thead><tbody>' +
-      (L.length ? LP.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + fcBtn(p) + '</td><td>' + esc(p.cli) + '</td><td>' + esc(fcCanal(p) || '—') + '</td><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(p.oficina) + '" title="Ver o desempenho da assessoria">' + esc(p.oficina) + '</button>' + (p.bg ? '' : facpCheiaIco(p.oficina) + facpFUTag(p.oficina)) + '</td><td class="num">' + int(p.qtd) + '</td><td class="num">' + (p.saida ? dm(p.saida) : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td><td class="fa-plc">' + facpPloCel(p) + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
+      (L.length ? LP.map((p) => { const et = facpEtapa(p); return '<tr class="clk" data-facpid="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + fcBtn(p) + '</td><td>' + esc(p.cli) + '</td><td>' + esc(fcCanal(p) || '—') + '</td><td><button type="button" class="lnk fa-ofl" data-facp="hist:' + esc(p.oficina) + '" title="Ver o desempenho da assessoria">' + esc(p.oficina) + '</button>' + (p.bg ? '' : facpCheiaIco(p.oficina) + facpFUTag(p.oficina)) + '</td><td class="num">' + (+p.qtd > 0 ? int(p.qtd) : '<span class="fa-flag" title="Quantidade zerada: conferir a alocação">0 ⚠</span>') + '</td><td class="num">' + (p.saida ? dm(p.saida) : et === 'atr' ? '<span class="fa-flag" title="Data acordada passou e a chegada na assessoria não foi registrada">não registrada ⚠</span>' : '') + '</td><td class="num' + (et === 'atr' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : p.bg ? '—' : '<span class="fa-flag" title="Sem data acordada: não aparece como atrasado">sem data ⚠</span>') + '</td><td class="fa-plc">' + facpPloCel(p) + '</td><td><span class="chip ' + FACP_ETC[et] + '">' + FACP_ET[et] + '</span></td></tr>'; }).join('')
         : '<tr><td colspan="10" class="cpempty">Nenhum produto com esses filtros.</td></tr>') + '</tbody></table>' + acPager + '</section>';
     const sub = force || 'aloc'; return sub === 'acomp' ? h : hA;
   }
@@ -858,7 +858,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     b += facpModalExtra(p, !novo);
     const off = facpOff(p.os);
     if (off.length && novo) b += '<div class="cpalert lil"><b>Esta OS está no Off acabamento</b><span>Semana ' + esc(off.map((w) => w.label).join(', ')) + '.</span></div>';
-    const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })()) + '<button type="button" class="btn" data-facp="fichaped:' + esc(p.id) + '">Abrir ficha do produto</button>' + (FACP_ALOCAR.test(p.oficina || '') ? '' : '<button type="button" class="btn" data-fcost="' + esc(p.id) + '">Abrir ficha de costura</button>');
+    const esq = novo ? '' : view.facpDel ? '<span style="font-size:13px;color:var(--danger-ink)">Excluir de vez?</span><button type="button" class="btn del" data-facp="delok">Sim, excluir</button><button type="button" class="btn" data-facp="delno">Não</button>' : (ctx.admin ? '<button type="button" class="btn del ghost" data-facp="del">' + LIXO + 'Excluir</button>' : '') + ((() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<button type="button" class="btn" data-facp="realoc">↺ Realocar</button>' : ''; })()) + '<button type="button" class="btn" data-facp="fichaped:' + esc(p.id) + '">Abrir ficha do produto</button>' + (FACP_ALOCAR.test(p.oficina || '') ? '' : '<button type="button" class="btn" data-fcost="' + esc(p.id) + '">Abrir ficha de costura</button>');
     return cpShell('PCP', novo ? 'Novo pedido' : 'OS ' + esc(p.os) + ' · ' + esc(p.desc), '<div class="egrid cpg2' + (novo ? '' : ' fa-tlfit') + '"><div>' + b + '</div><div class="cpdir">' + (novo ? cpObs('fpeObs') : '') + (novo ? '' : (() => { const r = S.facp.find((x) => x.id === p.id); return r && !FACP_ALOCAR.test(r.oficina || '') ? '<div class="fa-pacao"><span>Próxima etapa</span>' + facpAcao(r) + '</div>' : ''; })()) + (novo ? '' : '<div class="fa-obsq"><textarea id="fpeObs" rows="2" placeholder="Nova observação (Enter registra na linha do tempo)"></textarea><button type="button" class="btn y sm" data-facp="obsok">Registrar</button></div>') + (novo ? '' : facpTlDual(p)) + '</div></div>', esq + '<span class="grow"></span>' + (!novo && view.facpCardVolta ? '<button type="button" class="btn" data-facp="cardvolta">‹ Voltar ao follow-up</button>' : '') + '<button type="button" class="btn' + (novo ? ' y' : '') + '" data-facp="salvar">' + (novo ? 'Adicionar' : 'Fechar') + '</button>', 'xwide' + (novo ? '' : ' fa-pmod'));
   }
   // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
@@ -984,7 +984,6 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const confAct = (msg, fn) => cpConfirma('Confirmar registro', 'Posso salvar esta informação? ' + msg, 'Sim, registrar', () => act(msg, fn), M.tipo === 'chg' ? 'fa-pnavy' : M.tipo === 'aca' ? 'y' : 'fa-btnok');
       if (!M.data) return cpErr('Preencha a data.'); if (M.data > HOJE) return cpErr('A data não pode ser no futuro.');
       if (M.tipo === 'chg' && !p.acordada && !M.acord) return cpErr('Informe a data acordada com a assessoria. Sem ela não dá para registrar a chegada.');
-      if (M.tipo === 'chg' && !p.acordada && M.acord < M.data) return cpErr('A data acordada não pode ser antes da chegada na assessoria.');
       if (M.tipo === 'chg') { confAct('OS ' + p.os + ': chegou na assessoria ' + p.oficina + ' em ' + dm(M.data) + '.', () => { p.saida = M.data; if (!p.acordada && M.acord) p.acordada = M.acord; cpLog(p, 'Chegou na assessoria ' + p.oficina + ' em ' + dmy(M.data) + (M.acord ? ' · data acordada ' + dmy(p.acordada) : '')); facpObsJunta(p, M.obs); facpMvFim(p); }); return; }
       if (M.tipo === 'aca') { if (p.saida && M.data < p.saida) return cpErr('A chegada no acabamento não pode ser antes da chegada na assessoria (' + dmy(p.saida) + ').');
         const rest = Math.max(0, (p.qtd || 0) - facpRecebido(p)), qt = cpParseQ(M.qt == null ? '' : M.qt);
@@ -1038,6 +1037,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         view.modal = null; view.facpAl = null; }); return; }
     if (a === 'del') { view.facpDel = false; view.modal = 'facpDel'; render(); return; }
     if (a === 'delno') { view.facpDel = false; view.modal = view.facpEd ? 'facp' : null; render(); return; }
+    if ((a === 'del' || a === 'delok') && !ctx.admin) return; // excluir OS: só administrador (QA 15/12)
     if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído do PCP.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
     if (a === 'obsok') { const p = view.facpEd, alvo = p && S.facp.find((x) => x.id === p.id), el = document.getElementById('fpeObs'), obs = ((el && el.value) || '').trim();
       if (!alvo) return; if (!obs) return cpErr('Escreva a observação antes de salvar.');
@@ -1101,6 +1101,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ofPloomesEnvia();
     chegadaJuntas();
     costuraEnvia();
+    acabamentoEnvia();
     comentEnvia();
   }
   // Cards do funil Produção -> pedidos. Card novo vira pedido (a alocar, se no Ploomes está ALOCAR); o que já existe no
@@ -1148,7 +1149,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         cpLog(its[0], 'Ploomes: corte real ' + int(its[0].qtd) + ' → ' + int(+d.qtd) + ' peças'); its[0].qtd = +d.qtd; n++;
       }
       if (+d.etapaOrd >= PLO_RET) its.forEach((p) => {
-        if (FACP_ALOCAR.test(p.oficina || '') || p.entrega || p.entregaX) return;
+        if (FACP_ALOCAR.test(p.oficina || '') || p.entrega || p.entregaX || (Array.isArray(p.chegadas) && p.chegadas.length)) return; // chegada parcial registrada: segue pelo sistema
         p.entregaX = true; cpLog(p, 'Ploomes: card em ' + (d.etapa || 'Acabamento') + ' (voltou da assessoria)'); n++;
       });
     });
@@ -1199,6 +1200,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (n) domAnt = fDom(); // o que veio do Ploomes não volta para o card
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       costuraEnvia(); // OS que já chegou na assessoria e o card ainda está antes de Costura
+      acabamentoEnvia(); // OS que já chegou no acabamento e o card ainda está antes de Acabamento
       if (forcar && !quieto) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
     }).catch((err) => { ploLendo = false; if ((forcar && !quieto) || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar && !quieto) render(); });
@@ -1659,6 +1661,34 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (foram.length) act(foram.length === 1 ? 'OS ' + (foram[0].its[0] || {}).os + ': card foi para ' + foram[0].x.etapa + ' no Ploomes (já chegou na assessoria).' : foram.length + ' cards foram para Costura no Ploomes (já chegaram na assessoria).', () => {
         foram.forEach(({ x, its }) => its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' porque a OS já chegou na assessoria (' + dmy(p.saida) + ')'))); });
       if (ruins.length) toast('Não consegui levar para Costura no Ploomes: ' + ruins.join('; '), false);
+    }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
+  }
+  // =====================================================================
+  // Chegou no acabamento -> card vai para 18. Acabamento no Ploomes (pedido do Lucca, QA 15/12/2026)
+  // Só quando todas as partes da OS (alocadas, nenhuma a alocar) já têm chegada no acabamento; grava o "Início do
+  // acabamento" (a primeira chegada) se o card ainda não tiver. Só para frente; não mexe em Faturados.
+  // =====================================================================
+  const acabTentou = {};
+  function acabamentoEnvia(){
+    const s = ctx.getS(); if (!s.pcp || !(s.pcpPlo || []).length) return;
+    const itens = [], quem = {};
+    (s.pcpPlo || []).forEach((d) => { const k = String(d.deal || ''), ord = +d.etapaOrd || 0; if (!k || !ord || ord >= PLO_RET || acabTentou[k] || +d.status === 2) return;
+      const todos = (s.facp || []).filter((p) => String(p.deal || '') === k && !p.fora);
+      if (!todos.length || todos.some((p) => FACP_ALOCAR.test(p.oficina || ''))) return;
+      if (!todos.every((p) => facpLotes(p).some((l) => l.data))) return;
+      const ini = d.acabIni || todos.map((p) => facpLotes(p).filter((l) => l.data).map((l) => l.data).sort()[0]).sort()[0];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || ini > HOJE) return;
+      acabTentou[k] = 1; quem[k] = { its: todos, ini }; itens.push({ deal: k, datas: { acabIni: ini } }); });
+    if (!itens.length) return;
+    itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+      const foram = [], ruins = [];
+      (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
+        if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
+        if (x.etapaOrd >= PLO_RET && !x.erroEtapa) foram.push({ x, q }); else ruins.push('OS ' + (q.its[0] ? q.its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+      if (foram.length) act(foram.length === 1 ? 'OS ' + (foram[0].q.its[0] || {}).os + ': card foi para ' + foram[0].x.etapa + ' no Ploomes (chegou no acabamento).' : foram.length + ' cards foram para Acabamento no Ploomes (chegaram no acabamento).', () => {
+        foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' porque a OS chegou no acabamento (' + dmy(q.ini) + ')'))); });
+      if (ruins.length) toast('Não consegui levar para Acabamento no Ploomes: ' + ruins.join('; '), false);
     }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
   }
   // =====================================================================
@@ -2123,7 +2153,6 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const sem = FC_PARTES.filter(([k]) => { const P = (F.partes || {})[k] || {}; return P.st === 'parcial' && !String(P.obs || '').trim(); });
     if (sem.length) return cpErr('Escreva o que falta entregar do ' + sem.map(([, l]) => l.toLowerCase()).join(' e do ') + '.');
     const ini = p.saida || (F.ini || ''); if (ini && ini > HOJE) return cpErr('O início da costura não pode ser no futuro.');
-    if (!p.saida && ini && p.acordada && p.acordada < ini) return cpErr('O início da costura não pode ser depois da data acordada (' + dmy(p.acordada) + ').');
     const sn = { em: agora(), quem: S.user, os: D.ps.map((x) => x.os), ids: D.ps.map((x) => x.id), prod: String(F.prod).trim(), of: p.bg ? 'BRAGANÇA' : p.oficina, qtd: D.qtd, mo, tot, pago: D.pago,
       ini, acord: p.acordada || '', nAlt: D.nAlt, ent: D.ent, tams: D.tams, linhas: D.L.map((l) => ({ id: l.x.id, lab: l.lab, m: l.m, tot: l.tot })), ck: Object.assign({}, F.ck), obs: Object.assign({}, F.obs),
       partes: FC_PARTES.reduce((o, [k]) => { const P = (F.partes || {})[k] || {}; o[k] = { st: P.st || '', obs: P.st === 'parcial' ? String(P.obs || '').trim() : '' }; return o; }, {}),
@@ -2171,7 +2200,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   window.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-aljunto]'); if (!t) return; e.stopPropagation(); e.preventDefault();
     const ids = t.dataset.aljunto.split(','); facpAlAbrir(ids[0]); if (view.facpAl) { view.facpAl.junto = ids.slice(1); render(); } }, true);
   const alIniCampo = (A) => '<label class="ffv"><span>Início da costura <small class="fc-mut">(opcional)</small></span><input type="date" id="fal_saida" max="' + HOJE + '" value="' + esc(A.saida || '') + '" title="Se já chegou na assessoria. Pode preencher depois."></label>';
-  const alIniErro = (A) => !A.saida ? '' : A.saida > HOJE ? 'O início da costura não pode ser no futuro.' : A.acordada && A.acordada < A.saida ? 'O início da costura não pode ser depois da data acordada.' : '';
+  const alIniErro = (A) => !A.saida ? '' : A.saida > HOJE ? 'O início da costura não pode ser no futuro.' : ''; // data acordada antes do início é permitida, só sinalizada (QA 15/12)
   function alIniAplica(x, A){ if (!A.saida || x.saida) return; x.saida = A.saida; cpLog(x, 'Chegou na assessoria ' + x.oficina + ' em ' + dmy(A.saida) + ' (registrado na alocação)'); }
   function alJuntoBox(A){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === A.id); if (!p) return ''; const j = alJuntos(p); if (!j.length) return '';
     const on = A.junto || []; return '<div class="fa-jbox"><span>Mesma referência <b>' + esc(p.refStoffa) + '</b> também a alocar — vai junto, inteira, para a mesma assessoria, data acordada e mão de obra:</span>' +
@@ -2196,8 +2225,24 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       sort: { get: () => A.ord && A.ord.k === k ? A.ord.d : '', set: (d) => { A.ord = A.ord && A.ord.k === k && A.ord.d === d ? null : { k, d }; } } }; }
     return null;
   }
+  // =====================================================================
+  // Data acordada no passado ou antes da chegada na assessoria: permitido, mas sinalizado ao preencher (QA 15/12/2026)
+  // =====================================================================
+  const ACW_CAMPOS = [['fal_acord', 'fal_saida'], ['fpe_acord2', 'fpe_saida2'], ['fpe_acordada', 'fpe_saida'], ['fmv_acord', 'fmv_data']];
+  const acwTexto = (acord, cheg) => { const av = [];
+    if (acord && acord < HOJE) av.push('A data acordada já passou: o pedido vai aparecer como atrasado.');
+    if (acord && cheg && acord < cheg) av.push('A data acordada é antes da chegada na assessoria (' + dmy(cheg) + ').');
+    return av.join(' '); };
+  function acwCheck(){ const host = document.getElementById('modalHost'); if (!host) return;
+    ACW_CAMPOS.forEach(([ac, ch]) => { const i = host.querySelector('#' + ac); if (!i) return;
+      const c = host.querySelector('#' + ch), t = acwTexto(i.value, c ? c.value : '');
+      let w = i.parentElement.querySelector('.fa-acw[data-acw="' + ac + '"]');
+      if (!t) { if (w) w.remove(); return; }
+      if (!w) { w = document.createElement('small'); w.className = 'fa-acw'; w.dataset.acw = ac; w.setAttribute('role', 'status'); i.insertAdjacentElement('afterend', w); }
+      w.textContent = '⚠ ' + t; }); }
+  ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { const id = e.target && e.target.id; if (!id || !ACW_CAMPOS.some((x) => x.includes(id))) return; acwCheck(); setTimeout(acwCheck, 60); }));
   return {
-    telas: PCPSP_TELAS, msfDef,
+    telas: PCPSP_TELAS, msfDef, acwTexto,
     // link direto (15/12/2026): abre o card do pedido e diz qual pedido está aberto
     abrirPedido(id){ const p = (ctx.getS().facp || []).find((x) => x.id === id); if (!p) return false; view.facpCardVolta = null; view.facpEd = JSON.parse(JSON.stringify(p)); view.facpDel = false; view.modal = 'facp'; render(); return true; },
     itemAtual: () => (view.modal === 'facp' && view.facpEd && view.facpEd.id ? view.facpEd.id : null),
