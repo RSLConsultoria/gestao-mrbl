@@ -1100,6 +1100,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     })));
     s.pcpFU = rows;
     ofPloomesEnvia();
+    costuraEnvia();
     comentEnvia();
   }
   // Cards do funil Produção -> pedidos. Card novo vira pedido (a alocar, se no Ploomes está ALOCAR); o que já existe no
@@ -1184,6 +1185,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const n = ploSincroniza();
       if (n) domAnt = fDom(); // o que veio do Ploomes não volta para o card
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
+      costuraEnvia(); // OS que já chegou na assessoria e o card ainda está antes de Costura
       if (forcar && !quieto) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
     }).catch((err) => { ploLendo = false; if ((forcar && !quieto) || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar && !quieto) render(); });
@@ -1557,6 +1559,34 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
 
 
+
+  // =====================================================================
+  // Chegou na assessoria => card vai para "17. Costura" no Ploomes (pedido do Lucca, 15/12: "se já chegou lá na oficina,
+  // ele não pode estar mais no estágio de corte"). Vale para qualquer caminho que registra a chegada (botão da próxima
+  // etapa, alocação com data de chegada, edição do card). Só para frente; a data "Início costura" do card é a do Ploomes,
+  // se já tiver, senão a chegada registrada no sistema. Se o Ploomes recusar, avisa uma vez e não insiste nesta sessão.
+  // =====================================================================
+  const PLO_COSTURA = 17, costuraTentou = {};
+  function costuraEnvia(){
+    const s = ctx.getS(); if (!s.pcp || !(s.pcpPlo || []).length) return;
+    const itens = [], quem = {};
+    (s.pcpPlo || []).forEach((d) => { const k = String(d.deal || ''), ord = +d.etapaOrd || 0; if (!k || !ord || ord >= PLO_COSTURA || costuraTentou[k]) return;
+      const its = (s.facp || []).filter((p) => String(p.deal || '') === k && p.saida && !p.fora && !FACP_ALOCAR.test(p.oficina || ''));
+      if (!its.length) return; const ini = d.inicio || its.map((p) => p.saida).sort()[0];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || ini > HOJE) return;
+      costuraTentou[k] = 1; quem[k] = its; itens.push({ deal: k, datas: { inicio: ini } }); });
+    if (!itens.length) return;
+    itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+      const foram = [], ruins = [];
+      (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), its = quem[String(x.deal)] || [];
+        if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
+        if (x.etapaOrd >= PLO_COSTURA && !x.erroEtapa) foram.push({ x, its }); else ruins.push('OS ' + (its[0] ? its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+      if (foram.length) act(foram.length === 1 ? 'OS ' + (foram[0].its[0] || {}).os + ': card foi para ' + foram[0].x.etapa + ' no Ploomes (já chegou na assessoria).' : foram.length + ' cards foram para Costura no Ploomes (já chegaram na assessoria).', () => {
+        foram.forEach(({ x, its }) => its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' porque a OS já chegou na assessoria (' + dmy(p.saida) + ')'))); });
+      if (ruins.length) toast('Não consegui levar para Costura no Ploomes: ' + ruins.join('; '), false);
+    }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
+  }
   // =====================================================================
   // Comentários feitos no sistema -> registro de interação no card do Ploomes (pedido do Lucca, 03/12)
   // Vão os registros da linha do tempo que têm texto escrito por alguém (observação, follow-up, motivo de alteração de
@@ -1880,8 +1910,15 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // e o que foi gerado fica salvo no pedido (histórico + linha do tempo). Produção e pré-produção da mesma referência
   // MRBL na mesma assessoria saem numa ficha só, uma linha de grade para cada OS.
   // =====================================================================
-  const FC_CHECK = [['piloto', 'Peça piloto'], ['gabarito', 'Gabarito'], ['corte', 'Corte completo'], ['aviam', 'Aviamento completo'], ['base', 'Peça base'], ['tabela', 'Tabela medida'], ['parcial', 'Parcial'], ['falta', 'Falta entregar']];
-  const FC_OBS = { parcial: 1, falta: 1 };
+  const FC_CHECK = [['piloto', 'Peça piloto'], ['gabarito', 'Gabarito'], ['base', 'Peça base'], ['tabela', 'Tabela medida']];
+  const FC_OBS = {};
+  // corte e aviamento: COMPLETO ou PARCIAL; parcial leva o que falta entregar (pedido do Lucca, 15/12)
+  const FC_PARTES = [['corte', 'Corte'], ['aviam', 'Aviamento']];
+  // fichas antigas (antes de 15/12 13h40) tinham "Corte completo"/"Aviamento completo" e "Parcial"/"Falta entregar" soltos
+  function fcParteDe(u, k){ if (u && u.partes && u.partes[k]) return Object.assign({}, u.partes[k]); if (!u) return { st: '', obs: '' };
+    if (u.ck && u.ck[k]) return { st: 'completo', obs: '' }; const ob = [u.obs && u.obs.parcial, u.obs && u.obs.falta].filter(Boolean).join(' · ');
+    return { st: u.ck && (u.ck.parcial || u.ck.falta) ? 'parcial' : '', obs: ob }; }
+  const fcArq = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   const FC_POLITICA = ['QUALQUER FALTA DE AVIAMENTO DEVE SER RECLAMADA AO ENCARREGADO NO PRAZO MÁXIMO DE 5 DIAS.',
     'TODA PRODUÇÃO DEVE SER ENTREGUES SEM OS SELOS DA ETIQUETAGEM E COM ARREMATES DE LINHA/FIO. O NÃO CUMPRIMENTO GERA DESCONTO DE R$ 2,50 POR PEÇA NÃO LIMPA(SEM SELO) E ARREMATADA.',
     'ATRASOS NA DATA ACORDADA, GERAM ATRASOS NO PRAZO DO PAGAMENTO, A CADA DIA DE ATRASO NA ENTREGA SÃO 5 DIAS DE ATRASO NO PAGAMENTO. ASSIM COMO ADIANTAMENTO NO PRAZO DA ENTREGA GERAM ADIANTAMENTO NO PRAZO DO PAGAMENTO.',
@@ -1904,7 +1941,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function fcAbrir(id){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === id); if (!p) return;
     if (FACP_ALOCAR.test(p.oficina || '') || !p.oficina) return cpErr('Aloque a OS numa assessoria antes de gerar a ficha de costura.');
     const ps = fcGrupo(p), u = (p.fcost || [])[(p.fcost || []).length - 1] || null;
-    view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck) : {}, obs: u ? Object.assign({}, u.obs) : {},
+    view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck) : {}, obs: u ? Object.assign({}, u.obs) : {}, partes: { corte: fcParteDe(u, 'corte'), aviam: fcParteDe(u, 'aviam') }, ini: p.saida || '',
       gr: u ? (u.linhas || []).reduce((o, l) => { if (l.id && Object.keys(l.m || {}).length) o[l.id] = Object.assign({}, l.m); return o; }, {}) : {},
       gt: u ? (u.linhas || []).reduce((o, l) => { if (l.id && !Object.keys(l.m || {}).length) o[l.id] = l.tot; return o; }, {}) : {},
       volta: view.modal === 'facp' ? 'facp' : null };
@@ -1912,6 +1949,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function fcLer(){ const F = view.fcost; if (!F) return; const g = (id) => document.getElementById(id);
     if (g('fc_prod')) F.prod = g('fc_prod').value; if (g('fc_mo')) F.mo = g('fc_mo').value; if (g('fc_tot')) F.tot = g('fc_tot').value;
     FC_CHECK.forEach(([k]) => { const c = g('fc_ck_' + k); if (c) F.ck[k] = c.checked; const o = g('fc_obs_' + k); if (o) F.obs[k] = o.value; });
+    F.partes = F.partes || {}; FC_PARTES.forEach(([k]) => { const P = F.partes[k] = F.partes[k] || { st: '', obs: '' }; const r = document.querySelector('input[name="fc_pt_' + k + '"]:checked'); if (r) P.st = r.value; const o = g('fc_ptobs_' + k); if (o) P.obs = o.value; });
+    if (g('fc_ini')) F.ini = g('fc_ini').value;
     document.querySelectorAll('[data-fcg]').forEach((i) => { const [id, tm] = i.dataset.fcg.split('|'), v = cpParseQ(i.value || '0'); (F.gr = F.gr || {})[id] = F.gr[id] || {}; F.gr[id][tm] = isNaN(v) ? 0 : v; });
     document.querySelectorAll('[data-fct]').forEach((i) => { const v = cpParseQ(i.value || '0'); (F.gt = F.gt || {})[i.dataset.fct] = isNaN(v) ? 0 : v; });
     const sel = [...document.querySelectorAll('[data-fcinc]')]; if (sel.length) F.ids = [F.ids[0]].concat(sel.filter((c) => c.checked).map((c) => c.dataset.fcinc)); }
@@ -1940,7 +1979,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const b = '<section class="cpbox"><div class="fc-g2">' +
       '<label class="ffv fc-wide"><span>Produto</span><input id="fc_prod" value="' + esc(F.prod || '') + '" autocomplete="off"></label>' + info('Oficina', esc(p.bg ? 'BRAGANÇA' : p.oficina)) +
       info('Quantidade', int(D.qtd) + ' pç') + '<label class="ffv"><span>Valor MO (R$/peça)</span><input id="fc_mo" inputmode="decimal" class="r num" value="' + esc(F.mo || '') + '" placeholder="0,00"></label>' +
-      info('Início costura', p.saida ? dmy(p.saida) : '<span class="fc-mut">quando marcar que chegou na assessoria</span>') +
+      (p.saida ? info('Início costura', dmy(p.saida)) : '<label class="ffv"><span>Início costura (chegou na assessoria)</span><input type="date" id="fc_ini" max="' + HOJE + '" value="' + esc(F.ini || '') + '"><small class="fa-moint">Ao gerar, fica registrado como chegada na assessoria e o card vai para Costura no Ploomes</small></label>') +
       info('Data acordada', (p.acordada ? dmy(p.acordada) : '—') + (D.nAlt ? ' <span class="chip c-warn">alterada ' + D.nAlt + (D.nAlt === 1 ? ' vez' : ' vezes') + '</span>' : '')) +
       info('Data entregue', D.ent ? dmy(D.ent) : '<span class="fc-mut">depois da entrega</span>') + '</div></section>' +
       '<section class="cpbox"><h3 class="cph3">Grade enviada</h3>' + inc + grade + '<p class="cphint">A quantidade da ficha é a soma da grade: mude os tamanhos para mudar a quantidade. Isso vale só para a ficha; a OS no sistema e no Ploomes não muda.</p></section>' +
@@ -1948,6 +1987,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '<label class="ffv"><span>Valor total acordado (R$)</span><input id="fc_tot" inputmode="decimal" class="r num" value="' + esc(F.tot || '') + '" placeholder="' + (D.sug != null ? esc(num(D.sug)) : '0,00') + '">' +
       (D.sug != null ? '<small class="fa-moint">Sugestão: ' + money(D.sug) + ' (MO × quantidade) · <button type="button" class="lnk" data-fcsug="1">usar sugestão</button></small>' : '<small class="fa-moint">Preencha o valor MO para ver a sugestão</small>') + '</label>' +
       info('Valor pago', D.pago != null ? money(D.pago) : '<span class="fc-mut">aparece depois do pagamento</span>') + '</div></section>' +
+      '<section class="cpbox fc-pts">' + FC_PARTES.map(([k, l]) => { const P = (F.partes || {})[k] || {};
+        return '<div class="fc-pt' + (P.st === 'parcial' ? ' fc-ptp' : '') + '"><h3 class="cph3">' + l.toUpperCase() + '</h3><div class="fc-ptop">' +
+          [['completo', 'Completo'], ['parcial', 'Parcial']].map(([v, lv]) => '<label><input type="radio" name="fc_pt_' + k + '" value="' + v + '"' + (P.st === v ? ' checked' : '') + ' data-fcpt="1"> ' + lv + '</label>').join('') + '</div>' +
+          (P.st === 'parcial' ? '<label class="ffv"><span>Falta entregar</span><textarea id="fc_ptobs_' + k + '" rows="3" placeholder="O que falta do ' + l.toLowerCase() + '">' + esc(P.obs || '') + '</textarea></label>' : '') + '</div>'; }).join('') + '</section>' +
       '<section class="cpbox"><h3 class="cph3">Conferência</h3>' + ck + '</section>' +
       '<section class="fc-pol"><h3>Política de alocação</h3><ul>' + FC_POLITICA.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></section>' + hist;
     return cpShell('PCP · Ficha de costura', 'OS ' + esc(D.ps.map((x) => x.os).join(' + ')) + ' · ' + esc(p.bg ? 'BRAGANÇA' : p.oficina),
@@ -1960,12 +2003,14 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       sn.linhas.map((l) => '<tr><td class="l">' + e(l.lab) + '</td>' + sn.tams.map((t) => '<td>' + (l.m[t] ? int(l.m[t]) : '') + '</td>').join('') + '<td><b>' + int(l.tot) + '</b></td></tr>').join('') +
       '<tr class="t"><td class="l">TOTAL</td>' + sn.tams.map((t) => '<td>' + int(sn.linhas.reduce((a, l) => a + (+l.m[t] || 0), 0)) + '</td>').join('') + '<td>' + int(sn.qtd) + '</td></tr></table>';
     const ck = FC_CHECK.map(([k, l]) => '<div class="c"><span class="bx">' + (sn.ck[k] ? '✓' : '') + '</span><span>' + l.toUpperCase() + (sn.ck[k] ? ' · SIM' : ' · NÃO') + (FC_OBS[k] && sn.obs[k] ? '<em>' + e(sn.obs[k]) + '</em>' : '') + '</span></div>').join('');
-    return '<!doctype html><html><head><meta charset="utf-8"><title>Ficha de costura OS ' + e(sn.os.join(' + ')) + '</title><style>' +
-      '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#111;margin:0}' +
+    return '<!doctype html><html><head><meta charset="utf-8"><title>' + e(sn.arq || ('Ficha de costura OS ' + sn.os.join(' + '))) + '</title><style>' +
+      '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0}body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#111;padding:14mm 14mm 12mm}' +
+      '.pts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.pt{border:1px solid #111;padding:8px 10px}.pt h3{margin:0 0 6px;font-size:12px;letter-spacing:.05em}.pt .op{display:flex;gap:22px}' +
+      '.pt.par{border:2px solid #b00020}.fe{margin-top:8px;background:#fde8eb;border-left:4px solid #b00020;padding:6px 8px}.fe b{display:block;color:#b00020;font-size:10.5px;letter-spacing:.04em}.fe div{font-size:12px;font-weight:700;white-space:pre-wrap;margin-top:2px}' +
       'h1{font-size:20px;margin:0 0 10px;text-align:center;letter-spacing:.06em;border:1.5px solid #111;padding:8px}' +
       'table{border-collapse:collapse;width:100%;margin-bottom:8px}td,th{border:1px solid #111;padding:5px 6px}th{background:#e6e6e6;font-size:10px;text-transform:uppercase}' +
       '.k{background:#e6e6e6;font-weight:700;font-size:10px;text-transform:uppercase;width:18%}.g td,.g th{text-align:center}.g td.l{text-align:left}.g .t td{font-weight:700;background:#f2f2f2}' +
-      '.sec{font-weight:700;text-align:center;margin:10px 0 4px;letter-spacing:.05em}.cks{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:6px 24px;border:1px solid #111;padding:10px;margin-bottom:8px}' +
+      '.sec{font-weight:700;text-align:center;margin:10px 0 4px;letter-spacing:.05em}.cks{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,auto);grid-auto-flow:column;gap:6px 24px;border:1px solid #111;padding:10px;margin-bottom:8px}' +
       '.c{display:flex;gap:8px;align-items:flex-start}.bx{width:14px;height:14px;border:1.5px solid #111;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}.c em{display:block;font-style:normal;color:#444;font-size:10px}' +
       '.pol{background:#fff5cc;border:1.5px solid #111;padding:8px 10px}.pol h2{font-size:12px;text-align:center;margin:0 0 6px;font-style:italic}.pol p{margin:0 0 6px;font-weight:700;font-size:10.5px}' +
       '.rod{margin-top:8px;font-size:9px;color:#555;text-align:right}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>' +
@@ -1975,37 +2020,48 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '<tr><td class="k">Início costura</td><td>' + (sn.ini ? dmy(sn.ini) : '') + '</td><td class="k">Data acordada</td><td>' + (sn.acord ? dmy(sn.acord) : '') + (sn.nAlt ? ' <small>(alterada ' + sn.nAlt + 'x)</small>' : '') + '</td><td class="k">Data entregue</td><td>' + (sn.ent ? dmy(sn.ent) : '') + '</td></tr></table>' +
       '<div class="sec">GRADE ENVIADA</div>' + gr +
       '<table><tr><td class="k">Valor total acordado</td><td><b>' + m(sn.tot) + '</b></td><td class="k">Valor pago</td><td>' + m(sn.pago) + '</td></tr></table>' +
+      '<div class="pts">' + FC_PARTES.map(([k, l]) => { const P = (sn.partes || {})[k] || fcParteDe(sn, k);
+        return '<div class="pt' + (P.st === 'parcial' ? ' par' : '') + '"><h3>' + l.toUpperCase() + '</h3><div class="op">' + [['completo', 'COMPLETO'], ['parcial', 'PARCIAL']].map(([v, lv]) => '<div class="c"><span class="bx">' + (P.st === v ? '✓' : '') + '</span><span>' + lv + '</span></div>').join('') + '</div>' +
+          (P.st === 'parcial' && P.obs ? '<div class="fe"><b>FALTA ENTREGAR</b><div>' + e(P.obs) + '</div></div>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="cks">' + ck + '</div>' +
       '<div class="pol"><h2>POLÍTICA DE ALOCAÇÃO</h2>' + FC_POLITICA.map((t) => '<p>- ' + e(t) + '</p>').join('') + '</div>' +
-      '<div class="rod">Gerada em ' + e(dmy(String(sn.em).slice(0, 10))) + ' ' + e(String(sn.em).slice(11, 16)) + ' por ' + e(sn.quem || '') + '</div></body></html>';
+      '</body></html>';
   }
-  function fcImprimir(html){ let f = document.getElementById('fcPrintIf'); if (f) f.remove(); f = document.createElement('iframe'); f.id = 'fcPrintIf';
+  function fcImprimir(html, arq){ const tit0 = document.title; if (arq) document.title = arq; const volta = () => { document.title = tit0; window.removeEventListener('afterprint', volta); };
+    window.addEventListener('afterprint', volta); setTimeout(volta, 60000); let f = document.getElementById('fcPrintIf'); if (f) f.remove(); f = document.createElement('iframe'); f.id = 'fcPrintIf';
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
-    const d = f.contentWindow.document; d.open(); d.write(html); d.close(); setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { cpErr('Não deu para abrir a impressão: ' + e.message); } }, 300); }
+    const d = f.contentWindow.document; d.open(); d.write(html); d.close(); setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(volta, 1500); } catch (e) { volta(); cpErr('Não deu para abrir a impressão: ' + e.message); } }, 300); }
   function fcGerar(){ fcLer(); const F = view.fcost, D = fcDados(), p = D.p; if (!p) return;
     const mo = String(F.mo || '').trim() === '' ? null : D.mo, tot = String(F.tot || '').trim() === '' ? null : parseVal(String(F.tot));
     if (mo != null && (isNaN(mo) || mo < 0)) return cpErr('Valor MO inválido. Use só números, ex.: 32,50.');
     if (tot != null && (isNaN(tot) || tot < 0)) return cpErr('Valor total acordado inválido. Use só números, ex.: 3.250,00.');
     if (!String(F.prod || '').trim()) return cpErr('Preencha o produto.');
+    const sem = FC_PARTES.filter(([k]) => { const P = (F.partes || {})[k] || {}; return P.st === 'parcial' && !String(P.obs || '').trim(); });
+    if (sem.length) return cpErr('Escreva o que falta entregar do ' + sem.map(([, l]) => l.toLowerCase()).join(' e do ') + '.');
+    const ini = p.saida || (F.ini || ''); if (ini && ini > HOJE) return cpErr('O início da costura não pode ser no futuro.');
+    if (!p.saida && ini && p.acordada && p.acordada < ini) return cpErr('O início da costura não pode ser depois da data acordada (' + dmy(p.acordada) + ').');
     const sn = { em: agora(), quem: S.user, os: D.ps.map((x) => x.os), ids: D.ps.map((x) => x.id), prod: String(F.prod).trim(), of: p.bg ? 'BRAGANÇA' : p.oficina, qtd: D.qtd, mo, tot, pago: D.pago,
-      ini: p.saida || '', acord: p.acordada || '', nAlt: D.nAlt, ent: D.ent, tams: D.tams, linhas: D.L.map((l) => ({ id: l.x.id, lab: l.lab, m: l.m, tot: l.tot })), ck: Object.assign({}, F.ck), obs: Object.assign({}, F.obs) };
-    fcImprimir(fcDoc(sn));
+      ini, acord: p.acordada || '', nAlt: D.nAlt, ent: D.ent, tams: D.tams, linhas: D.L.map((l) => ({ id: l.x.id, lab: l.lab, m: l.m, tot: l.tot })), ck: Object.assign({}, F.ck), obs: Object.assign({}, F.obs),
+      partes: FC_PARTES.reduce((o, [k]) => { const P = (F.partes || {})[k] || {}; o[k] = { st: P.st || '', obs: P.st === 'parcial' ? String(P.obs || '').trim() : '' }; return o; }, {}),
+      arq: fcArq((p.bg ? 'BRAGANÇA' : p.oficina) + ' - ' + (p.desc || F.prod)) };
+    fcImprimir(fcDoc(sn), sn.arq);
     const r2m = (v) => (v == null ? null : Math.round(v * 100) / 100);
     act('Ficha de costura gerada: OS ' + sn.os.join(' + ') + ' · ' + sn.of + '.', () => { const s = ctx.getS();
       sn.ids.forEach((id) => { const x = (s.facp || []).find((y) => y.id === id); if (!x) return;
         if (mo != null && r2m(mo) !== r2m(x.mo == null || x.mo === '' ? null : +x.mo)) { cpLog(x, 'Valor pago por peça: ' + (x.mo != null && x.mo !== '' ? money(+x.mo) : '—') + ' → ' + money(mo) + ' (na ficha de costura)'); x.mo = mo; }
+        if (!x.saida && ini) { x.saida = ini; cpLog(x, 'Chegou na assessoria ' + x.oficina + ' em ' + dmy(ini) + ' (registrado na ficha de costura)'); }
         (x.fcost = x.fcost || []).push(sn);
         cpLog(x, 'Ficha de costura gerada · ' + sn.of + ' · ' + int(sn.qtd) + ' pç' + (sn.os.length > 1 ? ' (OS ' + sn.os.join(' + ') + ')' : '') + (tot != null ? ' · total acordado ' + money(tot) : '')); });
       view.modal = F.volta || null; if (F.volta) view.facpEd = JSON.parse(JSON.stringify(p)); view.fcost = null; }); }
   // a mesma ficha de novo, como foi gerada (histórico)
-  function fcReimprimir(id, i){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === id), sn = p && (p.fcost || [])[+i]; if (sn) fcImprimir(fcDoc(sn)); }
+  function fcReimprimir(id, i){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === id), sn = p && (p.fcost || [])[+i]; if (sn) fcImprimir(fcDoc(sn), sn.arq || fcArq(sn.of + ' - ' + sn.prod)); }
   window.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-fcost],[data-fcgerar],[data-fcsug],[data-fcvolta],[data-fcre]'); if (!t) return; e.stopPropagation(); e.preventDefault();
     if (t.dataset.fcost) { fcAbrir(t.dataset.fcost); return; }
     if (t.dataset.fcgerar) { fcGerar(); return; }
     if (t.dataset.fcre) { const [id, i] = t.dataset.fcre.split('|'); fcReimprimir(id, i); return; }
     if (t.dataset.fcsug) { fcLer(); const D = fcDados(); if (D.sug != null) view.fcost.tot = num(D.sug); render(); return; }
     if (t.dataset.fcvolta) { fcLer(); view.modal = 'facp'; render(); } }, true);
-  document.addEventListener('change', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && e.target.dataset.fcinc != null) { fcLer(); render(); } });
+  document.addEventListener('change', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcinc != null || e.target.dataset.fcpt != null)) { fcLer(); render(); } });
   document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcg != null || e.target.dataset.fct != null)) { fcLer(); cpRerender(e.target.id); } });
   document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.id === 'fc_mo') { fcLer(); const D = fcDados(), el = document.getElementById('fc_tot'); if (el && D.sug != null) el.placeholder = num(D.sug); } });
   // linha do Acompanhamento e card da OS: botão e situação da ficha
