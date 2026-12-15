@@ -15,8 +15,10 @@ function carregarExcelJS() {
   return new Promise((ok, falha) => { const s = document.createElement('script'); s.src = EXCELJS; s.onload = () => ok(window.ExcelJS); s.onerror = () => falha(new Error('Não consegui carregar o leitor de Excel.')); document.head.appendChild(s); });
 }
 
+// Só quando o Financeiro foi lido e veio vazio. Com o carregamento por partes (15/12/2026) a abertura traz só a base
+// (sem contas): "não veio" não é "planilha vazia".
 export function precisaCarga(dados) {
-  return !!dados.admin && !(dados.contas || []).length && !(dados.saidas || []).length && !(dados.entradas || []).length;
+  return !!dados.admin && Array.isArray(dados.contas) && !dados.contas.length && !(dados.saidas || []).length && !(dados.entradas || []).length;
 }
 
 export function montarCarga(host, { api, aoConcluir, excel = carregarExcelJS, hoje = hojeLocal }) {

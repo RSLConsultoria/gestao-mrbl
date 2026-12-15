@@ -12,6 +12,7 @@ describe('carga inicial', () => {
   it('aparece só para administrador com a planilha vazia', () => {
     expect(precisaCarga({ admin: true, contas: [], saidas: [], entradas: [] })).toBe(true);
     expect(precisaCarga({ admin: false, contas: [], saidas: [], entradas: [] })).toBe(false);
+    expect(precisaCarga({ admin: true, partes: [] })).toBe(false); // abertura só com a base: contas ainda não vieram
     expect(precisaCarga({ admin: true, contas: [{ id: 'c1' }], saidas: [], entradas: [] })).toBe(false);
   });
   it('com só o complemento .json, mostra o resumo e envia', async () => {
