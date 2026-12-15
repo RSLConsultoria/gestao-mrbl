@@ -1318,6 +1318,24 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     });
   }
   const fOculto = (x) => /display\s*:\s*none/i.test(x.getAttribute('style') || '');
+  // roda dentro da ficha (iframe/PDF): página extra que só caberia com letra muito pequena (menos de 80%) continua numa
+  // folha nova, com o mesmo cabeçalho e "(continuação)" na faixa; as tabelas não se partem no meio.
+  function fichaDividir(){
+    var fila = [].slice.call(document.querySelectorAll('.pg.ext'));
+    while (fila.length) {
+      var pg = fila.shift(), i = pg.querySelector('.in'), cp = pg.querySelector('.cp');
+      if (!i || !cp) continue;
+      var H = pg.clientHeight - 2 * parseFloat(getComputedStyle(pg).paddingTop) - 2;
+      i.style.setProperty('--fs', 0.8);
+      if (i.scrollHeight <= H || cp.children.length < 2) continue;
+      var nova = pg.cloneNode(true), cp2 = nova.querySelector('.cp'), b = nova.querySelector('.band');
+      cp2.innerHTML = '';
+      if (b && !/continuação/.test(b.textContent)) b.textContent = b.textContent + ' (continuação)';
+      pg.parentNode.insertBefore(nova, pg.nextSibling);
+      while (cp.children.length > 1 && i.scrollHeight > H) cp2.insertBefore(cp.lastElementChild, cp2.firstChild);
+      fila.unshift(nova);
+    }
+  }
   function fDesmoldura(root, doc){
     for (let n = 0; n < 200; n++) {
       const t = [...root.querySelectorAll('table')].find((x) => [...x.querySelectorAll('td,th')].some((c) => c.closest('table') === x && c.querySelector('table')));
@@ -1509,6 +1527,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const band = '<div class="band">' + esc(nome(pg)) + '</div>';
       const figs = fotos.map((f) => '<figure><figcaption>' + esc(f.lab) + '</figcaption><img src="' + f.src + '" alt="' + esc('Foto da peça · ' + f.lab) + '"></figure>').join('');
       const corpo = fotos.length ? '<div class="corpo"><div class="mat">' + resto + '</div><aside class="fotos">' + figs + '</aside></div>' : resto;
+      // página extra do Showroom: cabeçalho e corpo separados, para a página longa continuar numa segunda folha
+      if (pg.extra && !fotos.length) return '<section class="pg ext" style="--cor:' + esc(cor) + '"><div class="in"><div class="topo">' + (cab ? cab.outerHTML : '') + band + (desc ? desc.outerHTML : '') + '</div><div class="cp">' + corpo + '</div></div></section>';
       return '<section class="pg" style="--cor:' + esc(cor) + '"><div class="in">' + (cab ? cab.outerHTML : '') + band + (desc ? desc.outerHTML : '') + corpo + '</div></section>'; }).join('');
     const css = '@page{size:A4 landscape;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
       'body{font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
@@ -1528,7 +1548,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '.fotos img{display:block;width:100%;height:68mm;object-fit:contain;padding:2mm}.av{color:#b42318;font-weight:700;border:1px solid #b42318;background:#fdf2f2;padding:.4em .6em;margin:0 0 .55em}td.nm{font-weight:700}.cz{color:#aaa}th.lb small{font-weight:600;font-size:.82em;letter-spacing:0}' +
       '@media screen{body{background:#e9ebf0;padding:10px}.pg{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);margin:0 auto 12px}}';
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
-    const ajuste = '<script>(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
+    const ajuste = '<script>(' + fichaDividir.toString() + ')();(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
       'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
