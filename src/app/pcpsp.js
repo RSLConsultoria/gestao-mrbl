@@ -1318,6 +1318,19 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     });
   }
   const fOculto = (x) => /display\s*:\s*none/i.test(x.getAttribute('style') || '');
+  function fDesmoldura(root, doc){
+    for (let n = 0; n < 200; n++) {
+      const t = [...root.querySelectorAll('table')].find((x) => [...x.querySelectorAll('td,th')].some((c) => c.closest('table') === x && c.querySelector('table')));
+      if (!t) return;
+      const frag = doc.createDocumentFragment();
+      [...t.rows].filter((r) => r.closest('table') === t).forEach((r) => [...r.cells].forEach((c) => {
+        if (c.querySelector('table')) { while (c.firstChild) frag.appendChild(c.firstChild); return; }
+        const tx = c.textContent.replace(/\u00a0/g, ' ').trim(); if (!tx) return;
+        const p = doc.createElement('p'); p.className = 'solto'; p.textContent = tx; frag.appendChild(p);
+      }));
+      t.replaceWith(frag);
+    }
+  }
   function fPagina(pg, D){
     const doc = new DOMParser().parseFromString('<div id="r">' + pg.html + '</div>', 'text/html'), root = doc.getElementById('r');
     // o Ploomes já repete as linhas de produto e os campos múltiplos (original-tag="false"); o modelo que sobra sai
@@ -1373,6 +1386,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     });
     root.querySelectorAll('p').forEach((x) => { if (!x.textContent.replace(/ /g, ' ').trim() && !x.querySelector('img')) x.remove(); });
     const vazio = (x) => !x.textContent.replace(/\u00a0/g, ' ').trim() && !x.querySelector('img');
+    // páginas extra do Showroom (Consumo, Pilotagem…): o modelo do Ploomes põe as tabelas dentro de tabelas de moldura,
+    // lado a lado, e a página estoura. Aqui as molduras saem e as tabelas ficam uma embaixo da outra, na ordem do modelo
+    // (cabeçalho, descrição, tecidos, zíper, componentes…); texto solto de uma moldura vira parágrafo.
+    if (pg.extra) fDesmoldura(root, doc);
     // a linha com o nome da página dentro do cabeçalho sai: o nome já vai na faixa vermelha
     const so = (t) => fSem(t).replace(/[^A-Z]/g, ''), nomes = [so(pg.nome), so(FICHA_TIT[fSem(pg.nome)] || '')];
     [...root.querySelectorAll('table')].slice(0, 3).forEach((t) => [...t.rows].forEach((r) => { const tx = so(r.textContent); if (tx && nomes.includes(tx)) r.remove(); }));

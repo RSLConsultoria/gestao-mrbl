@@ -175,6 +175,8 @@ var PLOOMES_CAMPOS_ACAB = [
   'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'
 ];
 var PLOOMES_PAGINAS_FICHA = ['MATERIA PRIMA', 'PROD - CORTE', 'FICHA DE PRODUCAO'];
+// páginas da proposta que não entram na ficha do Showroom (pedido do Lucca, 15/12: "Essa de revisão pode tirar fora")
+var PLOOMES_PAGINAS_FORA_SHOWROOM = ['REVISAO'];
 var PloomesFicha = {
   sem_: function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); },
   um_: function (caminho, chave) { return Ploomes.get_(caminho, chave)[0] || null; },
@@ -206,7 +208,7 @@ var PloomesFicha = {
   // de uma vez volta 500 no Ploomes); a que não vier sozinha sai com o aviso, sem derrubar a ficha.
   outras_: function (base, pgSel, ja, chave) {
     var lista = ((PloomesFicha.um_(base + encodeURIComponent('Pages($select=Id,Name,Ordination)'), chave) || {}).Pages || [])
-      .filter(function (pg) { return PLOOMES_PAGINAS_FICHA.indexOf(PloomesFicha.sem_(pg.Name)) < 0; })
+      .filter(function (pg) { var n = PloomesFicha.sem_(pg.Name); return PLOOMES_PAGINAS_FICHA.indexOf(n) < 0 && PLOOMES_PAGINAS_FORA_SHOWROOM.indexOf(n) < 0; })
       .sort(function (a, b) { return (a.Ordination == null ? 1e9 : a.Ordination) - (b.Ordination == null ? 1e9 : b.Ordination) || a.Id - b.Id; }).slice(0, 30);
     var html = {};
     var ler = function (L) { return ((PloomesFicha.um_(base + encodeURIComponent(pgSel + L.map(function (pg) { return 'Id eq ' + pg.Id; }).join(' or ') + ')'), chave) || {}).Pages || []); };
