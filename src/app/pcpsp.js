@@ -1331,6 +1331,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       var nova = pg.cloneNode(true), cp2 = nova.querySelector('.cp'), b = nova.querySelector('.band');
       cp2.innerHTML = '';
       if (b && !/continuação/.test(b.textContent)) b.textContent = b.textContent + ' (continuação)';
+      nova.setAttribute('data-cont', '1');
       pg.parentNode.insertBefore(nova, pg.nextSibling);
       while (cp.children.length > 1 && i.scrollHeight > H) cp2.insertBefore(cp.lastElementChild, cp2.firstChild);
       fila.unshift(nova);
@@ -1550,7 +1551,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     // cada página cabe numa folha: reduz a fonte (e, no limite, aplica zoom)
     const ajuste = '<script>(' + fichaDividir.toString() + ')();(function(){document.querySelectorAll(".pg").forEach(function(pg){var i=pg.querySelector(".in"),H=pg.clientHeight-2*parseFloat(getComputedStyle(pg).paddingTop)-2;function h(){return i.scrollHeight;}' +
       'function fs(v){i.style.setProperty("--fs",v);return h();}var lo=.45,hi=1.5,ok=null;if(fs(hi)<=H)ok=hi;else{for(var k=0;k<9;k++){var m=(lo+hi)/2;if(fs(m)<=H){ok=m;lo=m;}else hi=m;}}' +
-      'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();<\/script>';
+      'if(ok===null){fs(.45);i.style.transform="scale("+Math.max(.3,H/h())+")";}else fs(ok);});})();' +
+      // a continuação fica com a mesma letra da folha anterior (se couber)
+      '[].forEach.call(document.querySelectorAll(".pg[data-cont]"),function(pg){var a=pg.previousElementSibling,i=pg.querySelector(".in"),v=a&&parseFloat(a.querySelector(".in").style.getPropertyValue("--fs"));if(v&&v<parseFloat(i.style.getPropertyValue("--fs")))i.style.setProperty("--fs",v);});<\/script>';
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(p.titulo || 'Ficha OS ' + p.os) + '</title><style>' + css + '</style></head><body>' + pags + ajuste + '</body></html>';
   }
   function fichaModal(){
