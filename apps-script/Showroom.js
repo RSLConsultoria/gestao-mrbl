@@ -99,7 +99,7 @@ var Showroom = {
     return Showroom.montar(vals.map(function (r, i) { var o = { _linha: i + 2 }; cab.forEach(function (c, j) { if (c) o[c] = r[j]; }); return o; }));
   },
   // Confere no Ploomes se os cards das peças ainda existem e não estão perdidos. Peça sem nenhum card que exista
-  // (card apagado, como uma peça de teste, ou negócio perdido) tem a linha apagada na aba, como a referência antiga.
+  // (card apagado, como uma peça de teste, ou negócio perdido) sai da tela (a linha continua na aba).
   // Card conferido fica 6 horas no cache; lê no Ploomes de 40 em 40. Se faltar card demais (mais de 1 em 5), não
   // apaga nada: é mais provável o Ploomes ter respondido errado do que tanta peça ter sumido.
   conferir: function (sess) {
@@ -128,15 +128,7 @@ var Showroom = {
       var cs = (Array.isArray(p.cards) ? p.cards : []).map(function (c) { return parseInt(c && c.id, 10); }).filter(function (x) { return x > 0; });
       return cs.length && cs.every(function (x) { return !vivo[x]; });
     });
-    if (!sem.length) return { removidas: [] };
-    var trava = LockService.getScriptLock();
-    if (!trava.tryLock(5000)) return { removidas: [] };
-    try {
-      var nc = sh.getLastColumn();
-      sem.forEach(function (p) { if (p._linha) sh.getRange(p._linha, 1, 1, nc).clearContent(); });
-      Logs.registrar('sistema', 'showroom', 'Showroom: ' + sem.length + (sem.length === 1 ? ' peça apagada' : ' peças apagadas') +
-        ' (o card não existe mais no Ploomes ou o negócio foi perdido): ' + sem.map(function (p) { return p.ref_mrbl; }).join(', '));
-    } finally { trava.releaseLock(); }
+    // por enquanto só esconde da tela: apagar da aba espera a confirmação do Lucca
     return { removidas: sem.map(function (p) { return p.ref_mrbl; }) };
   },
   // Linha antiga de uma referência que mudou no Ploomes (o card já está na linha da referência nova): o conteúdo é

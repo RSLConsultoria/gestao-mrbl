@@ -133,7 +133,7 @@ describe('Showroom: confere no Ploomes se os cards ainda existem', () => {
     return sh;
   }
   const card = (ids) => JSON.stringify(ids.map((i) => ({ id: i, link: 'https://app10.ploomes.com/deal/' + i })));
-  it('apaga a peça cujo card não existe mais (ou foi perdido) e guarda os vivos no cache', () => {
+  it('aponta a peça cujo card não existe mais (ou foi perdido) e guarda os vivos no cache', () => {
     const { g, tok } = logado();
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
     const linhas = [['900.66.00001X', 'CALÇA TESTE', card([99]), '2026-12-01T10:00:00.000Z'], ['900.01.00002X', 'SAIA', card([5, 98]), '2026-12-01T10:00:00.000Z']];
@@ -150,9 +150,7 @@ describe('Showroom: confere no Ploomes se os cards ainda existem', () => {
     const r = chamar(g, 'showroom.conferir', {}, tok.Lucca);
     expect(r.ok).toBe(true);
     expect(r.dados.removidas).toEqual(['900.66.00001X']);           // a saia tem outro card vivo: fica
-    expect(sh.rows.find((x) => x[1] === 'CALÇA TESTE')).toBeUndefined();
-    expect(sh.rows.some((x) => x[0] === '900.01.00002X')).toBe(true);
-    expect(g.Db.todos('Logs').pop().txt).toContain('900.66.00001X');
+    expect(sh.rows.some((x) => x[1] === 'CALÇA TESTE')).toBe(true);   // só sai da tela; a aba fica como está
     chamar(g, 'showroom.conferir', {}, tok.Lucca);                    // os vivos vêm do cache: só pergunta pelos mortos
     expect(vezes).toBe(2);
   });

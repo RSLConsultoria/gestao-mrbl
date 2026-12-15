@@ -69,7 +69,7 @@ export function criarShowroom(ctx) {
       .then(() => { H.carregando = false; if (ehTela()) desenhar(); if (view.modal === SHOW_MODAL) reRender(); });
   }
   // Depois de mostrar o catálogo, confere no Ploomes (em segundo plano) se os cards das peças ainda existem; a peça
-  // cujo card foi apagado ou perdido sai da aba e some da tela. Uma vez por abertura do sistema.
+  // cujo card foi apagado ou perdido some da tela. Uma vez por abertura do sistema.
   let conferido = false;
   function conferir() {
     if (conferido || !api.chamar) return; conferido = true;
