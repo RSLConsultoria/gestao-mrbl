@@ -26,3 +26,24 @@ describe('Db', () => {
     expect(() => Db.atualizar('Contas', 'nao-existe', {})).toThrow('Registro não encontrado: Contas nao-existe');
   });
 });
+
+// 15/12/2026: datas viram texto sem Utilities.formatDate (Brasília UTC-3 fixo desde 2019) e Logs lê só o fim da aba
+describe('Db · leitura rápida', () => {
+  it('célula com data vira aaaa-mm-dd no horário de Brasília', () => {
+    const g = carregarServidor();
+    g.Db.inserir('Fornecedores', { id: 'f1', nome: 'X', cat: 'C', sub: '' });
+    const sh = g.SpreadsheetApp.getActive().getSheetByName('Fornecedores');
+    sh.rows[1][2] = new Date(Date.UTC(2026, 11, 15, 3, 0));   // 15/12 00:00 em Brasília
+    expect(g.Db.todos('Fornecedores')[0].cat).toBe('2026-12-15');
+    sh.rows[1][2] = new Date(Date.UTC(2026, 11, 15, 2, 59));  // 14/12 23:59 em Brasília
+    expect(g.Db.todos('Fornecedores')[0].cat).toBe('2026-12-14');
+    sh.rows[1][2] = new Date(Date.UTC(2018, 11, 1, 2, 0));    // horário de verão (antes de 2019): usa o formatDate
+    expect(g.Db.todos('Fornecedores')[0].cat).toBe('2018-12-01');
+  });
+  it('ultimos lê só as linhas do fim', () => {
+    const g = carregarServidor();
+    for (let i = 1; i <= 5; i++) g.Db.inserir('Fornecedores', { id: 'f' + i, nome: 'N' + i, cat: 'C', sub: '' });
+    expect(g.Db.ultimos('Fornecedores', 2).map((x) => x.id)).toEqual(['f4', 'f5']);
+    expect(g.Db.ultimos('Fornecedores', 50).length).toBe(5);
+  });
+});

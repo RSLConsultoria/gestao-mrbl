@@ -78,6 +78,10 @@ var Sync = {
     return !!(ac && ac.usuarios && Array.isArray(ac.perfis) && Sync.modsDe_(ac, usuario).indexOf('cmp') >= 0);
   },
   carregar: function (sess) {
+    Db.cacheAbas(true);
+    try { return Sync.carregar_(sess); } finally { Db.cacheAbas(false); }
+  },
+  carregar_: function (sess) {
     // versão lida antes das abas: se alguém gravar durante a leitura, a tela vê a versão maior e lê de novo
     var out = { usuario: sess.usuario, hoje: hoje_(), versao: Versao.ler().n, config: Sync.config() };
     var rh = Sync.podeRh(sess.usuario), pcp = Sync.podePcp(sess.usuario), cmp = Sync.podeCmp(sess.usuario);
@@ -108,8 +112,7 @@ var Sync = {
       if (admin && !u.hash && u.convite) x.convite = String(u.convite);
       return x;
     });
-    var logs = Db.todos('Logs');
-    out.logs = logs.slice(Math.max(0, logs.length - 1000)).reverse();
+    out.logs = Db.ultimos('Logs', 1000).reverse(); // a aba só cresce: lê só as 1000 mais recentes
     return out;
   },
   // mud: { Contas: { up: [...], del: [ids] }, ..., Config: { prazoOficinas: 20 } }
@@ -226,11 +229,14 @@ acao_('dados.carregar', function (d, s) { return Sync.carregar(s); });
 acao_('dados.tempos', function (d, s) {
   if (Sync.admins().indexOf(s.usuario) < 0) throw Auth.erro('sem_permissao', 'Só o administrador.');
   var out = [];
-  Object.keys(SCHEMA).forEach(function (aba) {
-    var t0 = Date.now(), n = 0, bytes = 0;
-    try { var L = Db.todos(aba); n = L.length; bytes = JSON.stringify(L).length; } catch (e) { n = -1; }
-    out.push({ aba: aba, linhas: n, kb: Math.round(bytes / 1024), ms: Date.now() - t0 });
-  });
+  Db.cacheAbas(true);
+  try {
+    Object.keys(SCHEMA).forEach(function (aba) {
+      var t0 = Date.now(), n = 0, bytes = 0;
+      try { var L = Db.todos(aba); n = L.length; bytes = JSON.stringify(L).length; } catch (e) { n = -1; }
+      out.push({ aba: aba, linhas: n, kb: Math.round(bytes / 1024), ms: Date.now() - t0 });
+    });
+  } finally { Db.cacheAbas(false); }
   return out;
 });
 acao_('sync.aplicar', function (d, s) { return Sync.aplicar(d, s); });

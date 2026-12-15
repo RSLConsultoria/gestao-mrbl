@@ -11,16 +11,30 @@ var Db = (function () {
     if (logs) { ss.setActiveSheet(logs); ss.moveActiveSheet(ss.getSheets().length); }
     return sh;
   }
+  // leitura de tudo (dados.carregar): as abas são listadas uma vez, em vez de um getSheetByName por aba
+  var abas_ = null;
+  function cacheAbas(liga) { abas_ = null; if (liga) { abas_ = {}; SpreadsheetApp.getActive().getSheets().forEach(function (s) { abas_[s.getName()] = s; }); } }
   function aba_(nome) {
-    var sh = SpreadsheetApp.getActive().getSheetByName(nome);
+    var sh = abas_ ? (abas_[nome] || null) : SpreadsheetApp.getActive().getSheetByName(nome);
+    if (!sh && abas_) sh = SpreadsheetApp.getActive().getSheetByName(nome);
     if (!sh && SCHEMA[nome]) sh = criarAba_(nome);
+    if (sh && abas_) abas_[nome] = sh;
     if (!sh) throw new Error('Aba não existe: ' + nome + '. Rode setupPlanilha().');
     return sh;
   }
   // Célula vazia vira null; data que a planilha converteu por conta própria volta a ser texto aaaa-mm-dd.
+  // Brasília é UTC-3 fixo desde abr/2019 (sem horário de verão): a conta é feita aqui, sem Utilities.formatDate,
+  // que custa ~1 ms por célula e deixava a leitura de abas com muitas datas (ex.: PcpPloomes) em mais de 10 s.
+  var FIM_HV = Date.UTC(2019, 3, 1);
+  function dataTxt_(d) {
+    var t = d.getTime();
+    if (!(t >= FIM_HV)) return Utilities.formatDate(d, 'America/Sao_Paulo', 'yyyy-MM-dd');
+    var x = new Date(t - 3 * 3600000);
+    return x.getUTCFullYear() + '-' + ('0' + (x.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + x.getUTCDate()).slice(-2);
+  }
   function deCelula_(v) {
     if (v === '') return null;
-    if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'America/Sao_Paulo', 'yyyy-MM-dd');
+    if (Object.prototype.toString.call(v) === '[object Date]') return dataTxt_(v);
     return v;
   }
   function paraCelula_(v, col) {
@@ -43,6 +57,13 @@ var Db = (function () {
     var sh = aba_(nome), n = sh.getLastRow(), cols = SCHEMA[nome];
     if (n < 2) return [];
     return sh.getRange(2, 1, n - 1, cols.length).getValues().map(function (r) { return obj_(cols, r); });
+  }
+  // só as últimas "qtd" linhas (ex.: Logs, que só cresce)
+  function ultimos(nome, qtd) {
+    var sh = aba_(nome), n = sh.getLastRow(), cols = SCHEMA[nome];
+    if (n < 2) return [];
+    var ini = Math.max(2, n - qtd + 1);
+    return sh.getRange(ini, 1, n - ini + 1, cols.length).getValues().map(function (r) { return obj_(cols, r); });
   }
   function linhaDe_(nome, id) {
     var k = chaveDe_(nome);
@@ -143,5 +164,5 @@ var Db = (function () {
       else atualizar(e.aba, e.id, e.antes);
     }
   }
-  return { todos: todos, pegar: pegar, inserir: inserir, atualizar: atualizar, remover: remover, gravarLote: gravarLote, substituir: substituir, iniciarDiario: iniciarDiario, fecharDiario: fecharDiario, reverter: reverter };
+  return { cacheAbas: cacheAbas, todos: todos, ultimos: ultimos, pegar: pegar, inserir: inserir, atualizar: atualizar, remover: remover, gravarLote: gravarLote, substituir: substituir, iniciarDiario: iniciarDiario, fecharDiario: fecharDiario, reverter: reverter };
 })();
