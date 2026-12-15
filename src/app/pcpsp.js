@@ -609,7 +609,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const bx = document.getElementById('fmv_notas'), p = S.facp.find((x) => x.id === view.facpMv.id); if (bx && p) { const t = document.createElement('div'); t.innerHTML = facpConfNotas(p, cpParseQ(e.target.value)); bx.replaceWith(t.firstChild); } });
   // ----- modal de alocação: especificações + escolha da assessoria com sugestões do histórico -----
   function facpAlAbrir(id){ const p = S.facp.find((x) => x.id === id); if (!p) return; ensureFacp();
-    view.facpAl = { id, of: FACP_ALOCAR.test(p.oficina || '') ? '' : p.oficina, mo: '', saida: p.saida || HOJE, acordada: p.acordada || '' }; view.modal = 'facpAloc'; render(); }
+    view.facpAl = { id, of: FACP_ALOCAR.test(p.oficina || '') ? '' : p.oficina, mo: '', saida: p.saida || '', acordada: p.acordada || '' }; view.modal = 'facpAloc'; render(); }
   // grade de tamanhos para alocação parcial (protótipo: numérica para baixo, letras para o resto)
   // grade vem do Ploomes (campo Grade do card da OS, ex. "34-46", "PP-GG", "P,M,G", "U"); sem ela, da ficha técnica da ref.; sem as duas, estimada pelo tipo
   const FACP_LETRAS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG', 'G1', 'G2', 'G3'];
@@ -656,7 +656,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       
       '<label class="ffv"><span>Assessoria *</span><span class="fa-ofw"><input id="fal_of" data-cbx="falOfL" data-novo="1" value="' + esc(A.of || '') + '" placeholder="Escolha ou escreva" autocomplete="off"><button type="button" class="pfclr" data-facp="ofclr" aria-label="Limpar assessoria" title="Limpar">×</button></span><datalist id="falOfL">' + ['BRAGANÇA'].concat(ofs.filter((o) => !/^BRAGAN/.test(cpNorm(o))).sort()).map((o) => '<option value="' + esc(o) + '">').join('') + '</datalist></label>' +
       '<label class="ffv' + (A.bg ? ' fa-off' : '') + '"><span>Mão de obra (R$/peça)</span><input id="fal_mo" value="' + esc(A.mo || '') + '" inputmode="decimal" class="r num" placeholder="0,00">' + (facpVPeca(p) ? '<small class="fa-moint">Intervalo sugerido (15% a 25% de ' + money(facpVPeca(p)) + '): <b class="num">' + money(r2(facpVPeca(p) * 0.15)) + ' a ' + money(r2(facpVPeca(p) * 0.25)) + '</b> por peça</small>' : '<small class="fa-moint">Sem o valor por peça no card do Ploomes: não dá para sugerir o intervalo.</small>') + '</label>' +
-      '<label class="ffv"><span>Data acordada *</span><input type="date" id="fal_acord" value="' + esc(A.acordada || '') + '"></label></div>' + alJuntoBox(A) +
+      '<label class="ffv"><span>Data acordada *</span><input type="date" id="fal_acord" value="' + esc(A.acordada || '') + '"></label>' + alIniCampo(A) + '</div>' + alJuntoBox(A) +
       (A.of && facpCapInfo(A.of).cheia ? '<div class="cpalert red"><b>⚠️ ' + esc(A.of) + ' está com a carga cheia (' + facpCapInfo(A.of).pct + '%)</b><span>' + (facpCapInfo(A.of).desab ? 'Desabastece em ' + dmy(facpCapInfo(A.of).desab) + '. ' : '') + 'Cuidado ao alocar mais produção aqui.</span></div>' : '') +
       '</section>';
     const nF = { g: sug.filter((x) => x.f === 'g').length, y: sug.filter((x) => x.f === 'y').length, r: sug.filter((x) => x.f === 'r').length };
@@ -1025,7 +1025,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (isNaN(qt) || qt <= 0) return cpErr('Informe a quantidade a alocar.'); if (qt > tot) return cpErr('A quantidade a alocar não pode passar de ' + int(tot) + ' peças.');
       const inteira = qt < tot && !!A.gi && !facpDividida(alvo), parcial = qt < tot && !inteira, gr = {}; if (parcial || facpDividida(alvo)) { let sm = 0; facpGrade(alvo).forEach((t) => { const v = cpParseQ((A.grade || {})[t] || ''); if (v > 0) { gr[t] = v; sm += v; } }); if (!sm) return cpErr('Preencha a grade que vai para a assessoria' + (facpDividida(alvo) && !parcial ? ': parte desta OS já foi alocada para outra assessoria, então a grade é obrigatória.' : '.')); if (sm !== qt) return cpErr('A grade precisa somar ' + int(qt) + ' peças (está somando ' + int(sm) + ').'); }
       if (!bg && (!A.of || FACP_ALOCAR.test(A.of))) return cpErr('Escolha a assessoria (pode clicar numa das sugestões) ou escolha BRAGANÇA na lista.');
-      if (!A.acordada) return cpErr('Preencha a data acordada.');
+      if (!A.acordada) return cpErr('Preencha a data acordada.'); if (alIniErro(A)) return cpErr(alIniErro(A));
       if (!bg && String(A.mo || '').trim() && isNaN(mo)) return cpErr('Mão de obra inválida. Use só números, ex.: 32,50.');
       const gTxt = Object.keys(gr).map((t) => t + ': ' + gr[t]).join(' · ');
       act('OS ' + alvo.os + ((A.junto || []).length ? ' + ' + A.junto.length + (A.junto.length === 1 ? ' OS junto' : ' OS juntas') : '') + ': ' + int(qt) + ' pç alocadas para ' + dest + (parcial ? ' (restam ' + int(tot - qt) + ' para alocar)' : inteira ? ' (grade inteira)' : '') + '.', () => {
@@ -1033,7 +1033,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         if (parcial) { alvoN.id = 'f' + Date.now() + Math.random().toString(36).slice(2, 6); alvoN.qtd = qt; alvoN.grade = gr; alvoN.qtdCort = alvo.qtdCort || tot; alvo.qtdCort = alvo.qtdCort || tot; alvo.qtd = tot - qt; S.facp.push(alvoN);
           cpLog(alvo, 'Alocação parcial: ' + int(qt) + ' pç para ' + dest + ' (' + gTxt + ') · restam ' + int(tot - qt) + ' para alocar'); }
         if (inteira) { cpLog(alvo, 'Grade inteira: ' + int(qt) + ' pç (corte real ' + int(tot) + ')'); alvo.qtd = qt; }
-        alvoN.oficina = dest; alvoN.bg = bg ? 1 : 0; if (!bg && !isNaN(mo)) alvoN.mo = mo; alvoN.acordada = A.acordada;
+        alvoN.oficina = dest; alvoN.bg = bg ? 1 : 0; if (!bg && !isNaN(mo)) alvoN.mo = mo; alvoN.acordada = A.acordada; alIniAplica(alvoN, A);
         cpLog(alvoN, 'Alocado para ' + dest + (bg ? ' (PCP BG)' : '') + ' · ' + int(qt) + ' pç' + (gTxt ? ' (' + gTxt + ')' : '') + ' · acordada ' + dmy(A.acordada) + (bg || isNaN(mo) ? '' : ' · mão de obra ' + num(mo) + '/pç'));
         alJuntoAplica(A, dest, bg, mo, alvoN);
         view.modal = null; view.facpAl = null; }); return; }
@@ -1100,6 +1100,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     })));
     s.pcpFU = rows;
     ofPloomesEnvia();
+    chegadaJuntas();
     costuraEnvia();
     comentEnvia();
   }
@@ -1560,6 +1561,26 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
 
 
+
+  // =====================================================================
+  // OS da mesma referência alocadas juntas na mesma assessoria chegam juntas (pedido do Lucca, 15/12): quando uma OS
+  // ganha a data de início da costura (chegou na assessoria), as outras do grupo que ainda não têm data recebem a mesma.
+  // Só reage à data que acabou de ser preenchida (compara com a foto anterior); OS que já tinham data não mudam.
+  // =====================================================================
+  let saidaAnt = null;
+  function saidaFoto(){ const s = ctx.getS(); saidaAnt = {}; (s.facp || []).forEach((p) => { saidaAnt[p.id] = p.saida || ''; }); }
+  function chegadaJuntas(){
+    const s = ctx.getS(); if (!s.pcp) return; if (!saidaAnt) { saidaFoto(); return; }
+    (s.facp || []).forEach((p) => {
+      if (!p.saida || (saidaAnt[p.id] || '') === p.saida || saidaAnt[p.id] === undefined && !p.oficina) return;
+      if ((saidaAnt[p.id] || '')) return; // só quando passou de vazia para preenchida
+      const ult = (p.log || [])[(p.log || []).length - 1]; if (ult && DO_PLOOMES.test(ult.txt || '')) return; // data que veio do Ploomes não se espalha
+      fcGrupo(p).slice(1).filter((x) => !x.saida).forEach((x) => {
+        x.saida = p.saida; if (!x.acordada && p.acordada) x.acordada = p.acordada;
+        cpLog(x, 'Chegou na assessoria ' + x.oficina + ' em ' + dmy(p.saida) + ' (junto com a OS ' + p.os + ', mesma referência)'); });
+    });
+    saidaFoto();
+  }
   // =====================================================================
   // Chegou na assessoria => card vai para "17. Costura" no Ploomes (pedido do Lucca, 15/12: "se já chegou lá na oficina,
   // ele não pode estar mais no estágio de corte"). Vale para qualquer caminho que registra a chegada (botão da próxima
@@ -1595,7 +1616,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   let logAnt = null, obsAnt = null;
   // toda alteração feita no sistema vai para o card (pedido do Lucca, 09/12); o que veio do próprio Ploomes não volta para lá
   const DO_PLOOMES = /^(Veio do Ploomes|Ploomes:)/;
-  function comentFoto(){ const s = ctx.getS(); logAnt = {}; (s.facp || []).forEach((p) => { logAnt[p.id] = (p.log || []).length; });
+  function comentFoto(){ saidaFoto(); const s = ctx.getS(); logAnt = {}; (s.facp || []).forEach((p) => { logAnt[p.id] = (p.log || []).length; });
     obsAnt = {}; Object.keys(s.facFUObs || {}).forEach((of) => { obsAnt[of] = (s.facFUObs[of] || []).length; }); }
   const osN = (v) => String(v == null ? '' : v).replace(/^0+/, '');
   // follow-up com uma linha por OS: cada card recebe só a linha dele (e as linhas gerais)
@@ -1910,7 +1931,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // e o que foi gerado fica salvo no pedido (histórico + linha do tempo). Produção e pré-produção da mesma referência
   // MRBL na mesma assessoria saem numa ficha só, uma linha de grade para cada OS.
   // =====================================================================
-  const FC_CHECK = [['piloto', 'Peça piloto'], ['gabarito', 'Gabarito'], ['base', 'Peça base'], ['tabela', 'Tabela medida']];
+  const FC_CHECK = [['gabarito', 'Gabarito'], ['tabela', 'Tabela de medida']];
+  // peça enviada para a assessoria: piloto OU base (uma só), com observação (pedido do Lucca, 15/12 15h)
+  const fcPecaDe = (u) => (u && u.ck && (u.ck.peca || (u.ck.piloto ? 'piloto' : u.ck.base ? 'base' : ''))) || '';
   const FC_OBS = {};
   // corte e aviamento: COMPLETO ou PARCIAL; parcial leva o que falta entregar (pedido do Lucca, 15/12)
   const FC_PARTES = [['corte', 'Corte'], ['aviam', 'Aviamento']];
@@ -1942,7 +1965,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (FACP_ALOCAR.test(p.oficina || '') || !p.oficina) return cpErr('Aloque a OS numa assessoria antes de gerar a ficha de costura.');
     const of = p.bg ? 'BRAGANÇA' : p.oficina, u0 = (p.fcost || [])[(p.fcost || []).length - 1] || null, ps = fcGrupo(p);
     const u = u0 && (!u0.of || u0.of === of) ? u0 : null; // ficha feita para outra assessoria (antes de realocar) não preenche a nova
-    view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck) : {}, obs: u ? Object.assign({}, u.obs) : {}, partes: { corte: fcParteDe(u, 'corte'), aviam: fcParteDe(u, 'aviam') }, ini: p.saida || '',
+    view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck, { peca: fcPecaDe(u) }) : {}, obs: u ? Object.assign({}, u.obs) : {}, partes: { corte: fcParteDe(u, 'corte'), aviam: fcParteDe(u, 'aviam') }, ini: p.saida || '',
       gr: u ? (u.linhas || []).reduce((o, l) => { if (l.id && Object.keys(l.m || {}).length) o[l.id] = Object.assign({}, l.m); return o; }, {}) : {},
       gt: u ? (u.linhas || []).reduce((o, l) => { if (l.id && !Object.keys(l.m || {}).length) o[l.id] = l.tot; return o; }, {}) : {},
       volta: view.modal === 'facp' ? 'facp' : null };
@@ -1950,6 +1973,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function fcLer(){ const F = view.fcost; if (!F) return; const g = (id) => document.getElementById(id);
     if (g('fc_prod')) F.prod = g('fc_prod').value; if (g('fc_mo')) F.mo = g('fc_mo').value; if (g('fc_tot')) F.tot = g('fc_tot').value;
     FC_CHECK.forEach(([k]) => { const c = g('fc_ck_' + k); if (c) F.ck[k] = c.checked; const o = g('fc_obs_' + k); if (o) F.obs[k] = o.value; });
+    const pc = document.querySelector('input[name="fc_peca"]:checked'); if (pc) F.ck.peca = pc.value; ['peca', 'gabarito', 'tabela'].forEach((k) => { const o = g('fc_cobs_' + k); if (o) F.obs[k] = o.value; });
     F.partes = F.partes || {}; FC_PARTES.forEach(([k]) => { const P = F.partes[k] = F.partes[k] || { st: '', obs: '' }; const r = document.querySelector('input[name="fc_pt_' + k + '"]:checked'); if (r) P.st = r.value; const o = g('fc_ptobs_' + k); if (o) P.obs = o.value; });
     if (g('fc_ini')) F.ini = g('fc_ini').value;
     document.querySelectorAll('[data-fcg]').forEach((i) => { const [id, tm] = i.dataset.fcg.split('|'), v = cpParseQ(i.value || '0'); (F.gr = F.gr || {})[id] = F.gr[id] || {}; F.gr[id][tm] = isNaN(v) ? 0 : v; });
@@ -1976,12 +2000,16 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const inc = outras.length ? '<div class="fc-inc"><span>Mesma referência nesta assessoria:</span>' + outras.map((x) => '<label><input type="checkbox" data-fcinc="' + esc(x.id) + '"' + (F.ids.includes(x.id) ? ' checked' : '') + '> OS ' + esc(x.os) + ' · ' + esc(fcPre(x) ? 'Pré-produção' : (fcCanal(x) || 'Produção')) + ' · ' + int(x.qtd) + ' pç</label>').join('') + '</div>' : '';
     // conferência: mesma ordem da planilha (peça piloto, gabarito, corte, aviamento | peça base, tabela medida);
     // corte e aviamento: completo/parcial, e o que falta ao lado quando parcial
-    const ckItem = (k, l) => '<div class="fc-cki"><label><input type="checkbox" id="fc_ck_' + k + '"' + (F.ck[k] ? ' checked' : '') + '> ' + l + '</label></div>';
+    // conferência, uma linha por item: o que foi enviado + observação ao lado
+    const obsIn = (k) => '<input id="fc_cobs_' + k + '" class="fc-cobs" placeholder="Observação (opcional)" autocomplete="off" value="' + esc(F.obs[k] || '') + '">';
+    const ckItem = (k, l) => '<div class="fc-cr"><span class="fc-ptl">' + l + '</span><span class="fc-ptop"><label><input type="checkbox" id="fc_ck_' + k + '"' + (F.ck[k] ? ' checked' : '') + '> Enviado</label></span>' + obsIn(k) + '</div>';
+    const pecaItem = '<div class="fc-cr"><span class="fc-ptl">Peça</span><span class="fc-ptop">' + [['piloto', 'Peça piloto'], ['base', 'Peça base']].map(([v, lv]) =>
+      '<label><input type="radio" name="fc_peca" value="' + v + '"' + (F.ck.peca === v ? ' checked' : '') + '> ' + lv + '</label>').join('') + '</span>' + obsIn('peca') + '</div>';
     const ptItem = (k, l) => { const P = (F.partes || {})[k] || {};
-      return '<div class="fc-cki fc-pt' + (P.st === 'parcial' ? ' fc-ptp' : '') + '"><span class="fc-ptl">' + l + '</span><span class="fc-ptop">' +
+      return '<div class="fc-cr fc-pt' + (P.st === 'parcial' ? ' fc-ptp' : '') + '"><span class="fc-ptl">' + l + '</span><span class="fc-ptop">' +
         [['completo', 'Completo'], ['parcial', 'Parcial']].map(([v, lv]) => '<label><input type="radio" name="fc_pt_' + k + '" value="' + v + '"' + (P.st === v ? ' checked' : '') + ' data-fcpt="1"> ' + lv + '</label>').join('') + '</span>' +
-        (P.st === 'parcial' ? '<textarea id="fc_ptobs_' + k + '" rows="2" placeholder="Falta entregar do ' + l.toLowerCase() + '">' + esc(P.obs || '') + '</textarea>' : '') + '</div>'; };
-    const ck = '<div class="fc-ck2"><div>' + ckItem('piloto', 'Peça piloto') + ckItem('gabarito', 'Gabarito') + ptItem('corte', 'Corte') + ptItem('aviam', 'Aviamento') + '</div><div>' + ckItem('base', 'Peça base') + ckItem('tabela', 'Tabela medida') + '</div></div>';
+        (P.st === 'parcial' ? '<textarea id="fc_ptobs_' + k + '" rows="2" placeholder="Falta entregar do ' + l.toLowerCase() + '">' + esc(P.obs || '') + '</textarea>' : '<span class="fc-cobs"></span>') + '</div>'; };
+    const ck = '<div class="fc-ck3">' + pecaItem + ckItem('gabarito', 'Gabarito') + ckItem('tabela', 'Tabela de medida') + ptItem('corte', 'Corte') + ptItem('aviam', 'Aviamento') + '</div>';
     const hist = (p.fcost || []).length ? fcHistHtml(p) + '<p class="cphint">Os campos vieram da última ficha gerada.</p>' : '';
     const b = '<section class="cpbox"><div class="fc-g4">' +
       '<label class="ffv fc-s3"><span>Produto</span><input id="fc_prod" value="' + esc(F.prod || '') + '" autocomplete="off"></label>' + info('Oficina', esc(p.bg ? 'BRAGANÇA' : p.oficina)) +
@@ -2003,7 +2031,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const gr = '<table class="g"><tr><th>OS / TAMANHO</th>' + sn.tams.map((t) => '<th>' + e(t) + '</th>').join('') + '<th>TOTAL</th></tr>' +
       sn.linhas.map((l) => '<tr><td class="l">' + e(l.lab) + '</td>' + sn.tams.map((t) => '<td>' + (l.m[t] ? int(l.m[t]) : '') + '</td>').join('') + '<td><b>' + int(l.tot) + '</b></td></tr>').join('') +
       '<tr class="t"><td class="l">TOTAL</td>' + sn.tams.map((t) => '<td>' + int(sn.linhas.reduce((a, l) => a + (+l.m[t] || 0), 0)) + '</td>').join('') + '<td>' + int(sn.qtd) + '</td></tr></table>';
-    const ck = FC_CHECK.map(([k, l]) => '<div class="c"><span class="bx">' + (sn.ck[k] ? '✓' : '') + '</span><span>' + l.toUpperCase() + (sn.ck[k] ? ' · SIM' : ' · NÃO') + (FC_OBS[k] && sn.obs[k] ? '<em>' + e(sn.obs[k]) + '</em>' : '') + '</span></div>').join('');
+    const pc = fcPecaDe(sn), ob = (k) => (sn.obs && sn.obs[k] ? '<em>' + e(sn.obs[k]) + '</em>' : '');
+    const ck = [['piloto', 'PEÇA PILOTO'], ['base', 'PEÇA BASE']].map(([v, l]) => '<div class="c"><span class="bx">' + (pc === v ? '✓' : '') + '</span><span>' + l + (pc === v ? ' · SIM' + ob('peca') : ' · NÃO') + '</span></div>').join('') +
+      [['gabarito', 'GABARITO'], ['tabela', 'TABELA DE MEDIDA']].map(([k, l]) => '<div class="c"><span class="bx">' + (sn.ck[k] ? '✓' : '') + '</span><span>' + l + (sn.ck[k] ? ' · SIM' : ' · NÃO') + ob(k) + '</span></div>').join('');
     return '<!doctype html><html><head><meta charset="utf-8"><title>' + e(sn.arq || ('Ficha de costura OS ' + sn.os.join(' + '))) + '</title><style>' +
       '@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0}body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#111;padding:14mm 14mm 12mm}' +
       '.pts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.pt{border:1px solid #111;padding:8px 10px}.pt h3{margin:0 0 6px;font-size:12px;letter-spacing:.05em}.pt .op{display:flex;gap:22px}' +
@@ -2087,6 +2117,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     return pre + '<button type="button" class="lnk fa-junto" data-aljunto="' + esc([p.id].concat(j.map((x) => x.id)).join(',')) + '" title="Abre a alocação desta OS já com as outras da mesma Referência MRBL">Alocar junto com OS ' + esc(j.map((x) => x.os).join(', ')) + '</button>'; }
   window.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-aljunto]'); if (!t) return; e.stopPropagation(); e.preventDefault();
     const ids = t.dataset.aljunto.split(','); facpAlAbrir(ids[0]); if (view.facpAl) { view.facpAl.junto = ids.slice(1); render(); } }, true);
+  const alIniCampo = (A) => '<label class="ffv"><span>Início da costura <small class="fc-mut">(opcional)</small></span><input type="date" id="fal_saida" max="' + HOJE + '" value="' + esc(A.saida || '') + '" title="Se já chegou na assessoria. Pode preencher depois."></label>';
+  const alIniErro = (A) => !A.saida ? '' : A.saida > HOJE ? 'O início da costura não pode ser no futuro.' : A.acordada && A.acordada < A.saida ? 'O início da costura não pode ser depois da data acordada.' : '';
+  function alIniAplica(x, A){ if (!A.saida || x.saida) return; x.saida = A.saida; cpLog(x, 'Chegou na assessoria ' + x.oficina + ' em ' + dmy(A.saida) + ' (registrado na alocação)'); }
   function alJuntoBox(A){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === A.id); if (!p) return ''; const j = alJuntos(p); if (!j.length) return '';
     const on = A.junto || []; return '<div class="fa-jbox"><span>Mesma referência <b>' + esc(p.refStoffa) + '</b> também a alocar — vai junto, inteira, para a mesma assessoria, data acordada e mão de obra:</span>' +
       j.map((x) => '<label><input type="checkbox" data-aljt="' + esc(x.id) + '"' + (on.includes(x.id) ? ' checked' : '') + '> OS ' + esc(x.os) + ' · ' + esc(fcPre(x) ? 'Pré-produção' : (fcCanal(x) || 'Produção')) + ' · ' + int(x.qtd) + ' pç</label>').join('') + '</div>'; }
@@ -2094,7 +2127,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const A = view.facpAl, id = e.target.dataset.aljt; A.junto = (A.junto || []).filter((x) => x !== id); if (e.target.checked) A.junto.push(id); } });
   // depois de alocar a principal: as marcadas vão inteiras para o mesmo destino
   function alJuntoAplica(A, dest, bg, mo, principal){ const s = ctx.getS(); (A.junto || []).forEach((id) => { const x = (s.facp || []).find((y) => y.id === id); if (!x || facpSit(x)[0] !== 'alocar') return;
-    x.oficina = dest; x.bg = bg ? 1 : 0; if (!bg && !isNaN(mo)) x.mo = mo; x.acordada = A.acordada;
+    x.oficina = dest; x.bg = bg ? 1 : 0; if (!bg && !isNaN(mo)) x.mo = mo; x.acordada = A.acordada; alIniAplica(x, A);
     cpLog(x, 'Alocado para ' + dest + (bg ? ' (PCP BG)' : '') + ' · ' + int(x.qtd) + ' pç · acordada ' + dmy(A.acordada) + (bg || isNaN(mo) ? '' : ' · mão de obra ' + num(mo) + '/pç') + ' · junto com a OS ' + principal.os); }); }
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
