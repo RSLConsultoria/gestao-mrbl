@@ -616,6 +616,9 @@ document.addEventListener('change', async (e) => {
   catch (err) { toast('Não consegui ler a planilha: ' + (err && err.message || err), false); }
 });
 
-return { telas: RH_TELAS, ehTela: rhTela, render: renderRh, modal: () => view.modal === 'rh:imp' ? rhImpModal() : rhModal(), cfg: cfgRh, ensure: ensureRh };
+// link direto (15/12/2026): abre a ficha do colaborador
+const rhAbrirLink = (id) => { ensureRh(); const p = (S_().colaboradores || []).find((x) => String(x.id) === String(id)); if (!p) return false; rhAbrir(p.id); return true; };
+const rhItemAtual = () => (view.modal === 'rh:p' && view.rhId && view.rhId !== 'novo' ? view.rhId : null);
+return { abrir: rhAbrirLink, itemAtual: rhItemAtual, telas: RH_TELAS, ehTela: rhTela, render: renderRh, modal: () => view.modal === 'rh:imp' ? rhImpModal() : rhModal(), cfg: cfgRh, ensure: ensureRh };
 }
 

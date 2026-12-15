@@ -1788,7 +1788,20 @@ export function criarCompras(ctx){
 
   // planilha em uma linha por registro: o texto cortado aparece inteiro ao parar o mouse na célula
   document.addEventListener('mouseover', (e) => { const td = e.target.closest && e.target.closest('.cpgrid tbody td'); if (!td || td.title) return; if (td.scrollWidth > td.clientWidth + 1) td.title = td.innerText.replace(/\s+/g, ' ').trim(); });
+  // link direto (15/12/2026): pedido (PED-…) ou solicitação de suprimentos (pelo número ou id)
+  function cpAbrirItem(tipo, ref){
+    ensureCp(); const r = String(ref);
+    if (tipo === 'pedido') { const p = S.cp.pedidos.find((x) => String(x.id) === r); if (!p) return false; view.cpPed = p.id; view.modal = 'cp:ped'; view.cpSub = null; render(); return true; }
+    if (tipo === 'solicitacao') { const rc = S.cp.sup.find((x) => String(x.numero) === r || String(x.id) === r); if (!rc) return false; cpRcAbrir(rc.id); return true; }
+    return false;
+  }
+  function cpItemAtual(){
+    if (view.modal === 'cp:ped' && view.cpPed) return ['pedido', view.cpPed];
+    if (view.modal === 'cp:rc' && view.cpr && view.cpr.id) return ['solicitacao', view.cpr.numero || view.cpr.id];
+    return null;
+  }
   return {
+    abrirItem: cpAbrirItem, itemAtual: cpItemAtual,
     telas: CMP_TELAS, msfDef, cfg: () => cfgCompras(),
     ehModal: (m) => /^cp:/.test(m || ''),
     modal: () => cpModalHTML() + cpFornNovoHTML(),

@@ -1004,6 +1004,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (el1 && top0 != null) window.scrollBy(0, el1.getBoundingClientRect().top - top0);
     else window.scrollTo(0, y0);
     if (view.tela !== verTela) { verTela = view.tela; setTimeout(() => verChecar(true), 0); } // trocou de tela: confere se alguém mudou algo
+    try { rotaGravar(); rotaItemPendente(); } catch (e) { console.error(e); } // endereço do navegador (link de cada tela e item)
+    { const bl = document.getElementById('btnLink'); if (bl) bl.hidden = view.tela === 'inicio'; }
   }
   function renderCore(){
     acAplica();
@@ -3484,6 +3486,90 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verChecar(true); });
   window.addEventListener('focus', () => verChecar(true));
   setTimeout(preCarregar, 400);
+  // =====================================================================
+  // LINKS (15/12/2026): cada tela e cada item tem um endereço (#/…), que muda conforme a navegação.
+  // Voltar/avançar do navegador e F5 funcionam; um link recebido abre direto a tela ou o item (depois do login).
+  //   telas: #/financeiro/contas-a-pagar, #/pcp/alocacao, #/configuracoes/acessos…
+  //   itens: #/financeiro/conta/<id>, #/pcp/os/<OS>[~<id>], #/compras/pedido/<PED-…>, #/compras/solicitacao/<nº>, #/rh/colaborador/<id>
+  // Os acessos continuam valendo: tela que a pessoa não vê leva ao Início.
+  // =====================================================================
+  const ROTA_TELAS = { pagar: 'financeiro/contas-a-pagar', of: 'financeiro/oficinas', parc: 'financeiro/parcelamentos', pr: 'financeiro/prorrogadas',
+    rel: 'financeiro/relatorio-de-despesas', dre: 'financeiro/fluxo-de-caixa', drel: 'financeiro/lancamentos-de-caixa', dirr: 'diretoria/resultado',
+    dird: 'diretoria/despesas', dirk: 'diretoria/carteira', dirh: 'diretoria/showroom', cpf: 'compras/solicitacoes', rho: 'rh/organograma',
+    rhc: 'rh/custos', rhp: 'rh/colaboradores', fat: 'pcp/semanal', off: 'pcp/off-acabamento' };
+  const ROTA_VIS = { prod: 'pcp/producao', aloc: 'pcp/alocacao', acomp: 'pcp/acompanhamento', hist: 'pcp/desempenho' };
+  const ROTA_CFG = { conta: 'minha-conta', listas: 'listas-de-fornecedores', prev: 'previsoes', ac: 'acessos', dir: 'diretoria', rh: 'rh', cp: 'compras', of: 'oficinas', logs: 'usuarios-e-logs' };
+  const inverte = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
+  const ROTA_TELAS_I = inverte(ROTA_TELAS), ROTA_VIS_I = inverte(ROTA_VIS), ROTA_CFG_I = inverte(ROTA_CFG);
+  const enc = (x) => encodeURIComponent(String(x));
+  let rotaUlt = null, rotaAplicando = false, rotaPend = null;
+  function rotaDeAgora(){
+    if (view.tela === 'inicio') return '';
+    if ((view.modal === 'edit' || view.modal === 'ofedit') && view.editId) return 'financeiro/conta/' + enc(view.editId);
+    const pid = PCP && PCP.itemAtual ? PCP.itemAtual() : null;
+    if (pid) { const L = S.facp || [], p = L.find((x) => x.id === pid);
+      if (p) { const dup = p.os && L.filter((x) => String(x.os) === String(p.os)).length > 1; return 'pcp/os/' + enc((p.os ? String(p.os) : '') + (dup || !p.os ? '~' + pid : '')); } }
+    const ci = CMP && CMP.itemAtual ? CMP.itemAtual() : null; if (ci) return 'compras/' + ci[0] + '/' + enc(ci[1]);
+    const ri = RH && RH.itemAtual ? RH.itemAtual() : null; if (ri) return 'rh/colaborador/' + enc(ri);
+    if (view.tela === 'facp') { const b = document.querySelector('.tabs [data-tela="facp"][aria-pressed="true"]'); return ROTA_VIS[(b && b.dataset.facpvis) || 'prod'] || 'pcp/producao'; }
+    if (view.tela === 'cfg') return 'configuracoes/' + (ROTA_CFG[view.cfgTab] || enc(view.cfgTab || ''));
+    return ROTA_TELAS[view.tela] || '';
+  }
+  function rotaGravar(){
+    const r = rotaDeAgora(), h = r ? '#/' + r : '', atual = location.hash || '';
+    if (h === atual || (!h && (atual === '#' || atual === '#/'))) { rotaUlt = r; return; }
+    const url = location.pathname + location.search + h;
+    try { if (rotaAplicando || rotaUlt === null) history.replaceState(null, '', url); else history.pushState(null, '', url); } catch (e) { /* navegador sem history */ }
+    rotaUlt = r;
+  }
+  function rotaLer(h){
+    const L = String(h || '').replace(/^#\/?/, '').split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    if (!L.length) return { tela: 'inicio' };
+    const [m, a, b] = L, k = m + '/' + (a || '');
+    if (m === 'financeiro' && a === 'conta' && b) return { tela: 'pagar', item: { tipo: 'conta', id: b } };
+    if (m === 'pcp' && a === 'os' && b) return { tela: 'facp', item: { tipo: 'os', id: b } };
+    if (m === 'compras' && (a === 'pedido' || a === 'solicitacao') && b) return { tela: 'cpf', item: { tipo: a, id: b } };
+    if (m === 'rh' && a === 'colaborador' && b) return { tela: 'rhp', item: { tipo: 'colaborador', id: b } };
+    if (m === 'configuracoes') return { tela: 'cfg', cfgTab: ROTA_CFG_I[a] || null };
+    if (ROTA_VIS_I[k]) return { tela: 'facp', vis: ROTA_VIS_I[k] };
+    if (ROTA_TELAS_I[k]) return { tela: ROTA_TELAS_I[k] };
+    return { tela: 'inicio', desconhecida: true };
+  }
+  function rotaAplicar(h){
+    const R = rotaLer(h);
+    let tela = R.tela;
+    if (tela !== 'inicio' && !telasVisiveis(S.acesso, S.user, acItens()).includes(tela)) { tela = 'inicio'; R.item = null; setTimeout(() => toast('Você não tem acesso a essa tela.', false), 0); }
+    view.modal = null; view.tela = tela;
+    if (R.cfgTab) view.cfgTab = R.cfgTab;
+    if (R.vis && PCP) { const b = document.querySelector('.tabs [data-tela="facp"][data-facpvis="' + R.vis + '"]'); if (b && !b.hidden) PCP.nav(b); }
+    rotaPend = R.item || null;
+    if (R.desconhecida) setTimeout(() => toast('Esse link não abre nenhuma tela do sistema.', false), 0);
+  }
+  // item do link: abre quando a tela já tem os dados do módulo
+  function rotaItemPendente(){
+    if (!rotaPend || view.tela === 'inicio') return;
+    if (partesDaTela(view.tela).some((x) => partePermitida(x) && !carregadas.has(x))) return;
+    const it = rotaPend; rotaPend = null;
+    setTimeout(() => {
+      rotaAplicando = true; let ok = false;
+      try {
+        if (it.tipo === 'conta') { const c = byId(it.id); if (c) { openEdit(c); ok = true; } }
+        else if (it.tipo === 'os' && PCP) { const [os, id] = String(it.id).split('~'), L = S.facp || []; const p = (id && L.find((x) => x.id === id)) || (os && L.find((x) => String(x.os) === os)); if (p) ok = PCP.abrirPedido(p.id); }
+        else if ((it.tipo === 'pedido' || it.tipo === 'solicitacao') && CMP) ok = CMP.abrirItem(it.tipo, it.id);
+        else if (it.tipo === 'colaborador' && RH) ok = RH.abrir(it.id);
+      } catch (e) { console.error(e); }
+      rotaAplicando = false;
+      if (!ok) { toast('Não encontrei esse item. Ele pode ter sido apagado ou mudado.', false); rotaGravar(); }
+    }, 0);
+  }
+  window.addEventListener('popstate', () => { rotaAplicando = true; rotaAplicar(location.hash); render(); rotaAplicando = false; });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('#btnLink')) return;
+    const url = location.href, ok = () => toast('Link copiado. Quem abrir vai direto para cá (depois de entrar no sistema).', false);
+    try { navigator.clipboard.writeText(url).then(ok, () => window.prompt('Copie o link:', url)); } catch (err) { window.prompt('Copie o link:', url); }
+  });
+  if (location.hash && location.hash.length > 2) { rotaAplicando = true; rotaAplicar(location.hash); }
   render();
+  rotaAplicando = false;
   return { recarregar: (d) => d };
 }

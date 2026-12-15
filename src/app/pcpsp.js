@@ -2199,6 +2199,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   return {
     telas: PCPSP_TELAS, msfDef,
+    // link direto (15/12/2026): abre o card do pedido e diz qual pedido está aberto
+    abrirPedido(id){ const p = (ctx.getS().facp || []).find((x) => x.id === id); if (!p) return false; view.facpCardVolta = null; view.facpEd = JSON.parse(JSON.stringify(p)); view.facpDel = false; view.modal = 'facp'; render(); return true; },
+    itemAtual: () => (view.modal === 'facp' && view.facpEd && view.facpEd.id ? view.facpEd.id : null),
     prepara, antesDeSalvar, ploSincroniza,
     // primeira carga: cria os pedidos que faltam com o que o servidor já mandou e pede uma leitura nova (se passou de 15 min)
     iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) domAnt = fDom(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
