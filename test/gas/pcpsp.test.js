@@ -350,3 +350,33 @@ describe('PCP: canal da OS e dias na etapa vêm do Ploomes (14/12)', () => {
     expect(g.Ploomes.linha({ Id: 2, Stage: { Name: '14. Corte' } }).etapaDesde).toBe('');
   });
 });
+
+describe('PCP SP: gravação com cópia antiga do pedido não apaga o histórico', () => {
+  it('linha do tempo e fichas de costura de outra pessoa ficam; _semJuntar apaga de propósito', () => {
+    const { g, tok } = logado();
+    chamar(g, 'sync.aplicar', { tela: 'cfg', msg: 'acesso', mud: { Config: { acesso } } }, tok.Lucca);
+    const base = pedido('pj');
+    expect(chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [base] } } }, tok.Lucca).ok).toBe(true);
+    // Bia gera a ficha de costura
+    const daBia = JSON.parse(JSON.stringify(base));
+    daBia.log.push({ em: '2026-12-15T13:32', por: 'Bia', txt: 'Ficha de costura gerada · ASSESSORIA TESTE · 100 pç' });
+    daBia.fcost = [{ em: '2026-12-15T13:32', quem: 'Bia', of: 'ASSESSORIA TESTE', qtd: 100 }];
+    expect(chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [daBia] } } }, tok.Bia).ok).toBe(true);
+    // Lucca, com a cópia de antes, registra a chegada
+    const doLucca = JSON.parse(JSON.stringify(base));
+    doLucca.saida = '2026-12-15'; doLucca.log.push({ em: '2026-12-15T13:44', por: 'Lucca', txt: 'Chegou na assessoria: — → 15/12/2026' });
+    expect(chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [doLucca] } } }, tok.Lucca).ok).toBe(true);
+    let p = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.facp.find((x) => x.id === 'pj');
+    expect(p.saida).toBe('2026-12-15');
+    expect(p.fcost).toHaveLength(1);
+    expect(p.log.map((l) => l.em)).toEqual(['2026-12-01T10:00', '2026-12-15T13:32', '2026-12-15T13:44'].filter((e) => p.log.some((l) => l.em === e)));
+    expect(p.log.some((l) => /Ficha de costura gerada/.test(l.txt))).toBe(true);
+    expect(p.log.some((l) => /Chegou na assessoria/.test(l.txt))).toBe(true);
+    // limpeza autorizada: apaga mesmo
+    const limpo = JSON.parse(JSON.stringify(p)); limpo.log = limpo.log.filter((l) => !/Chegou/.test(l.txt)); limpo._semJuntar = 1;
+    expect(chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [limpo] } } }, tok.Lucca).ok).toBe(true);
+    p = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.facp.find((x) => x.id === 'pj');
+    expect(p.log.some((l) => /Chegou/.test(l.txt))).toBe(false);
+    expect(p._semJuntar).toBeUndefined();
+  });
+});

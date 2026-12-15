@@ -122,6 +122,24 @@ var Sync = {
     if (medir) out._tempos = T;
     return out;
   },
+  // Pedido das assessorias: a linha do tempo (log) e as fichas de costura (fcost) só crescem. Quem grava com uma cópia
+  // antiga do pedido (outra pessoa mexeu nele depois que a tela foi carregada) não apaga o que a outra pessoa registrou:
+  // o que já estava gravado e não veio na gravação nova é mantido, na ordem da data. Perda de 15/12 (OS 1961704).
+  // Para apagar linhas de propósito (limpeza autorizada), o registro vem com _semJuntar: 1.
+  juntaHistorico_: function (velho, novo) {
+    var o = JSON.parse(JSON.stringify(novo));
+    if (o._semJuntar) { delete o._semJuntar; return o; }
+    var lista = function (v) { if (Array.isArray(v)) return v; if (typeof v === 'string' && v.charAt(0) === '[') { try { return JSON.parse(v); } catch (e) { return []; } } return []; };
+    [['log', function (x) { return [x.em, x.por, x.txt].join('|'); }], ['fcost', function (x) { return [x.em, x.quem].join('|'); }]].forEach(function (par) {
+      var campo = par[0], chave = par[1], va = lista(velho[campo]), nv = lista(o[campo]);
+      if (!va.length) return;
+      var tem = {}; nv.forEach(function (x) { if (x) tem[chave(x)] = 1; });
+      var falta = va.filter(function (x) { return x && typeof x === 'object' && !tem[chave(x)]; });
+      if (!falta.length) return;
+      o[campo] = nv.concat(falta).sort(function (a, b) { return String(a.em || '').localeCompare(String(b.em || '')); });
+    });
+    return o;
+  },
   // mud: { Contas: { up: [...], del: [ids] }, ..., Config: { prazoOficinas: 20 } }
   aplicar: function (d, sess) {
     var mud = d.mud || {};
@@ -146,6 +164,7 @@ var Sync = {
         if (SCHEMA[aba].indexOf('criadoEm') >= 0) Db.todos(aba).forEach(function (r) { atuais[String(r[k])] = r; });
         var ups = (m.up || []).map(function (o) {
           if (o[k] === undefined || o[k] === null || o[k] === '') throw Auth.erro('sem_chave', 'Registro sem ' + k + ' na aba ' + aba + '.');
+          if (aba === 'PcpPedidos' && atuais[String(o[k])]) o = Sync.juntaHistorico_(Sync.doLinha(aba, atuais[String(o[k])]), o);
           var r = Sync.paraLinha(aba, o), antes = atuais[String(o[k])];
           if (aba === 'Despesas' || aba === 'Entradas') {
             // O responsável é sempre quem estava logado quando lançou; não muda depois.

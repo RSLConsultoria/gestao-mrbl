@@ -1940,7 +1940,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     L.forEach((l) => { const m = {}; l.g.forEach(([t, v]) => { m[t] = v; }); l.m = m; l.tot = +l.x.qtd || 0; }); return { L, tams }; }
   function fcAbrir(id){ const s = ctx.getS(), p = (s.facp || []).find((x) => x.id === id); if (!p) return;
     if (FACP_ALOCAR.test(p.oficina || '') || !p.oficina) return cpErr('Aloque a OS numa assessoria antes de gerar a ficha de costura.');
-    const ps = fcGrupo(p), u = (p.fcost || [])[(p.fcost || []).length - 1] || null;
+    const of = p.bg ? 'BRAGANÇA' : p.oficina, u0 = (p.fcost || [])[(p.fcost || []).length - 1] || null, ps = fcGrupo(p);
+    const u = u0 && (!u0.of || u0.of === of) ? u0 : null; // ficha feita para outra assessoria (antes de realocar) não preenche a nova
     view.fcost = { ids: ps.map((x) => x.id), prod: u ? u.prod : facpRefDesc(p), mo: p.mo != null && p.mo !== '' ? num(+p.mo) : '', tot: u && u.tot != null ? num(u.tot) : '', ck: u ? Object.assign({}, u.ck) : {}, obs: u ? Object.assign({}, u.obs) : {}, partes: { corte: fcParteDe(u, 'corte'), aviam: fcParteDe(u, 'aviam') }, ini: p.saida || '',
       gr: u ? (u.linhas || []).reduce((o, l) => { if (l.id && Object.keys(l.m || {}).length) o[l.id] = Object.assign({}, l.m); return o; }, {}) : {},
       gt: u ? (u.linhas || []).reduce((o, l) => { if (l.id && !Object.keys(l.m || {}).length) o[l.id] = l.tot; return o; }, {}) : {},
