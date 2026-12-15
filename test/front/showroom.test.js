@@ -119,6 +119,30 @@ describe('Showroom: tela', () => {
     expect(document.querySelector('[data-shref="900.01.00001X"]')).not.toBeNull();
   });
 
+  it('aba Produção: OS do PCP com quem produziu, e OS só do Ploomes sem produzido por', async () => {
+    const cat = JSON.parse(JSON.stringify(CAT));
+    cat.pecas[1].cards = [{ id: 20, funil: 'Produção', etapa: '19. Faturados', link: 'https://app10.ploomes.com/deal/20' }, { id: 21, funil: 'Produção', etapa: '17. Costura', link: 'https://app10.ploomes.com/deal/21' }];
+    const api = apiFalsa((acao) => Promise.resolve(acao === 'showroom.carregar' ? cat : acao === 'showroom.anexos' ? { fotos: [] } : {}));
+    const ped = [{ os: '76948', qtd: 300, oficina: 'ANA', saida: '2026-11-19', acordada: '2026-12-01', entrega: '', deal: '20' }, { os: '76948', qtd: 120, oficina: 'BRAGANÇA', saida: '2026-11-20', acordada: '', entrega: '2026-12-04', deal: '20' }];
+    const pedidos = [];
+    montar(api, { pedidosDaRef: (ref) => { pedidos.push(ref); return ped; } });
+    await espera(); await espera();
+    document.querySelector('[data-shref="900.01.00001X"]').click();
+    await espera();
+    const tabs = [...document.querySelectorAll('#modalHost [data-shaba]')].map((b) => b.dataset.shaba);
+    expect(tabs).toEqual(['fotos', 'prod', 'plo']);   // sem parecidas neste catálogo pequeno: a aba some
+    document.querySelector('#modalHost [data-shaba="prod"]').click();
+    const linhas = [...document.querySelectorAll('#modalHost .shprod tbody tr')].map((tr) => [...tr.cells].slice(0, 6).map((c) => c.textContent));
+    expect(linhas).toEqual([
+      ['76948', '300', 'ANA', '19/11/2026', '01/12/2026', '—'],
+      ['76948', '120', 'BRAGANÇA', '20/11/2026', '—', '04/12/2026'],
+      ['—', '—', '—', '—', '—', '17. Costura'],
+    ]);
+    expect(pedidos[0]).toBe('900.01.00001X');
+    expect(document.querySelector('#modalHost .shtopo [data-shficha="abrir"]')).not.toBeNull();   // Gerar ficha lá em cima
+    expect(document.querySelector('#modalHost .cpinfo').textContent).not.toContain('Tecido');
+  });
+
   it('a ficha mostra as outras fotos anexadas aos cards no Ploomes, sem repetir a frente', async () => {
     const cat = JSON.parse(JSON.stringify(CAT));
     const p = cat.pecas[1];
@@ -138,7 +162,7 @@ describe('Showroom: tela', () => {
     resolver({ fotos: [{ id: 1, card: 11, nome: 'frente.jpeg', url: 'https://exemplo.test/f1?sig=b' }, { id: 2, card: 22, nome: 'lado.jpeg', url: 'https://exemplo.test/f2' }, { id: 3, card: 22, nome: 'detalhe.jpeg', url: 'https://exemplo.test/f3' }] });
     await espera(); await espera();
     const g = document.querySelector('#modalHost .shanx');
-    expect(g.querySelector('h4').textContent).toBe('Outras fotos 2');
+    expect(document.querySelector('#modalHost [data-shaba="fotos"]').textContent).toBe('Fotos da peça 2');   // primeira aba
     expect([...g.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://exemplo.test/f2', 'https://exemplo.test/f3']);
     view.modal = null; render();   // fecha e abre de novo: não lê o Ploomes outra vez
     document.querySelector('[data-shref="900.01.00001X"]').click();

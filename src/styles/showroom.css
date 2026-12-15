@@ -11,7 +11,8 @@
 .shw .shtool.shfil{margin-top:0}
 /* filtros esticados na largura da tela (pedido do Lucca, 15/12): grade que ocupa a linha toda, cada filtro com
    pelo menos 230px para o nome e o escolhido caberem inteiros; se não couber numa linha, quebra em duas */
-.shw .shtool.shfil{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 10px}
+.shw .shtool.shfil{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
+@media (min-width:1500px){.shw .shtool.shfil{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .shw .shtool.shfil .msfb{width:auto;min-width:0;font-size:14.5px}
 .shw .shtool.shfil .shmaisb{justify-content:center}
 .shw .shmaisb{padding-right:12px;background-image:none;font-weight:700;color:var(--navy)}
@@ -56,22 +57,30 @@
 
 /* ---------- ficha da peça (modal do sistema) ---------- */
 body.shx .modal-bg.shbg{align-items:flex-start;overflow-y:auto;padding:24px 16px}
-body.shx .modal.shm{width:min(1120px,100%);margin:auto 0;border-radius:0}
+body.shx .modal.shm{width:min(1480px,100%);margin:auto 0;border-radius:0;max-height:calc(100vh - 32px);display:flex;flex-direction:column}
 body.shx .modal.shm *,body.shx .modal.shm *::before,body.shx .modal.shm *::after{border-radius:0!important}
 body.shx .shm .mh{flex-direction:column;align-items:flex-start;gap:2px;padding:16px 56px 10px 20px!important;border-bottom:1px solid #eef0f3;position:relative}
 body.shx .shm .mh .mx{position:absolute;top:12px;right:12px}
 body.shx .shm .cpsobre{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 body.shx .shm .mh h2{font-size:22px;line-height:1.2}
-body.shx .shcorpo{display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;padding:16px 20px 8px}
+body.shx .shcorpo{display:grid;grid-template-columns:minmax(300px,30%) minmax(0,1fr);gap:24px;padding:16px 20px 12px;flex:1;min-height:0;overflow:hidden}
+/* ficha da peça sem rolar a página (pedido do Lucca, 15/12): mais larga, e só o conteúdo da aba rola por dentro */
+body.shx .shcolfotos{overflow:auto;min-height:0}
+body.shx .shdados{display:flex;flex-direction:column;min-height:0}
+body.shx .shaba{flex:1;min-height:0;overflow:auto}
+body.shx .shtopo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:stretch;margin:0 0 12px}
+body.shx .shtopo .cpinfo{margin:0!important}
+body.shx .shfichab{display:flex;align-items:stretch}
+body.shx .shfichab .btn{min-height:100%;padding:0 26px;font-size:15px}
+body.shx .shprod td,body.shx .shprod th{white-space:nowrap}
 body.shx .shfotos{display:grid;gap:10px;align-content:start}
 body.shx .shfotos.dupla{grid-template-columns:1fr 1fr}
-body.shx .shfotos.dupla figure:first-child{grid-column:1 / -1}
 body.shx .shfotos figure{margin:0}
 body.shx .shfotos a{display:block;border:1px solid var(--line)}
 body.shx .shfotos a:hover{border-color:var(--navy)}
 body.shx .shfotos figcaption{margin-top:4px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 body.shx .shdados{min-width:0}
-body.shx .shm .cpinfo{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0;margin:0 0 14px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+body.shx .shm .cpinfo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 14px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
 body.shx .shm .cpinfo>div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 12px;background:#fafbfd;min-width:0}
 body.shx .shm .cpinfo span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 body.shx .shm .cpinfo b{display:block;margin-top:2px;font-size:14.5px;overflow-wrap:anywhere}
@@ -85,7 +94,7 @@ body.shx .shm .pxtabs button{background:none;border:0;border-bottom:3px solid tr
 body.shx .shm .pxtabs button .num{font-size:12px;color:#8A94AD;margin-left:2px}
 body.shx .shm .pxtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--yellow)}
 body.shx .shm .pxtabs button:hover{color:var(--ink)}
-body.shx .shaba{min-height:120px;padding-bottom:6px}
+body.shx .shaba{padding-bottom:6px}
 body.shx .shtem{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
 body.shx .shtem li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}
 body.shx .shtem li b{font-size:14px}
@@ -122,7 +131,10 @@ body.shx .shm .efoot a.btn.y{color:var(--on-yellow);padding:0 16px;min-height:38
   .shw .shpan .ph .seg{max-width:100%;overflow-x:auto}
   .shw .kpis.dk4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .shgrade{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:10px}
-  body.shx .shcorpo{grid-template-columns:1fr}
+  body.shx .shcorpo{grid-template-columns:1fr;overflow:auto}
+  body.shx .shaba,body.shx .shcolfotos{overflow:visible}
+  body.shx .shtopo{grid-template-columns:1fr}
+  body.shx .shm .cpinfo{grid-template-columns:repeat(2,minmax(0,1fr))}
   body.shx .shvals{grid-template-columns:1fr 1fr 1fr}
   body.shx .shvals b{font-size:16px}
 }
@@ -130,7 +142,7 @@ body.shx .shm .efoot a.btn.y{color:var(--on-yellow);padding:0 16px;min-height:38
 body.shx .shcolfotos{display:grid;gap:14px;align-content:start;min-width:0}
 body.shx .shanx h4{margin:0 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 body.shx .shanx h4 .num{color:var(--ink,#1f2937)}
-body.shx .shanx{grid-column:1 / -1;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+body.shx .shanx{padding-top:2px}
 body.shx .shanx ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 body.shx .shanx a{display:block;border:1px solid var(--line)}
 body.shx .shanx a:hover{border-color:var(--navy)}

@@ -22,7 +22,8 @@ function ls(k, v) {
 }
 ls('hubPecasSenha', null);   // senha do catálogo antigo: não é mais usada
 
-// Filtros de lista, na ordem dos botões. Os 6 primeiros ficam sempre à vista; o resto abre em "Mais filtros".
+// Filtros de lista, na ordem dos botões. Composição, tipo de tecido, marca do zíper, tipo de demanda, modelista e
+// "será produzido por" saíram (pedido do Lucca, 15/12), junto com o botão "Mais filtros".
 const FILTROS = [
   { k: 'cliente', lab: 'Cliente', tipo: 'texto' },
   { k: 'produto', lab: 'Produto', tipo: 'texto' },
@@ -30,14 +31,7 @@ const FILTROS = [
   { k: 'detalhes', lab: 'Tem na peça', tipo: 'detalhes' },
   { k: 'valor', lab: 'Valor por peça', tipo: 'valor' },
   { k: 'tecidos', lab: 'Tecido', tipo: 'lista' },
-  { k: 'composicoes', lab: 'Composição', tipo: 'lista' },
-  { k: 'tipos_tecido', lab: 'Tipo de tecido', tipo: 'lista' },
-  { k: 'marcas_ziper', lab: 'Marca do zíper', tipo: 'lista' },
-  { k: 'tipo_demanda', lab: 'Tipo de demanda', tipo: 'texto' },
-  { k: 'modelista', lab: 'Modelista', tipo: 'texto' },
-  { k: 'produzido_por', lab: 'Será produzido por', tipo: 'texto' },
 ];
-const VISIVEIS = 6;
 // Faixas de valor por peça (o filtro da lista é de escolha, não de digitar).
 export const FAIXAS = [
   ['ate100', 'Até R$ 100', (v) => v < 100], ['100a200', 'R$ 100 a 200', (v) => v >= 100 && v < 200],
@@ -154,7 +148,6 @@ export function criarShowroom(ctx) {
         '<div class="seg dseg" role="tablist" aria-label="Fotos" id="shFotoSeg"></div>' +
       '</div>' +
       '<div id="shFil" class="cptool dtool shtool shfil"></div>' +
-      '<div id="shMais" class="cptool dtool shtool shmais" hidden></div>' +
       '<div id="shQtd" class="shqtd" hidden></div>' +
       '<div id="shAviso" class="shaviso" hidden></div>' +
       '<div id="shKpis" class="kpis dk4"></div>' +
@@ -195,10 +188,8 @@ export function criarShowroom(ctx) {
     if (!raiz || !raiz.isConnected) return;
     const tot = todas(), vis = ordenar(aplicar()), at = nAtivos();
     // filtros
-    $('shFil').innerHTML = FILTROS.slice(0, VISIVEIS).map(botao).join('') +
-      '<button type="button" class="cpmbtn shmaisb' + (FILTROS.slice(VISIVEIS).some((f) => (H.sel[f.k] || []).length) ? ' on' : '') + '" data-sha="mais" aria-expanded="' + H.mais + '">' + (H.mais ? 'Menos filtros' : 'Mais filtros') + '</button>' +
+    $('shFil').innerHTML = FILTROS.map(botao).join('') +
       (at || H.termo ? '<button type="button" class="lnk" data-sha="limpar">Limpar filtros</button>' : '');
-    $('shMais').hidden = !H.mais; $('shMais').innerHTML = H.mais ? FILTROS.slice(VISIVEIS).map(botao).join('') : '';
     $('shFotoSeg').innerHTML = [['so', 'Só com foto'], ['todas', 'Todas']].map(([k, n]) => '<button type="button" role="tab" data-shfoto="' + k + '" aria-selected="' + (H.foto === k) + '">' + n + '</button>').join('');
     // quantidade em "Tem na peça"
     const fam = H.sel.detalhes || [];
@@ -242,32 +233,51 @@ export function criarShowroom(ctx) {
     const L = todas(), p = L.find((x) => x.ref_mrbl === H.ref);
     if (!p) { view.modal = null; return ''; }
     if (H.ficha === p.ref_mrbl) return modalFicha(p);
-    const par = F().parecidas(p, L, famDe(), 8), cards = p.cards || [];
-    // "Tem na peça" e "Ficha técnica" saíram da ficha (pedido do Lucca, 15/12): no lugar, o botão Gerar ficha
-    const abas = [['par', 'Peças parecidas', par.length], ['plo', 'No Ploomes', cards.length]].filter((a) => a[2]);
+    const par = F().parecidas(p, L, famDe(), 8), cards = p.cards || [], prod = producao(p), A = H.anx[p.ref_mrbl];
+    const nFotos = A && !A.carregando && !A.erro ? outrasFotos(p).length : null;
+    // abas (pedido do Lucca, 15/12): Fotos da peça, Peças parecidas, Produção (as OS e quem produziu), No Ploomes
+    const abas = [['fotos', 'Fotos da peça', nFotos == null ? '…' : nFotos, (p.cards || []).length], ['par', 'Peças parecidas', par.length, par.length],
+      ['prod', 'Produção', prod.length, 1], ['plo', 'No Ploomes', cards.length, cards.length]].filter((a) => a[3]);
     if (!abas.some((a) => a[0] === H.aba)) H.aba = abas.length ? abas[0][0] : '';
     const sobre = ['Showroom', p.cliente, p.ref_mrbl].filter(Boolean).join(' · ');
     const fotos = [[p.foto_frente, 'Frente'], [p.foto_costas, 'Costas']].filter((f) => f[0]);
-    const blocoFotos = '<div class="shfotos' + (fotos.length === 2 ? ' dupla' : '') + '">' + (fotos.length ? fotos.map(([u, l]) => '<figure><a href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir a foto em tamanho real"><span class="shfoto"><img data-shimg src="' + esc(u) + '" alt="' + esc((p.descricao || 'Peça') + ', ' + l.toLowerCase()) + '"></span></a><figcaption>' + l + '</figcaption></figure>').join('') : '<figure><span class="shfoto">' + semFoto() + '</span></figure>') + '</div>';
-    const blocoAnx = maisFotos(p);
-    const info = [['Produto', p.produto], ['Coleção', p.colecao], ['Ref. do cliente', p.ref_cliente], ['Tipo de demanda', p.tipo_demanda], ['Modelista', p.modelista], ['Será produzido por', p.produzido_por],
-      ['Tecido', (p.tecidos || []).join(' · ')], ['Composição', (p.composicoes || []).join(' · ')]].filter((x) => x[1]);
+    const blocoFotos = '<div class="shfotos' + (fotos.length === 2 ? ' dupla' : '') + '">' + (fotos.length ? fotos.map(([u, l]) => '<figure><a href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir a foto em tamanho real"><span class="shfoto"><img data-shimg src="' + esc(u) + '" alt="' + esc((p.descricao || 'Peça') + ', ' + l.toLowerCase()) + '"></span></a><figcaption>' + l + '</figcaption></figure>').join('') : '<figure><span class="shfoto">' + semFoto(p) + '</span></figure>') + '</div>';
+    // dados de cima: sem tecido, composição, tipo de demanda e "será produzido por"; o Gerar ficha fica aqui
+    const info = [['Produto', p.produto], ['Coleção', p.colecao], ['Ref. do cliente', p.ref_cliente], ['Modelista', p.modelista]].filter((x) => x[1]);
+    const ficha = cardFicha(p) ? '<div class="shfichab"><button type="button" class="btn y" data-shficha="abrir">Gerar ficha</button></div>' : '';
     const val = (lab, v, cls) => '<div class="' + (cls || '') + '"><span>' + lab + '</span><b class="num">' + (typeof v === 'number' ? moeda(v) : '—') + '</b></div>';
     let corpo = '';
-    if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
-    else if (H.aba === 'plo') corpo = '<table class="shplo"><thead><tr><th>Funil</th><th>Etapa</th><th>Criado em</th><th></th></tr></thead><tbody>' + cards.map((c) => '<tr><td>' + esc(c.funil || '') + '</td><td>' + esc(c.etapa || '') + '</td><td class="num">' + (c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : '') + '</td><td class="r"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Abrir card ' + SVG_SAIR + '</a></td></tr>').join('') + '</tbody></table>';
+    if (H.aba === 'fotos') corpo = maisFotos(p) || '<p class="shanxmsg">Nenhuma outra foto anexada aos cards desta peça no Ploomes.</p>';
+    else if (H.aba === 'par') corpo = '<ul class="shgrade shpar">' + par.map((x) => card(x, true)).join('') + '</ul>';
+    else if (H.aba === 'prod') corpo = prod.length ? '<table class="shplo shprod"><thead><tr><th>OS</th><th class="r">Peças</th><th>Produzido por</th><th>Início</th><th>Data acordada</th><th>Entrega</th><th></th></tr></thead><tbody>' +
+      prod.map((o) => '<tr><td class="num"><b>' + esc(o.os || '—') + '</b></td><td class="r num">' + (o.qtd ? Number(o.qtd).toLocaleString('pt-BR') : '—') + '</td><td>' + esc(o.por || '—') + '</td><td class="num">' + esc(o.inicio || '—') + '</td><td class="num">' + esc(o.acordada || '—') + '</td><td class="num">' + esc(o.entrega || o.etapa || '—') + '</td><td class="r">' +
+        (o.link ? '<a href="' + esc(o.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</td></tr>').join('') + '</tbody></table>'
+      : '<p class="shanxmsg">Nenhuma OS desta peça no PCP nem no funil Produção do Ploomes.</p>';
+    else if (H.aba === 'plo') corpo = '<table class="shplo"><thead><tr><th>Funil</th><th>Etapa</th><th>Criado em</th><th></th></tr></thead><tbody>' + cards.map((c) => '<tr><td>' + esc(c.funil || '') + '</td><td>' + esc(c.etapa || '') + '</td><td class="num">' + (c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : '') + '</td><td class="r"><a href="' + esc(c.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a></td></tr>').join('') + '</tbody></table>';
     const principal = cards[0];
     return '<div class="modal-bg cpbg shbg" data-modal-bg><div class="modal cpm shm" role="dialog" aria-modal="true" aria-labelledby="shmt">' +
       '<div class="mh"><small class="cpsobre">' + esc(sobre) + '</small><h2 id="shmt">' + esc(p.descricao || 'Sem descrição') + '</h2><button type="button" class="mx" data-modal-close aria-label="Fechar">' + SVG_X + '</button></div>' +
       '<div class="ebody shcorpo"><div class="shcolfotos">' + blocoFotos + '</div><div class="shdados">' +
-        (info.length ? '<div class="cpinfo">' + info.map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
+        '<div class="shtopo">' + (info.length ? '<div class="cpinfo">' + info.map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '<span></span>') + ficha + '</div>' +
         '<div class="shvals">' + val('Total por peça', p.valor_peca, 'tot') + val('Mão de obra', p.valor_mo) + val('Aviamentos da Stoffa', p.valor_aviamentos) + '</div>' +
         (abas.length ? '<div class="pxtabs" role="tablist">' + abas.map(([k, n, c]) => '<button type="button" role="tab" data-shaba="' + k + '" aria-selected="' + (H.aba === k) + '">' + n + ' <span class="num">' + c + '</span></button>').join('') + '</div><div class="shaba">' + corpo + '</div>' : '') +
-      '</div>' + blocoAnx + '</div>' +
+      '</div></div>' +
       '<div class="efoot"><span class="shatu">' + (p.atualizado_em ? esc(T().quando(p.atualizado_em)) : '') + '</span><div class="fact">' +
-        (principal ? '<a class="btn" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') +
-        (cardFicha(p) ? '<button type="button" class="btn y" data-shficha="abrir">Gerar ficha</button>' : '') + '</div></div>' +
+        (principal ? '<a class="btn" href="' + esc(principal.link) + '" target="_blank" rel="noopener">Abrir no Ploomes ' + SVG_SAIR + '</a>' : '') + '</div></div>' +
       '</div></div>';
+  }
+
+  // Produção: as OS da peça. Vêm do PCP (pedidos com esta referência, cada parte com a assessoria que produziu) e,
+  // para OS que o PCP não tem, dos cards do funil Produção no Ploomes (sem "produzido por").
+  const dmy0 = (d) => (d && /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
+  function producao(p) {
+    const ped = (ctx.pedidosDaRef ? ctx.pedidosDaRef(p.ref_mrbl) : []) || [];
+    const linhas = ped.map((x) => ({ os: x.os, qtd: x.qtd, por: x.oficina && x.oficina !== 'ALOCAR' ? x.oficina : (x.oficina === 'ALOCAR' ? 'A alocar' : ''), inicio: dmy0(x.saida), acordada: dmy0(x.acordada), entrega: dmy0(x.entrega),
+      link: x.deal ? 'https://app10.ploomes.com/deal/' + x.deal : '', deal: x.deal ? String(x.deal) : '' }));
+    const tem = new Set(linhas.map((l) => l.deal).filter(Boolean));
+    (p.cards || []).filter((c) => c && c.id && /^produ[cç][aã]o\b/i.test(String(c.funil || '').trim()) && !tem.has(String(c.id)))
+      .forEach((c) => linhas.push({ os: '', qtd: null, por: '', inicio: '', acordada: '', entrega: '', etapa: c.etapa || '', link: c.link, deal: String(c.id) }));
+    return linhas.sort((a, b) => String(b.os).localeCompare(String(a.os), 'pt-BR', { numeric: true }));
   }
 
   // ---------- Gerar ficha: a ficha técnica do PCP (proposta do Ploomes lida na hora), em PDF ----------
@@ -308,13 +318,16 @@ export function criarShowroom(ctx) {
   function maisFotos(p) {
     const A = H.anx[p.ref_mrbl];
     if (!A || !(p.cards || []).length) return '';
-    if (A.carregando) return '<div class="shanx"><h4>Outras fotos</h4><small class="shanxmsg">Buscando os anexos no Ploomes…</small></div>';
-    if (A.erro) return '<div class="shanx"><h4>Outras fotos</h4><small class="shanxmsg">' + esc(A.erro) + ' <button type="button" class="lnk" data-shanx="de-novo">Tentar de novo</button></small></div>';
-    const ja = [p.foto_frente, p.foto_costas].filter(Boolean).map(semQuery);
-    const fs = (A.fotos || []).filter((f) => !ja.includes(semQuery(f.url)));
+    if (A.carregando) return '<div class="shanx"><small class="shanxmsg">Buscando os anexos no Ploomes…</small></div>';
+    if (A.erro) return '<div class="shanx"><small class="shanxmsg">' + esc(A.erro) + ' <button type="button" class="lnk" data-shanx="de-novo">Tentar de novo</button></small></div>';
+    const fs = outrasFotos(p);
     if (!fs.length) return '';
-    return '<div class="shanx"><h4>Outras fotos <span class="num">' + fs.length + '</span></h4><ul>' + fs.map((f) =>
+    return '<div class="shanx"><ul>' + fs.map((f) =>
       '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener" title="' + esc(f.nome || 'Abrir a foto') + '"><span class="shfoto"><img data-shimg loading="lazy" src="' + esc(f.url) + '" alt="' + esc((p.descricao || 'Peça') + ', foto anexada ' + (f.nome || '')) + '"></span></a></li>').join('') + '</ul></div>';
+  }
+  function outrasFotos(p) {
+    const A = H.anx[p.ref_mrbl] || {}, ja = [p.foto_frente, p.foto_costas].filter(Boolean).map(semQuery);
+    return (A.fotos || []).filter((f) => !ja.includes(semQuery(f.url)));
   }
   function lerAnexos(p, forcar) {
     const ids = (p.cards || []).map((c) => c && c.id).filter(Boolean);
@@ -350,7 +363,6 @@ export function criarShowroom(ctx) {
     const fo = t.closest('[data-shfoto]'); if (fo) { H.foto = fo.dataset.shfoto; ls(CHAVE_FOTO, H.foto === 'so' ? '1' : '0'); desenhar(); return; }
     const od = t.closest('[data-shordem]'); if (od) { H.ordem = od.dataset.shordem; desenhar(); return; }
     const a = t.closest('[data-sha]'); if (!a) return;
-    if (a.dataset.sha === 'mais') { H.mais = !H.mais; desenhar(); }
     if (a.dataset.sha === 'limpar') limpar();
     if (a.dataset.sha === 'carregar') carregar();
   });

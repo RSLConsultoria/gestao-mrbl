@@ -3298,7 +3298,9 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.navgrp.fly')) navFlyFecha(); });
   navCurtaAplica();
 
-  const SHOW = criarShowroom({ view, esc, api, render, fichaDoc: (D, t) => PCP.fichaDoc(D, t) });
+  const SHOW = criarShowroom({ view, esc, api, render, fichaDoc: (D, t) => PCP.fichaDoc(D, t),
+    // Showroom › aba Produção: as OS do PCP com a referência MRBL da peça
+    pedidosDaRef: (ref) => (S.facp || []).filter((x) => x && x.refStoffa && String(x.refStoffa).trim().toUpperCase() === String(ref || '').trim().toUpperCase()) });
   const DIR = criarDiretoria({ getS: () => S, view, render, act, toast, api, esc, money, num, pad, cap, MESES, MES3, mesNome, mAdd, CUR, agora, cellVal, normTxt, msfExtra: (k) => SHOW.msfDef(k) || (PCP ? PCP.msfDef(k) : null) || (CMP ? CMP.msfDef(k) : null),
     carregarExcel: () => loadJs(XLS), admin: ADMIN, fat: dados.fatHistorico || [], imp: CFG.dirFatImp,
     DRE_ANO: +DRE_MESES[0].slice(0, 4), dreData, histAno, parcInfo, chqSit, chqValor, abrirLanc: (k, id) => openLanc(k, id) });
