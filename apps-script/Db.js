@@ -1,3 +1,14 @@
+// Data da planilha -> texto no horário de Brasília sem Utilities.formatDate (~1 ms por célula, o que deixava a abertura
+// do sistema lenta). Brasília é UTC-3 fixo desde abr/2019; antes disso (horário de verão) usa o formatDate.
+var FIM_HV_ = Date.UTC(2019, 3, 1);
+function dataBr_(d, hora) {
+  var t = d.getTime();
+  if (!(t >= FIM_HV_)) return Utilities.formatDate(d, 'America/Sao_Paulo', hora ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
+  var x = new Date(t - 10800000), p = function (n) { return ('0' + n).slice(-2); };
+  var s = x.getUTCFullYear() + '-' + p(x.getUTCMonth() + 1) + '-' + p(x.getUTCDate());
+  return hora ? s + ' ' + p(x.getUTCHours()) + ':' + p(x.getUTCMinutes()) : s;
+}
+
 // Leitura e escrita das abas como listas de objetos. Guarda um diário das mudanças para o "Desfazer".
 var Db = (function () {
   var diario = null;
@@ -24,18 +35,9 @@ var Db = (function () {
     return sh;
   }
   // Célula vazia vira null; data que a planilha converteu por conta própria volta a ser texto aaaa-mm-dd.
-  // Brasília é UTC-3 fixo desde abr/2019 (sem horário de verão): a conta é feita aqui, sem Utilities.formatDate,
-  // que custa ~1 ms por célula e deixava a leitura de abas com muitas datas (ex.: PcpPloomes) em mais de 10 s.
-  var FIM_HV = Date.UTC(2019, 3, 1);
-  function dataTxt_(d) {
-    var t = d.getTime();
-    if (!(t >= FIM_HV)) return Utilities.formatDate(d, 'America/Sao_Paulo', 'yyyy-MM-dd');
-    var x = new Date(t - 3 * 3600000);
-    return x.getUTCFullYear() + '-' + ('0' + (x.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + x.getUTCDate()).slice(-2);
-  }
   function deCelula_(v) {
     if (v === '') return null;
-    if (Object.prototype.toString.call(v) === '[object Date]') return dataTxt_(v);
+    if (Object.prototype.toString.call(v) === '[object Date]') return dataBr_(v);
     return v;
   }
   function paraCelula_(v, col) {

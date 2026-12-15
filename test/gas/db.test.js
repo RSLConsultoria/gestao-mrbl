@@ -47,3 +47,11 @@ describe('Db · leitura rápida', () => {
     expect(g.Db.ultimos('Fornecedores', 50).length).toBe(5);
   });
 });
+describe('dataBr_', () => {
+  it('com hora, no horário de Brasília', () => {
+    const g = carregarServidor();
+    expect(g.dataBr_(new Date(Date.UTC(2026, 11, 15, 16, 7)), true)).toBe('2026-12-15 13:07');
+    expect(g.dataBr_(new Date(Date.UTC(2026, 0, 1, 2, 30)), true)).toBe('2025-12-31 23:30');
+    expect(g.dataBr_(new Date(Date.UTC(2026, 0, 1, 2, 30)))).toBe('2025-12-31');
+  });
+});

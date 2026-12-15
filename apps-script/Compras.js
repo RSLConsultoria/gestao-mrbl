@@ -19,7 +19,7 @@ var Compras = {
       cab.forEach(function (c, i) {
         if (!c) return;
         var x = r[i];
-        if (Object.prototype.toString.call(x) === '[object Date]') x = Utilities.formatDate(x, 'America/Sao_Paulo', 'yyyy-MM-dd HH:mm');
+        if (Object.prototype.toString.call(x) === '[object Date]') x = dataBr_(x, true);
         o[c] = x;
       });
       return o;
