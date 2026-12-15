@@ -227,11 +227,10 @@ var PloomesFicha = {
   gerar_: function (idCard, opc) {
     var chave = Ploomes.chave_(), dealId = parseInt(idCard, 10);
     if (!dealId) throw Auth.erro('ficha_deal', 'Este pedido não tem card do Ploomes.');
-    var deal = PloomesFicha.um_('Deals?$filter=Id eq ' + dealId + '&$select=Id,Title,LastQuoteId&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPO_ID_PROPOSTA + "')"), chave);
+    var deal = PloomesFicha.um_('Deals?$filter=Id eq ' + dealId + '&$select=Id,Title&$expand=' + encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPO_ID_PROPOSTA + "')"), chave);
     if (!deal) throw Auth.erro('ficha_deal', 'O card ' + dealId + ' não foi encontrado no Ploomes.');
     var bruto = String(Ploomes.valor_(deal, PLOOMES_CAMPO_ID_PROPOSTA) || ''), m = bruto.match(/\d{5,}/);
-    // card sem "IdCardProposta" que tem a proposta nele mesmo (ex.: card do Desenvolvimento, no Showroom)
-    if (!m && !bruto && deal.LastQuoteId) m = [String(deal.Id)];
+    // a proposta vem sempre do card do campo "IdCardProposta" (pedido do Lucca, 15/12)
     if (!m) throw Auth.erro('ficha_sem_proposta', bruto ? 'O campo "IdCardProposta" do card tem um valor inválido (' + bruto + ').' : 'O campo "IdCardProposta" do card está vazio: não sei de qual card puxar a proposta.');
     var card = PloomesFicha.um_('Deals?$filter=Id eq ' + m[0] + '&$select=Id,LastQuoteId', chave);
     if (!card) throw Auth.erro('ficha_sem_proposta', 'O card ' + m[0] + ' (campo "IdCardProposta") não foi encontrado no Ploomes.');

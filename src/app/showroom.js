@@ -318,15 +318,18 @@ export function criarShowroom(ctx) {
 
   // ---------- Gerar ficha: a ficha técnica do PCP (proposta do Ploomes lida na hora), em PDF ----------
   // Card usado: o da Produção mais novo (traz a página de Acabamento da OS); sem ele, o card mais novo da peça.
-  function cardFicha(p) {
+  // cards da peça na ordem de preferência para a ficha: funil Produção (não "Desenvolvimento de Produto") mais novo
+  // primeiro, que traz o Acabamento da OS; depois os outros, do mais novo. O servidor usa o primeiro com "IdCardProposta".
+  function cardsFicha(p) {
     const cs = (p.cards || []).filter((c) => c && c.id).slice().sort((a, b) => b.id - a.id);
-    const c = cs.find((x) => /^produ[cç][aã]o\b/i.test(String(x.funil || '').trim())) || cs[0];   // funil Produção (não "Desenvolvimento de Produto")
-    return c ? String(c.id) : '';
+    const prod = (x) => /^produ[cç][aã]o\b/i.test(String(x.funil || '').trim());
+    return cs.filter(prod).concat(cs.filter((x) => !prod(x))).map((c) => String(c.id));
   }
+  function cardFicha(p) { return cardsFicha(p).join(','); }
   function lerFicha(p, forcar) {
     const k = cardFicha(p); if (!k || (H.fichas[k] && !H.fichas[k].erro && !forcar)) return;
     const F0 = H.fichas[k] = { lendo: true };
-    api.chamar('showroom.ficha', { card: k })
+    api.chamar('showroom.ficha', { cards: cardsFicha(p) })
       .then((r) => { F0.dados = r; F0.html = ctx.fichaDoc ? ctx.fichaDoc(r, 'Ficha ' + p.ref_mrbl + (p.descricao ? ' ' + p.descricao : '')) : ''; if (!F0.html) F0.erro = 'Não consegui montar a ficha.'; })
       .catch((e) => { F0.erro = (e && e.message) || 'Não consegui ler a proposta no Ploomes.'; })
       .then(() => { F0.lendo = false; if (view.modal === SHOW_MODAL && H.ficha === p.ref_mrbl) reRender(); });

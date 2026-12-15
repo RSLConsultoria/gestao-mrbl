@@ -225,7 +225,7 @@ describe('Showroom: faturamento por OS e ficha com todas as páginas', () => {
       }
       return { code: 200, body: '{"value":[]}' };
     };
-    const r = chamar(g, 'showroom.ficha', { card: 5000 }, tok.Lucca);
+    const r = chamar(g, 'showroom.ficha', { cards: [5000] }, tok.Lucca);
     expect(r.ok).toBe(true);
     expect(r.dados.paginas.map((p) => [p.nome, !!p.extra, p.erro || ''])).toEqual([
       ['Matéria prima', false, ''], ['PROD - CORTE', false, ''], ['Ficha de Produção', false, ''],
@@ -233,5 +233,30 @@ describe('Showroom: faturamento por OS e ficha com todas as páginas', () => {
     ]);
     // a ficha do PCP continua só com as três
     expect(chamar(g, 'pcp.ficha', { deal: '5000' }, tok.Lucca).dados.paginas.map((p) => p.nome)).toEqual(['Matéria prima', 'PROD - CORTE', 'Ficha de Produção']);
+  });
+
+  it('a ficha vem sempre do card do campo IdCardProposta: o primeiro card da peça que tem o campo, nunca a proposta do próprio card', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const ID = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+    const pedidos = [];
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url); pedidos.push(u);
+      if (u.includes('Deals?$filter=Id eq 6001 or Id eq 6002 or Id eq 6003')) return { code: 200, body: JSON.stringify({ value: [
+        { Id: 6001, OtherProperties: [] }, { Id: 6002, OtherProperties: [{ FieldKey: ID, StringValue: 'x' }] }, { Id: 6003, OtherProperties: [{ FieldKey: ID, StringValue: '777777' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 6003')) return { code: 200, body: JSON.stringify({ value: [{ Id: 6003, OtherProperties: [{ FieldKey: ID, StringValue: '777777' }] }] }) };
+      if (u.includes('Deals?$filter=Id eq 777777')) return { code: 200, body: JSON.stringify({ value: [{ Id: 777777, LastQuoteId: 42 }] }) };
+      if (u.includes('Quotes?') && u.includes("Name eq 'Matéria prima'")) return { code: 200, body: JSON.stringify({ value: [{ Id: 42, QuoteNumber: 9, DealId: 777777, OtherProperties: [], Pages: [{ Id: 1, Name: 'Matéria prima', BodySourceCode: '<p>a</p>' }] }] }) };
+      return { code: 200, body: '{"value":[]}' };
+    };
+    const r = chamar(g, 'showroom.ficha', { cards: [6001, '6002', 6003] }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(r.dados.cardUsado).toBe(6003);
+    expect(r.dados.proposta).toMatchObject({ id: 42, card: 777777 });
+    // card com a proposta nele mesmo mas sem o campo: não serve
+    g.fetches.responder = (url) => ({ code: 200, body: JSON.stringify({ value: [{ Id: 6001, LastQuoteId: 99, OtherProperties: [] }] }) });
+    const r2 = chamar(g, 'showroom.ficha', { cards: [6001] }, tok.Lucca);
+    expect(r2.codigo).toBe('ficha_sem_proposta');
+    expect(r2.mensagem || r2.erro || JSON.stringify(r2)).toContain('IdCardProposta');
   });
 });

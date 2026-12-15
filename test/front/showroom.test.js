@@ -101,7 +101,7 @@ describe('Showroom: tela', () => {
     await espera(); await espera();
     document.querySelector('[data-shref="900.01.00001X"]').click();
     document.querySelector('[data-shficha="abrir"]').click();
-    expect(JSON.stringify(pedido)).toBe(JSON.stringify({ acao: 'showroom.ficha', d: { card: '20' } }));
+    expect(JSON.stringify(pedido)).toBe(JSON.stringify({ acao: 'showroom.ficha', d: { cards: ['20', '10', '30'] } }));
     expect(document.querySelector('#modalHost .shm').textContent).toContain('Lendo a proposta no Ploomes');
     resolver({ proposta: { id: 5, numero: 77, card: 9 }, paginas: [{ nome: 'Matéria prima' }, { nome: 'Capa', extra: true }] });
     await espera(); await espera();

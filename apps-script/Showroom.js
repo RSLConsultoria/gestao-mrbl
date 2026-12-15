@@ -208,12 +208,22 @@ acao_('showroom.carregar', function (d, s) { return Showroom.carregar(s); });
 acao_('showroom.anexos', function (d, s) { return Showroom.anexos(s, d); });
 acao_('showroom.conferir', function (d, s) { return Showroom.conferir(s); });
 acao_('showroom.producao', function (d, s) { return Showroom.producao(s, d); });
-// Ficha da peça: a mesma ficha técnica do PCP (páginas da proposta no Ploomes), lida na hora. Usa o card da
-// Produção da peça, se houver (traz a página de Acabamento da OS); senão o card mais novo. No Showroom vêm todas as
-// páginas da proposta: as da ficha do PCP primeiro e, depois do Acabamento, as outras na ordem da proposta.
+// Ficha da peça: a mesma ficha técnica do PCP (páginas da proposta no Ploomes), lida na hora. A proposta vem SEMPRE do
+// card do campo "IdCardProposta" (pedido do Lucca, 15/12): a tela manda os cards da peça na ordem de preferência
+// (funil Produção mais novo primeiro, que traz o Acabamento da OS) e vale o primeiro que tem o campo preenchido.
+// Vêm todas as páginas da proposta: as da ficha do PCP primeiro e, depois do Acabamento, as outras na ordem dela.
 acao_('showroom.ficha', function (d, s) {
   if (!Showroom.pode(s.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso à Diretoria vê o Showroom.');
-  var card = parseInt(d && d.card, 10);
-  if (!card) throw Auth.erro('ficha_deal', 'Esta peça não tem card do Ploomes.');
-  return PloomesFicha.gerar_(card, { todas: true });
+  var ids = ((d && d.cards) || [d && d.card]).map(function (x) { return parseInt(x, 10); })
+    .filter(function (x, i, a) { return x > 0 && a.indexOf(x) === i; }).slice(0, 20);
+  if (!ids.length) throw Auth.erro('ficha_deal', 'Esta peça não tem card do Ploomes.');
+  var L = Ploomes.get_('Deals?$filter=' + encodeURIComponent(ids.map(function (x) { return 'Id eq ' + x; }).join(' or ')) + '&$select=Id&$expand=' +
+    encodeURIComponent("OtherProperties($filter=FieldKey eq '" + PLOOMES_CAMPO_ID_PROPOSTA + "')") + '&$top=50', Ploomes.chave_());
+  var tem = {};
+  L.forEach(function (x) { if (/\d{5,}/.test(String(Ploomes.valor_(x, PLOOMES_CAMPO_ID_PROPOSTA) || ''))) tem[x.Id] = true; });
+  var card = ids.filter(function (x) { return tem[x]; })[0];
+  if (!card) throw Auth.erro('ficha_sem_proposta', 'Nenhum card desta peça no Ploomes tem o campo "IdCardProposta" preenchido (' + ids.length + (ids.length === 1 ? ' card' : ' cards') + ' conferidos).');
+  var r = PloomesFicha.gerar_(card, { todas: true });
+  r.cardUsado = card;
+  return r;
 });
