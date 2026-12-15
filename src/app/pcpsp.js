@@ -1973,24 +1973,24 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         '<td class="r num">' + (sem ? '<input class="fc-gi num r" inputmode="numeric" id="fct_' + li + '" data-fct="' + esc(l.x.id) + '" value="' + int(l.tot) + '">' : '<b>' + int(l.tot) + '</b>') + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr><th>Total</th>' + tot.map((v) => '<th class="r num">' + int(v) + '</th>').join('') + '<th class="r num">' + int(D.qtd) + '</th></tr></tfoot></table>';
     const inc = outras.length ? '<div class="fc-inc"><span>Mesma referência nesta assessoria:</span>' + outras.map((x) => '<label><input type="checkbox" data-fcinc="' + esc(x.id) + '"' + (F.ids.includes(x.id) ? ' checked' : '') + '> OS ' + esc(x.os) + ' · ' + esc(fcPre(x) ? 'Pré-produção' : (fcCanal(x) || 'Produção')) + ' · ' + int(x.qtd) + ' pç</label>').join('') + '</div>' : '';
-    const ck = '<div class="fc-ck">' + FC_CHECK.map(([k, l]) => '<div class="fc-cki"><label><input type="checkbox" id="fc_ck_' + k + '"' + (F.ck[k] ? ' checked' : '') + '> ' + l + '</label>' +
-      (FC_OBS[k] ? '<input id="fc_obs_' + k + '" placeholder="Observação" autocomplete="off" value="' + esc(F.obs[k] || '') + '">' : '') + '</div>').join('') + '</div>';
+    // conferência: mesma ordem da planilha (peça piloto, gabarito, corte, aviamento | peça base, tabela medida);
+    // corte e aviamento: completo/parcial, e o que falta ao lado quando parcial
+    const ckItem = (k, l) => '<div class="fc-cki"><label><input type="checkbox" id="fc_ck_' + k + '"' + (F.ck[k] ? ' checked' : '') + '> ' + l + '</label></div>';
+    const ptItem = (k, l) => { const P = (F.partes || {})[k] || {};
+      return '<div class="fc-cki fc-pt' + (P.st === 'parcial' ? ' fc-ptp' : '') + '"><span class="fc-ptl">' + l + '</span><span class="fc-ptop">' +
+        [['completo', 'Completo'], ['parcial', 'Parcial']].map(([v, lv]) => '<label><input type="radio" name="fc_pt_' + k + '" value="' + v + '"' + (P.st === v ? ' checked' : '') + ' data-fcpt="1"> ' + lv + '</label>').join('') + '</span>' +
+        (P.st === 'parcial' ? '<textarea id="fc_ptobs_' + k + '" rows="2" placeholder="Falta entregar do ' + l.toLowerCase() + '">' + esc(P.obs || '') + '</textarea>' : '') + '</div>'; };
+    const ck = '<div class="fc-ck2"><div>' + ckItem('piloto', 'Peça piloto') + ckItem('gabarito', 'Gabarito') + ptItem('corte', 'Corte') + ptItem('aviam', 'Aviamento') + '</div><div>' + ckItem('base', 'Peça base') + ckItem('tabela', 'Tabela medida') + '</div></div>';
     const hist = (p.fcost || []).length ? fcHistHtml(p) + '<p class="cphint">Os campos vieram da última ficha gerada.</p>' : '';
-    const b = '<section class="cpbox"><div class="fc-g2">' +
-      '<label class="ffv fc-wide"><span>Produto</span><input id="fc_prod" value="' + esc(F.prod || '') + '" autocomplete="off"></label>' + info('Oficina', esc(p.bg ? 'BRAGANÇA' : p.oficina)) +
+    const b = '<section class="cpbox"><div class="fc-g4">' +
+      '<label class="ffv fc-s3"><span>Produto</span><input id="fc_prod" value="' + esc(F.prod || '') + '" autocomplete="off"></label>' + info('Oficina', esc(p.bg ? 'BRAGANÇA' : p.oficina)) +
       info('Quantidade', int(D.qtd) + ' pç') + '<label class="ffv"><span>Valor MO (R$/peça)</span><input id="fc_mo" inputmode="decimal" class="r num" value="' + esc(F.mo || '') + '" placeholder="0,00"></label>' +
-      (p.saida ? info('Início costura', dmy(p.saida)) : '<label class="ffv"><span>Início costura (chegou na assessoria)</span><input type="date" id="fc_ini" max="' + HOJE + '" value="' + esc(F.ini || '') + '"><small class="fa-moint">Ao gerar, fica registrado como chegada na assessoria e o card vai para Costura no Ploomes</small></label>') +
+      '<div class="ffv"><span>Valor total acordado (R$)' + (D.sug != null ? ' · <button type="button" class="lnk fc-sugb" data-fcsug="1" title="MO × quantidade = ' + esc(money(D.sug)) + '">usar sugestão</button>' : '') + '</span><input id="fc_tot" inputmode="decimal" class="r num" value="' + esc(F.tot || '') + '" placeholder="' + (D.sug != null ? esc(num(D.sug)) : 'MO × quantidade') + '"></div>' +
+      info('Valor pago', D.pago != null ? money(D.pago) : '<span class="fc-mut">depois do pagamento</span>') +
+      (p.saida ? info('Início costura', dmy(p.saida)) : '<label class="ffv"><span>Início costura</span><input type="date" id="fc_ini" max="' + HOJE + '" value="' + esc(F.ini || '') + '" title="Ao gerar, vira a chegada na assessoria e o card vai para Costura no Ploomes"></label>') +
       info('Data acordada', (p.acordada ? dmy(p.acordada) : '—') + (D.nAlt ? ' <span class="chip c-warn">alterada ' + D.nAlt + (D.nAlt === 1 ? ' vez' : ' vezes') + '</span>' : '')) +
       info('Data entregue', D.ent ? dmy(D.ent) : '<span class="fc-mut">depois da entrega</span>') + '</div></section>' +
-      '<section class="cpbox"><h3 class="cph3">Grade enviada</h3>' + inc + grade + '<p class="cphint">A quantidade da ficha é a soma da grade: mude os tamanhos para mudar a quantidade. Isso vale só para a ficha; a OS no sistema e no Ploomes não muda.</p></section>' +
-      '<section class="cpbox"><div class="fc-g2">' +
-      '<label class="ffv"><span>Valor total acordado (R$)</span><input id="fc_tot" inputmode="decimal" class="r num" value="' + esc(F.tot || '') + '" placeholder="' + (D.sug != null ? esc(num(D.sug)) : '0,00') + '">' +
-      (D.sug != null ? '<small class="fa-moint">Sugestão: ' + money(D.sug) + ' (MO × quantidade) · <button type="button" class="lnk" data-fcsug="1">usar sugestão</button></small>' : '<small class="fa-moint">Preencha o valor MO para ver a sugestão</small>') + '</label>' +
-      info('Valor pago', D.pago != null ? money(D.pago) : '<span class="fc-mut">aparece depois do pagamento</span>') + '</div></section>' +
-      '<section class="cpbox fc-pts">' + FC_PARTES.map(([k, l]) => { const P = (F.partes || {})[k] || {};
-        return '<div class="fc-pt' + (P.st === 'parcial' ? ' fc-ptp' : '') + '"><h3 class="cph3">' + l.toUpperCase() + '</h3><div class="fc-ptop">' +
-          [['completo', 'Completo'], ['parcial', 'Parcial']].map(([v, lv]) => '<label><input type="radio" name="fc_pt_' + k + '" value="' + v + '"' + (P.st === v ? ' checked' : '') + ' data-fcpt="1"> ' + lv + '</label>').join('') + '</div>' +
-          (P.st === 'parcial' ? '<label class="ffv"><span>Falta entregar</span><textarea id="fc_ptobs_' + k + '" rows="3" placeholder="O que falta do ' + l.toLowerCase() + '">' + esc(P.obs || '') + '</textarea></label>' : '') + '</div>'; }).join('') + '</section>' +
+      '<section class="cpbox"><h3 class="cph3">Grade enviada <small class="fc-mut">a quantidade é a soma da grade (só nesta ficha; a OS não muda)</small></h3>' + inc + grade + '</section>' +
       '<section class="cpbox"><h3 class="cph3">Conferência</h3>' + ck + '</section>' +
       '<section class="fc-pol"><h3>Política de alocação</h3><ul>' + FC_POLITICA.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></section>' + hist;
     return cpShell('PCP · Ficha de costura', 'OS ' + esc(D.ps.map((x) => x.os).join(' + ')) + ' · ' + esc(p.bg ? 'BRAGANÇA' : p.oficina),
@@ -2017,7 +2017,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       '<h1>FICHA OFICINA</h1>' +
       '<table><tr><td class="k">Produto</td><td colspan="3"><b>' + e(sn.prod) + '</b></td><td class="k">Oficina</td><td><b>' + e(sn.of) + '</b></td></tr>' +
       '<tr><td class="k">Quantidade</td><td>' + int(sn.qtd) + ' pç</td><td class="k">Valor MO</td><td>' + (sn.mo != null ? m(sn.mo) + '/pç' : '') + '</td><td class="k">OS</td><td>' + e(sn.os.join(' + ')) + '</td></tr>' +
-      '<tr><td class="k">Início costura</td><td>' + (sn.ini ? dmy(sn.ini) : '') + '</td><td class="k">Data acordada</td><td>' + (sn.acord ? dmy(sn.acord) : '') + (sn.nAlt ? ' <small>(alterada ' + sn.nAlt + 'x)</small>' : '') + '</td><td class="k">Data entregue</td><td>' + (sn.ent ? dmy(sn.ent) : '') + '</td></tr></table>' +
+      '<tr><td class="k">Início costura</td><td>' + (sn.ini ? dmy(sn.ini) : '') + '</td><td class="k">Data acordada</td><td>' + (sn.acord ? dmy(sn.acord) : '') + '</td><td class="k">Data entregue</td><td>' + (sn.ent ? dmy(sn.ent) : '') + '</td></tr></table>' +
       '<div class="sec">GRADE ENVIADA</div>' + gr +
       '<table><tr><td class="k">Valor total acordado</td><td><b>' + m(sn.tot) + '</b></td><td class="k">Valor pago</td><td>' + m(sn.pago) + '</td></tr></table>' +
       '<div class="pts">' + FC_PARTES.map(([k, l]) => { const P = (sn.partes || {})[k] || fcParteDe(sn, k);
@@ -2059,9 +2059,14 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (t.dataset.fcost) { fcAbrir(t.dataset.fcost); return; }
     if (t.dataset.fcgerar) { fcGerar(); return; }
     if (t.dataset.fcre) { const [id, i] = t.dataset.fcre.split('|'); fcReimprimir(id, i); return; }
-    if (t.dataset.fcsug) { fcLer(); const D = fcDados(); if (D.sug != null) view.fcost.tot = num(D.sug); render(); return; }
+    if (t.dataset.fcsug) { fcLer(); const D = fcDados(); if (D.sug != null) view.fcost.tot = num(D.sug); fcRender(); return; }
     if (t.dataset.fcvolta) { fcLer(); view.modal = 'facp'; render(); } }, true);
-  document.addEventListener('change', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcinc != null || e.target.dataset.fcpt != null)) { fcLer(); render(); } });
+  // redesenha a ficha mantendo a rolagem (o clique em Completo/Parcial jogava a tela para cima)
+  function fcRender(){ const host = document.getElementById('modalHost'), all = host ? [...host.querySelectorAll('*')] : [], sc = [];
+    all.forEach((el, i) => { if (el.scrollTop > 0) sc.push([i, el.scrollTop]); }); const wy = window.scrollY;
+    render(); const all2 = host ? [...document.getElementById('modalHost').querySelectorAll('*')] : []; sc.forEach(([i, v]) => { if (all2[i]) all2[i].scrollTop = v; }); window.scrollTo(0, wy); }
+  document.addEventListener('change', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcinc != null || e.target.dataset.fcpt != null)) { fcLer(); fcRender();
+    const ta = e.target.dataset.fcpt != null && e.target.value === 'parcial' && document.getElementById('fc_ptobs_' + e.target.name.replace('fc_pt_', '')); if (ta) ta.focus({ preventScroll: true }); } });
   document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.dataset && (e.target.dataset.fcg != null || e.target.dataset.fct != null)) { fcLer(); cpRerender(e.target.id); } });
   document.addEventListener('input', (e) => { if (view.modal === 'facpFCost' && e.target && e.target.id === 'fc_mo') { fcLer(); const D = fcDados(), el = document.getElementById('fc_tot'); if (el && D.sug != null) el.placeholder = num(D.sug); } });
   // linha do Acompanhamento e card da OS: botão e situação da ficha
