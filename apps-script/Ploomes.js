@@ -399,7 +399,14 @@ var PloomesEtapas = {
       // faturado: depois da etapa e das datas, ganha o negócio (se ainda estiver aberto)
       if (alvo === PLOOMES_ETAPA_FATURADOS && !res.erroEtapa && +atual.StatusId !== 2) {
         var rw = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/Win', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: '{}' });
-        if (rw.getResponseCode() >= 300) res.erroGanho = 'o Ploomes não deixou ganhar o negócio (' + rw.getResponseCode() + ': ' + String(rw.getContentText() || '').slice(0, 160) + ')';
+        if (rw.getResponseCode() >= 300) {
+          res.erroGanho = 'o Ploomes não deixou ganhar o negócio (' + rw.getResponseCode() + ': ' + String(rw.getContentText() || '').slice(0, 160) + ')';
+          // checklist do funil pendente: diz quais campos faltam preencher no card
+          if (/checklist/i.test(rw.getContentText() || '')) { try {
+            var vc = JSON.parse(UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/ValidateChecklist', { muteHttpExceptions: true, headers: { 'User-Key': chave } }).getContentText() || '{}').value || [];
+            if (vc.length) { res.faltaChecklist = vc.map(function (x) { return String(x.Name || x.FieldKey || ''); }); res.erroGanho = 'falta preencher no card do Ploomes: ' + res.faltaChecklist.join(', '); }
+          } catch (e) { /* fica a mensagem do Ploomes */ } }
+        }
         else res.ganhoPedido = true;
         Utilities.sleep(300);
       }
