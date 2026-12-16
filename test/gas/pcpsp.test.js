@@ -315,6 +315,29 @@ describe('PCP: leitura do Ploomes acerta a etapa pelas datas do card (16/12)', (
     expect(r.dados.plo.find((x) => x.os === '000777')).toMatchObject({ etapa: '18. Acabamento', etapaOrd: 18 });
     expect(r.dados.plo.find((x) => x.os === '000888')).toMatchObject({ etapaOrd: 15 });
   });
+  it('card que o Ploomes recusa por checklist não entra como acertado, diz o que falta e espera antes de tentar de novo', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }];
+    const PREP = 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1';
+    let tentativas = 0;
+    g.fetches.responder = (url, o) => {
+      const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
+      if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: STG }) };
+      if (u.includes('ValidateChecklist')) return { code: 200, body: JSON.stringify({ value: [{ Name: 'Data do corte' }] }) };
+      if (m === 'patch') { const c = JSON.parse(o.payload); if (c.StageId) { tentativas++; return { code: 401, body: '{"value":"There is a pending checklist to be completed"}' }; } return { code: 200, body: '{}' }; }
+      if (u.includes('Deals?$filter=Id eq 7')) return { code: 200, body: JSON.stringify({ value: [{ Id: 7, StatusId: 1, Stage: { Name: '14. Corte' }, OtherProperties: [{ FieldKey: PREP, DateTimeValue: '2026-12-03T00:00:00-03:00' }] }] }) };
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [card(7, '14. Corte', '000777', 'Assessoria Teste', { OtherProperties: card(7, '14. Corte', '000777', 'Assessoria Teste').OtherProperties.concat([{ FieldKey: PREP, DateTimeValue: '2026-12-03T00:00:00-03:00' }]) })] }) };
+      return { code: 200, body: JSON.stringify({ value: [] }) };
+    };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(r.dados.sync.acertos).toBe(0);
+    const L = g.Db.todos('Logs').map((l) => l.txt);
+    expect(L.some((t) => /etapa acertada/.test(t))).toBe(false);
+    expect(L.some((t) => /não deu para acertar a etapa.*OS 000777.*falta preencher no card do Ploomes: Data do corte/.test(t))).toBe(true);
+    chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(tentativas).toBe(1 + 1); // 1ª leitura: o pulo direto e a etapa seguinte (a mesma); 2ª leitura: nenhuma
+  });
 });
 
 describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (11/12)', () => {

@@ -166,10 +166,20 @@ var Ploomes = {
       var datas = {}; datas[k0] = String(l[k0]).slice(0, 10);
       itens.push({ deal: String(l.deal), datas: datas, salto: alvo - (+l.etapaOrd || 0) });
     });
+    // card que o Ploomes recusou (checklist pendente) espera 6 h antes de tentar de novo, para não travar a fila
+    var cache = CacheService.getScriptCache(), chv = function (it) { return 'ploomes:acerto:' + it.deal + ':' + JSON.stringify(it.datas); };
+    itens = itens.filter(function (it) { return !cache.get(chv(it)); });
     if (!itens.length) return 0;
     itens.sort(function (a, b) { return b.salto - a.salto; });
-    var r = PloomesEtapas.gravar({ itens: itens.slice(0, 8) }, sess, true);
-    return (r.itens || []).filter(function (x) { return x.ok && (x.etapaPedida || x.ganho); }).length;
+    var lote = itens.slice(0, 8), r = PloomesEtapas.gravar({ itens: lote }, sess, true), pend = [];
+    (r.itens || []).forEach(function (x, i) {
+      if (!x.erroEtapa && !x.erroGanho) return;
+      var it = lote.filter(function (y) { return y.deal === x.deal; })[0]; if (it) cache.put(chv(it), '1', 21600);
+      var l = linhas.filter(function (y) { return String(y.deal) === x.deal; })[0] || {};
+      pend.push('OS ' + (l.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho) + ')');
+    });
+    if (pend.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', 'Ploomes: não deu para acertar a etapa pelas datas do card: ' + pend.join('; '));
+    return (r.itens || []).filter(function (x) { return x.ok && ((x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); }).length;
   },
   ultima_: function () { var c = Sync.config().pcpPloSync; return c && typeof c === 'object' ? c : null; },
   // Lê de novo se a última leitura passou do intervalo (ou se pediram).
@@ -353,7 +363,8 @@ var PloomesOficina = {
       out.push({ deal: String(dealId), ok: ok, oficina: nome ? agora : '', acordada: acord, mo: mo, erro: ok ? '' : 'o Ploomes não ficou igual: ' + erros.join(', ') });
       Utilities.sleep(300);
     });
-    var feitos = out.filter(function (x) { return x.ok; });
+    // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
+    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
     if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: card atualizado pela alocação (' + feitos.map(function (x) { return x.deal + ': ' + [x.oficina && 'assessoria ' + x.oficina, x.acordada && 'data combinada ' + x.acordada, x.mo && 'R$/peça ' + x.mo].filter(Boolean).join(', '); }).join('; ') + ')');
     return { itens: out };
   }
@@ -378,6 +389,13 @@ var PloomesEtapas = {
       .map(function (s) { return { id: s.Id, nome: String(s.Name || '').trim(), ord: Ploomes.etapaNum_(s.Name) }; });
     c.put(k, JSON.stringify(L), 21600);
     return L;
+  },
+  // checklist do funil pendente: nomes dos campos que faltam preencher no card (null se o Ploomes não disser)
+  faltaChecklist_: function (dealId, chave) {
+    try {
+      var vc = JSON.parse(UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/ValidateChecklist', { muteHttpExceptions: true, headers: { 'User-Key': chave } }).getContentText() || '{}').value || [];
+      return vc.map(function (x) { return String(x.Name || x.FieldKey || ''); }).filter(Boolean);
+    } catch (e) { return null; }
   },
   // itens: [{ deal, datas: { corte|prepIni|prepFim|inicio|costFim|acabIni|acabFim|prevFat: 'aaaa-mm-dd' ou '' (apaga) } }]
   gravar: function (d, sess, auto) {
@@ -408,7 +426,11 @@ var PloomesEtapas = {
             var passos = PloomesEtapas.etapas_(chave).filter(function (s) { return s.ord > ordAtual && s.ord <= alvo; }).sort(function (x, y) { return x.ord - y.ord; });
             for (var i = 0; i < passos.length; i++) { rs = muda(passos[i].id); Utilities.sleep(250); if (rs.getResponseCode() >= 300) break; }
           }
-          if (rs.getResponseCode() >= 300) res.erroEtapa = 'o Ploomes não deixou mudar para ' + st.nome + ' (' + rs.getResponseCode() + ': ' + String(rs.getContentText() || '').slice(0, 160) + ')';
+          if (rs.getResponseCode() >= 300) {
+            res.erroEtapa = 'o Ploomes não deixou mudar para ' + st.nome + ' (' + rs.getResponseCode() + ': ' + String(rs.getContentText() || '').slice(0, 160) + ')';
+            var fe = /checklist/i.test(rs.getContentText() || '') ? PloomesEtapas.faltaChecklist_(dealId, chave) : null;
+            if (fe && fe.length) { res.faltaChecklist = fe; res.erroEtapa = 'para ir para ' + st.nome + ' falta preencher no card do Ploomes: ' + fe.join(', '); }
+          }
           else res.etapaPedida = st.nome;
           Utilities.sleep(300);
         }
@@ -423,10 +445,8 @@ var PloomesEtapas = {
         if (rw.getResponseCode() >= 300) {
           res.erroGanho = 'o Ploomes não deixou ganhar o negócio (' + rw.getResponseCode() + ': ' + String(rw.getContentText() || '').slice(0, 160) + ')';
           // checklist do funil pendente: diz quais campos faltam preencher no card
-          if (/checklist/i.test(rw.getContentText() || '')) { try {
-            var vc = JSON.parse(UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/ValidateChecklist', { muteHttpExceptions: true, headers: { 'User-Key': chave } }).getContentText() || '{}').value || [];
-            if (vc.length) { res.faltaChecklist = vc.map(function (x) { return String(x.Name || x.FieldKey || ''); }); res.erroGanho = 'falta preencher no card do Ploomes: ' + res.faltaChecklist.join(', '); }
-          } catch (e) { /* fica a mensagem do Ploomes */ } }
+          var fg = /checklist/i.test(rw.getContentText() || '') ? PloomesEtapas.faltaChecklist_(dealId, chave) : null;
+          if (fg && fg.length) { res.faltaChecklist = fg; res.erroGanho = 'falta preencher no card do Ploomes: ' + fg.join(', '); }
         }
         else res.ganhoPedido = true;
         Utilities.sleep(300);
@@ -442,7 +462,8 @@ var PloomesEtapas = {
       out.push(res);
       Utilities.sleep(300);
     });
-    var feitos = out.filter(function (x) { return x.ok; });
+    // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
+    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
     if (feitos.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', (auto ? 'Ploomes: etapa acertada pelas datas do card (' : 'Ploomes: datas das etapas gravadas (') + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
     return { itens: out };
   }
@@ -470,7 +491,8 @@ var PloomesInteracao = {
       out.push({ deal: String(dealId), ok: cod < 300, id: id, erro: cod < 300 ? '' : 'Ploomes respondeu ' + cod + ': ' + String(r.getContentText() || '').slice(0, 160) });
       Utilities.sleep(250);
     });
-    var feitos = out.filter(function (x) { return x.ok; });
+    // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
+    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
     if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: ' + feitos.length + ' comentário(s) registrado(s) como interação (cards ' + feitos.map(function (x) { return x.deal; }).join(', ') + ')');
     return { itens: out };
   }
