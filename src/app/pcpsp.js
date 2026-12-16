@@ -2245,11 +2245,6 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (!w) { w = document.createElement('small'); w.className = 'fa-acw'; w.dataset.acw = ac; w.setAttribute('role', 'status'); i.insertAdjacentElement('afterend', w); }
       w.textContent = '⚠ ' + t; }); }
   ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { const id = e.target && e.target.id; if (!id || !ACW_CAMPOS.some((x) => x.includes(id))) return; acwCheck(); setTimeout(acwCheck, 60); }));
-  // medição temporária de tempo (16/12): o que trava a tela ao abrir o PCP. Guarda só o que passa de 50 ms.
-  { const pf = (window.__perf = window.__perf || []); const cron = (nome, f) => function(){ const t = performance.now(); try { return f.apply(this, arguments); } finally { const d = performance.now() - t; if (d > 50) pf.push([nome, Math.round(d), Math.round(t)]); } };
-    ploSincroniza = cron('ploSincroniza', ploSincroniza); fDom = cron('fDom', fDom); ofPloomesEnvia = cron('ofPloomesEnvia', ofPloomesEnvia); chegadaJuntas = cron('chegadaJuntas', chegadaJuntas);
-    costuraEnvia = cron('costuraEnvia', costuraEnvia); acabamentoEnvia = cron('acabamentoEnvia', acabamentoEnvia); comentEnvia = cron('comentEnvia', comentEnvia); antesDeSalvar = cron('antesDeSalvar', antesDeSalvar);
-    prepara = cron('prepara', prepara); renderFacp = cron('renderFacp', renderFacp); }
   return {
     telas: PCPSP_TELAS, msfDef, acwTexto,
     // link direto (15/12/2026): abre o card do pedido e diz qual pedido está aberto

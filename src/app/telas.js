@@ -143,8 +143,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   let FAT = null;   // PCP › Faturamento (Semanal e Off acabamento)
   let CMP = null;   // Compras (Solicitações de compras e Devoluções)
   let PCP = null;   // PCP SP (criado no fim): antes de gravar, junta os follow-ups nas linhas da aba
-  const save = () => { const __t = performance.now(); try { save0(); } finally { const d = performance.now() - __t; if (d > 50) (window.__perf = window.__perf || []).push(['save', Math.round(d), Math.round(__t)]); } };
-  const save0 = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); if (CMP) CMP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; salvamentos++; sync.salvar(S, msg, view.tela); };
+  const save = () => { aplicarDePara(); if (PCP) PCP.antesDeSalvar(); if (CMP) CMP.antesDeSalvar(); const msg = msgPendente; msgPendente = null; salvamentos++; sync.salvar(S, msg, view.tela); };
   const logar = (txt, tela) => { S.logs.unshift({ em: agora(), por: S.user, txt, tela }); api.chamar('logs.registrar', { txt, tela }).catch(() => {}); };
     // oficina que passou a ser fixa: a conta volta para a data da entrega (que era a data do pagamento) e sai do controle de entrega
   function converterFixos(){
