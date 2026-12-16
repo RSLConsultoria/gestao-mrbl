@@ -1204,6 +1204,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       costuraEnvia(); // OS que já chegou na assessoria e o card ainda está antes de Costura
       acabamentoEnvia(); // OS que já chegou no acabamento e o card ainda está antes de Acabamento
+      faturadoEnvia(); // fim do acabamento / faturamento marcado e o card ainda aberto
       ploPrimeiraOk();
       if (forcar && !quieto) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
@@ -1696,6 +1697,33 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
   }
   // =====================================================================
+  // Fim do acabamento ou data de faturamento (até hoje) -> card vai para 19. Faturados e o negócio é ganho no Ploomes
+  // (pedido do Lucca, 16/12). Vale para data marcada no card da OS (o servidor já faz na hora) e para data que veio do
+  // próprio Ploomes com o card ainda aberto. Se o Ploomes recusar, avisa uma vez e não insiste nesta sessão.
+  // =====================================================================
+  const faturadoTentou = {};
+  function faturadoEnvia(){
+    const s = ctx.getS(); if (!s.pcp || !(s.pcpPlo || []).length) return;
+    const itens = [], quem = {};
+    (s.pcpPlo || []).forEach((d) => { const k = String(d.deal || ''); if (!k || +d.status !== 1 || faturadoTentou[k]) return;
+      const fim = /^\d{4}-\d{2}-\d{2}$/.test(d.acabFim || '') ? d.acabFim : '', fat = /^\d{4}-\d{2}-\d{2}$/.test(d.prevFat || '') && d.prevFat <= HOJE ? d.prevFat : '';
+      if (!fim && !fat) return;
+      faturadoTentou[k] = 1; quem[k] = { its: (s.facp || []).filter((p) => String(p.deal || '') === k), por: fim ? 'fim do acabamento ' + dmy(fim) : 'faturamento ' + dmy(fat), os: d.os };
+      itens.push({ deal: k, datas: fim ? { acabFim: fim } : { prevFat: fat } }); });
+    if (!itens.length) return;
+    itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+      const foram = [], ruins = [];
+      (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
+        if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
+        if (x.ganho && !x.erroEtapa) foram.push({ x, q }); else ruins.push('OS ' + (q.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+      if (foram.length) act(foram.length === 1 ? 'OS ' + foram[0].q.os + ': card foi para Faturados e o negócio foi ganho no Ploomes.' : foram.length + ' cards foram para Faturados e ganhos no Ploomes.', () => {
+        foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' e o negócio foi ganho (' + q.por + ')'))); });
+      if (ruins.length) toast('Não consegui levar para Faturados no Ploomes: ' + ruins.join('; '), false);
+      if (view.tela === 'facp') render();
+    }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
+  }
+  // =====================================================================
   // Comentários feitos no sistema -> registro de interação no card do Ploomes (pedido do Lucca, 03/12)
   // Vão os registros da linha do tempo que têm texto escrito por alguém (observação, follow-up, motivo de alteração de
   // data e de realocação) e as observações de follow-up da assessoria (vão para os cards das OS abertas nela).
@@ -1860,13 +1888,15 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ctx.api.chamar('pcp.etapasPloomes', { itens: [{ deal, datas }] }).then((r) => {
       const x = (r.itens || [])[0]; if (!x) return toast('O Ploomes não recebeu as datas.', false);
       const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === deal);
-      if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
+      if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
       ploMudLocal[deal] = Date.now();
       const msgs = [];
       if (!x.ok) msgs.push('datas: ' + x.erro);
       if (x.erroEtapa) msgs.push('etapa: ' + x.erroEtapa);
+      if (x.erroGanho) msgs.push('ganho: ' + x.erroGanho);
+      if (x.ganhoPedido && x.ganho) faturadoTentou[deal] = 1;
       if (msgs.length) toast('OS ' + p.os + ' no Ploomes: ' + msgs.join(' · '), false);
-      else toast('OS ' + p.os + ': datas gravadas no Ploomes' + (x.etapaPedida ? ' · card foi para ' + x.etapaPedida : '') + '.', true);
+      else toast('OS ' + p.os + ': datas gravadas no Ploomes' + (x.etapaPedida ? ' · card foi para ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ' · negócio ganho' : '') + '.', true);
       render();
     }).catch((err) => toast('Não consegui gravar as datas no Ploomes: ' + ((err && err.message) || err), false));
   }

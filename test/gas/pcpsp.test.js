@@ -338,6 +338,37 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     chamar(g, 'sync.aplicar', { mud: { Config: { acesso } } }, tok.Lucca);
     expect(chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '1', datas: { corte: '2026-12-01' } }] }, tok.Viviane).codigo).toBe('sem_permissao');
   });
+  it('fim do acabamento (ou data de faturamento até hoje) leva para 19. Faturados e ganha o negócio (16/12)', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const stg = STG.concat([{ Id: 6, Name: '19. Faturados' }]);
+    const mk = (etapa) => { const st = { etapa, status: 1, props: [], patches: [], wins: 0 };
+      g.fetches.responder = (url, o) => {
+        const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
+        if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: stg }) };
+        if (m === 'post' && /Deals\(9001\)\/Win/.test(u)) { st.wins++; st.status = 2; return { code: 200, body: '{}' }; }
+        if (m === 'patch') { const c = JSON.parse(o.payload); st.patches.push(c); if (c.StageId) st.etapa = stg.find((s) => s.Id === c.StageId).Name; else c.OtherProperties.forEach((x) => { st.props = st.props.filter((y) => y.FieldKey !== x.FieldKey); if (x.DateTimeValue) st.props.push(x); }); return { code: 200, body: '{}' }; }
+        if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, StatusId: st.status, Stage: { Name: st.etapa }, OtherProperties: st.props }] }) };
+        return { code: 404, body: '' };
+      };
+      return st; };
+    let st = mk('18. Acabamento');
+    let r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { acabFim: '2026-11-24' } }] }, tok.Lucca);
+    expect(st.patches[0]).toEqual({ StageId: 6 });
+    expect(st.wins).toBe(1);
+    expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '19. Faturados', etapaOrd: 19, ganho: true, status: 2 });
+    // já em Faturados e aberto: só ganha
+    st = mk('19. Faturados');
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2026-01-02' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId)).toEqual([]);
+    expect(st.wins).toBe(1);
+    // data de faturamento no futuro: só grava a data
+    st = mk('18. Acabamento');
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2099-01-01' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId)).toEqual([]);
+    expect(st.wins).toBe(0);
+    expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '18. Acabamento', ganho: false });
+  });
 });
 
 describe('PCP: canal da OS e dias na etapa vêm do Ploomes (14/12)', () => {

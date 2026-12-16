@@ -342,10 +342,12 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // ---------- datas das etapas registradas no card da OS -> card do Ploomes (11/12) ----------
 // Grava as datas e leva o card para a etapa que elas indicam (só para frente): data do corte → 14. Corte;
 // início da preparação → 15. Preparação 1; início da costura (chegada na assessoria) → 17. Costura;
-// conclusão da costura ou início do acabamento → 18. Acabamento. Conclusão da preparação e do acabamento e a
-// previsão de faturamento só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
+// conclusão da costura ou início do acabamento → 18. Acabamento; conclusão do acabamento ou data de faturamento
+// (até hoje) → 19. Faturados e o negócio é ganho (pedido do Lucca, 16/12). Conclusão da preparação e data de faturamento
+// futura só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
-var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, inicio: 17, costFim: 18, acabIni: 18 };
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, inicio: 17, costFim: 18, acabIni: 18, acabFim: 19, prevFat: 19 };
+var PLOOMES_ETAPA_FATURADOS = 19;
 var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PloomesEtapas = {
   etapas_: function (chave) {
@@ -371,8 +373,9 @@ var PloomesEtapas = {
       if (!dealId || !props.length) return;
       var res = { deal: String(dealId), ok: true, datas: datas, erro: '' };
       // etapa que as datas indicam (só para frente)
-      var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
-      var atual = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId&$expand=Stage($select=Id,Name)', chave)[0] || {};
+      var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+      var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && !(k === 'prevFat' && datas[k] > hoje) && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
+      var atual = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId,StatusId&$expand=Stage($select=Id,Name)', chave)[0] || {};
       var ordAtual = Ploomes.etapaNum_((atual.Stage || {}).Name) || 0;
       if (alvo && alvo > ordAtual) {
         var st = PloomesEtapas.etapas_(chave).filter(function (s) { return s.ord === alvo; })[0];
@@ -393,18 +396,26 @@ var PloomesEtapas = {
       if (r.getResponseCode() >= 300) { res.ok = false; res.erro = 'Ploomes respondeu ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 160); }
       // confere lendo o card de novo
       var filtro = Object.keys(datas).map(function (k) { return "FieldKey eq '" + C[k] + "'"; }).join(' or ');
-      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId&$expand=Stage($select=Id,Name),' + encodeURIComponent('OtherProperties($filter=' + filtro + ')'), chave)[0] || {};
+      // faturado: depois da etapa e das datas, ganha o negócio (se ainda estiver aberto)
+      if (alvo === PLOOMES_ETAPA_FATURADOS && !res.erroEtapa && +atual.StatusId !== 2) {
+        var rw = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/Win', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: '{}' });
+        if (rw.getResponseCode() >= 300) res.erroGanho = 'o Ploomes não deixou ganhar o negócio (' + rw.getResponseCode() + ': ' + String(rw.getContentText() || '').slice(0, 160) + ')';
+        else res.ganhoPedido = true;
+        Utilities.sleep(300);
+      }
+      var v = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId,StatusId&$expand=Stage($select=Id,Name),' + encodeURIComponent('OtherProperties($filter=' + filtro + ')'), chave)[0] || {};
       var difs = [];
       Object.keys(datas).forEach(function (k) { var ag = Ploomes.data_(Ploomes.valor_(v, C[k])); if (ag !== datas[k]) difs.push(k + ' ficou "' + (ag || 'vazia') + '"'); });
       if (res.ok && difs.length) { res.ok = false; res.erro = 'o Ploomes não ficou igual: ' + difs.join(', '); }
-      res.etapa = String((v.Stage || {}).Name || '').trim(); res.etapaOrd = Ploomes.etapaNum_(res.etapa);
+      res.etapa = String((v.Stage || {}).Name || '').trim(); res.etapaOrd = Ploomes.etapaNum_(res.etapa); res.status = +v.StatusId || 0; res.ganho = res.status === 2;
+      if (res.ganhoPedido && !res.ganho) res.erroGanho = 'o negócio continuou aberto';
       if (res.etapaPedida && res.etapa !== res.etapaPedida) res.erroEtapa = 'o card continuou em ' + res.etapa;
-      try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { Object.keys(datas).forEach(function (k) { row[k] = Ploomes.data_(Ploomes.valor_(v, C[k])); }); if (res.etapa) { row.etapa = res.etapa; row.etapaOrd = res.etapaOrd; } Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ }
+      try { var row = Db.pegar('PcpPloomes', String(dealId)); if (row) { Object.keys(datas).forEach(function (k) { row[k] = Ploomes.data_(Ploomes.valor_(v, C[k])); }); if (res.etapa) { row.etapa = res.etapa; row.etapaOrd = res.etapaOrd; } if (res.status) row.status = res.status; Db.gravarLote('PcpPloomes', [row], []); } } catch (e) { /* a próxima leitura acerta */ }
       out.push(res);
       Utilities.sleep(300);
     });
     var feitos = out.filter(function (x) { return x.ok; });
-    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: datas das etapas gravadas (' + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : ''); }).join('; ') + ')');
+    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: datas das etapas gravadas (' + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
     return { itens: out };
   }
 };
