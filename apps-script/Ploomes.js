@@ -363,8 +363,7 @@ var PloomesOficina = {
       out.push({ deal: String(dealId), ok: ok, oficina: nome ? agora : '', acordada: acord, mo: mo, erro: ok ? '' : 'o Ploomes não ficou igual: ' + erros.join(', ') });
       Utilities.sleep(300);
     });
-    // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
-    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
+    var feitos = out.filter(function (x) { return x.ok; });
     if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: card atualizado pela alocação (' + feitos.map(function (x) { return x.deal + ': ' + [x.oficina && 'assessoria ' + x.oficina, x.acordada && 'data combinada ' + x.acordada, x.mo && 'R$/peça ' + x.mo].filter(Boolean).join(', '); }).join('; ') + ')');
     return { itens: out };
   }
@@ -491,8 +490,7 @@ var PloomesInteracao = {
       out.push({ deal: String(dealId), ok: cod < 300, id: id, erro: cod < 300 ? '' : 'Ploomes respondeu ' + cod + ': ' + String(r.getContentText() || '').slice(0, 160) });
       Utilities.sleep(250);
     });
-    // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
-    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
+    var feitos = out.filter(function (x) { return x.ok; });
     if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: ' + feitos.length + ' comentário(s) registrado(s) como interação (cards ' + feitos.map(function (x) { return x.deal; }).join(', ') + ')');
     return { itens: out };
   }
