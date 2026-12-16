@@ -155,7 +155,7 @@ var Ploomes = {
   // 17. Costura) vai para a etapa dessa data; fim do acabamento ou faturamento até hoje → 19. Faturados e ganho.
   // Pedido do Lucca, 16/12 (OS 1968313). Só para frente; até 8 cards por leitura, os que estão mais atrasados primeiro.
   acertaEtapas_: function (linhas, sess) {
-    var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd'), itens = [];
+    var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd'), itens = [], pendCorte = [];
     linhas.forEach(function (l) {
       if (+l.status !== 1 || !l.deal) return;
       var alvo = 0, k0 = null;
@@ -163,22 +163,26 @@ var Ploomes = {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'prevFat' && v > hoje)) return;
         if (PLOOMES_DATAS_ETAPA[k] > alvo) { alvo = PLOOMES_DATAS_ETAPA[k]; k0 = k; } });
       if (!alvo || !(alvo > +l.etapaOrd || alvo === PLOOMES_ETAPA_FATURADOS)) return;
+      // card em Corte nunca avança sozinho: só fica sinalizado no PCP para cobrar quem tem de mover (pedido do Lucca, 16/12)
+      if ((+l.etapaOrd || 0) <= PLOOMES_ETAPA_CORTE) { pendCorte.push(String(l.deal)); return; }
       var datas = {}; datas[k0] = String(l[k0]).slice(0, 10);
       itens.push({ deal: String(l.deal), datas: datas, salto: alvo - (+l.etapaOrd || 0) });
     });
     // card que o Ploomes recusou (checklist pendente) espera 6 h antes de tentar de novo, para não travar a fila
     var cache = CacheService.getScriptCache(), chv = function (it) { return 'ploomes:acerto:' + it.deal + ':' + JSON.stringify(it.datas); };
+    var esperando = itens.filter(function (it) { return !!cache.get(chv(it)); }).map(function (it) { return it.deal; });
     itens = itens.filter(function (it) { return !cache.get(chv(it)); });
-    if (!itens.length) return 0;
     itens.sort(function (a, b) { return b.salto - a.salto; });
-    var lote = itens.slice(0, 8), r = PloomesEtapas.gravar({ itens: lote }, sess, true), pend = [];
-    (r.itens || []).forEach(function (x, i) {
+    var lote = itens.slice(0, 8), r = lote.length ? PloomesEtapas.gravar({ itens: lote }, sess, true) : { itens: [] }, pend = [], faltaNova = {};
+    (r.itens || []).forEach(function (x) {
       if (!x.erroEtapa && !x.erroGanho) return;
       var it = lote.filter(function (y) { return y.deal === x.deal; })[0]; if (it) cache.put(chv(it), '1', 21600);
+      if (x.faltaChecklist) faltaNova[x.deal] = x.faltaChecklist;
       var l = linhas.filter(function (y) { return String(y.deal) === x.deal; })[0] || {};
       pend.push('OS ' + (l.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho) + ')');
     });
     if (pend.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', 'Ploomes: não deu para acertar a etapa pelas datas do card: ' + pend.join('; '));
+    try { PloomesEtapas.guardaFalta_(pendCorte.concat(esperando, Object.keys(faltaNova)), faltaNova); } catch (e) { /* o alerta sai sem a lista do que falta */ }
     return (r.itens || []).filter(function (x) { return x.ok && ((x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); }).length;
   },
   ultima_: function () { var c = Sync.config().pcpPloSync; return c && typeof c === 'object' ? c : null; },
@@ -188,7 +192,8 @@ var Ploomes = {
     var u = Ploomes.ultima_(), velha = !u || !u.em || (Date.now() - new Date(u.em + ':00-03:00').getTime()) > PLOOMES_INTERVALO_MIN * 60000;
     var lida = null;
     if (d && d.forcar || velha) lida = Ploomes.sincronizar(sess);
-    return { lida: !!lida, sync: lida || u, plo: Db.todos('PcpPloomes'), tipos: Sync.config().pcpTipos || [] };
+    var cf = Sync.config();
+    return { lida: !!lida, sync: lida || u, plo: Db.todos('PcpPloomes'), tipos: cf.pcpTipos || [], falta: cf.pcpEtapaFalta && typeof cf.pcpEtapaFalta === 'object' ? cf.pcpEtapaFalta : {} };
   }
 };
 
@@ -379,6 +384,7 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
 var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 18, acabIni: 18, acabFim: 19, prevFat: 19 };
 var PLOOMES_ETAPA_FATURADOS = 19;
+var PLOOMES_ETAPA_CORTE = 14;     // card nesta etapa (ou antes) nunca avança sozinho pelas datas, só é sinalizado
 var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PloomesEtapas = {
   etapas_: function (chave) {
@@ -392,9 +398,35 @@ var PloomesEtapas = {
   // checklist do funil pendente: nomes dos campos que faltam preencher no card (null se o Ploomes não disser)
   faltaChecklist_: function (dealId, chave) {
     try {
-      var vc = JSON.parse(UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/ValidateChecklist', { muteHttpExceptions: true, headers: { 'User-Key': chave } }).getContentText() || '{}').value || [];
-      return vc.map(function (x) { return String(x.Name || x.FieldKey || ''); }).filter(Boolean);
+      var j = JSON.parse(UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/ValidateChecklist', { muteHttpExceptions: true, headers: { 'User-Key': chave } }).getContentText() || '{}');
+      var nomes = [], vai = function (x) {
+        if (!x || typeof x !== 'object') return;
+        if (Array.isArray(x)) return x.forEach(vai);
+        var filhos = x.Fields || x.Items || x.Pending || x.value;
+        if (Array.isArray(filhos) && filhos.length) return filhos.forEach(vai);
+        var n = String(x.Name || x.FieldName || (x.Field && x.Field.Name) || x.Description || x.FieldKey || '').trim();
+        if (n && nomes.indexOf(n) < 0) nomes.push(n);
+      };
+      vai(j.value || j);
+      return nomes;
     } catch (e) { return null; }
+  },
+  // o que falta no checklist de cada card com etapa atrasada (Config pcpEtapaFalta), para o alerta no PCP.
+  // Pergunta ao Ploomes no máximo 8 cards por leitura e repete a pergunta do mesmo card a cada 6 h.
+  guardaFalta_: function (deals, novos) {
+    var velho = Sync.config().pcpEtapaFalta, M = {}, agora = Date.now(), chave = null, perguntas = 0;
+    velho = velho && typeof velho === 'object' ? velho : {};
+    deals.forEach(function (d) {
+      if (M[d]) return;
+      if (novos[d]) { M[d] = { falta: novos[d], em: agora }; return; }
+      var v = velho[d];
+      if (v && agora - (+v.em || 0) < 6 * 3600e3) { M[d] = v; return; }
+      if (perguntas >= 8) { if (v) M[d] = v; return; }
+      chave = chave || Ploomes.chave_(); perguntas++;
+      var f = PloomesEtapas.faltaChecklist_(parseInt(d, 10), chave);
+      M[d] = { falta: f || [], em: agora }; Utilities.sleep(250);
+    });
+    if (JSON.stringify(M) !== JSON.stringify(velho)) Db.gravarLote('Config', [{ chave: 'pcpEtapaFalta', valor: JSON.stringify(M) }], []);
   },
   // itens: [{ deal, datas: { corte|prepIni|prepFim|inicio|costFim|acabIni|acabFim|prevFat: 'aaaa-mm-dd' ou '' (apaga) } }]
   gravar: function (d, sess, auto) {
@@ -415,6 +447,8 @@ var PloomesEtapas = {
       var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && !(k === 'prevFat' && datas[k] > hoje) && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
       var atual = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId,StatusId&$expand=Stage($select=Id,Name)', chave)[0] || {};
       var ordAtual = Ploomes.etapaNum_((atual.Stage || {}).Name) || 0;
+      // card em Corte nunca sai da etapa pelo sistema: grava as datas e o PCP mostra o alerta para cobrar (Lucca, 16/12)
+      if (alvo && alvo > ordAtual && ordAtual > 0 && ordAtual <= PLOOMES_ETAPA_CORTE) { res.ficaCorte = true; alvo = 0; }
       if (alvo && alvo > ordAtual) {
         var st = PloomesEtapas.etapas_(chave).filter(function (s) { return s.ord === alvo; })[0];
         if (!st) res.erroEtapa = 'não achei a etapa ' + alvo + ' no funil Produção';

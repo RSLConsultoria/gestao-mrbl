@@ -157,6 +157,24 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
     return { et: x.etapa, of: x.oficina, ini: x.inicio, comb: x.acordada, lead: /^\d{4}-\d\d-\d\d/.test(String(x.lead || '')) ? String(x.lead).slice(0, 10) : '', emCost: x.etapaOrd === 17 ? 'SIM' : '', ord: +x.etapaOrd || 0, canal: x.canal || '', desde: x.etapaDesde || '', grade: facpGradePlo(x).map((g) => g[0]), gradeQ: facpGradePlo(x) }; };
   function facpFaltas(){ return []; }
+  // etapa do Ploomes atrás das datas do card (pedido do Lucca, 16/12): card em Corte nunca avança sozinho e o que o Ploomes
+  // recusou (checklist pendente) fica aqui; o alerta aparece em A alocar e no Acompanhamento para cobrar quem tem de mover
+  const PLO_DATA_ET = { corte: [14, 'Data do corte'], prepIni: [15, 'Início Prep 1'], prepFim: [15, 'Conclusão Prep 1'], ppIni: [16, 'Início 1ª peça'], ppFim: [16, 'Conclusão 1ª peça'], inicio: [17, 'Início costura'], costFim: [18, 'Conclusão costura'], acabIni: [18, 'Início acabamento'], acabFim: [19, 'Fim do acabamento'], prevFat: [19, 'Data do faturamento'] };
+  const PLO_ET_NOME = { 14: '14. Corte', 15: '15. Preparação 1', 16: '16. Primeira Peça', 17: '17. Costura', 18: '18. Acabamento', 19: '19. Faturados' };
+  function facpEtAtr(os){
+    const k = String(os || '').replace(/^0+/, ''), x = k && (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k);
+    if (!x || +x.status !== 1) return null;
+    let alvo = 0, kk = null; Object.keys(PLO_DATA_ET).forEach((c) => { const v = String(x[c] || '').slice(0, 10); if (!/^\d{4}-\d\d-\d\d$/.test(v) || (c === 'prevFat' && v > HOJE)) return; if (PLO_DATA_ET[c][0] > alvo) { alvo = PLO_DATA_ET[c][0]; kk = c; } });
+    const ord = +x.etapaOrd || 0; if (!alvo || alvo < ord || (alvo === ord && alvo !== 19)) return null;
+    const F = (S.pcpEtFalta || {})[String(x.deal)];
+    return { alvo, nome: alvo === ord ? '19. Faturados (ganho)' : PLO_ET_NOME[alvo], campo: PLO_DATA_ET[kk][1], data: String(x[kk]).slice(0, 10), corte: ord <= 14, falta: (F && Array.isArray(F.falta) && F.falta) || [], deal: String(x.deal) };
+  }
+  function facpEtAtrTag(p){ const a = facpEtAtr(p.os); if (!a) return '';
+    const tit = 'Já tem ' + a.campo + ' (' + dmy(a.data) + '), então devia estar em ' + a.nome + '. ' + (a.corte ? 'Card em Corte não muda de etapa sozinho: alguém precisa mover no Ploomes.' : 'O Ploomes não deixou o sistema mover.') + (a.falta.length ? ' Falta preencher no card: ' + a.falta.join(', ') + '.' : '');
+    return '<span class="fa-etatr" title="' + esc(tit) + '"><b>⚠ Devia estar em ' + esc(a.nome) + '</b><small>' + (a.falta.length ? 'Falta: ' + esc(a.falta.join(', ')) : esc(a.campo) + ' ' + dm(a.data)) + '</small></span>'; }
+  function facpEtAtrBtn(L, sec){ const n = L.filter((p) => facpEtAtr(p.os)).length, on = !!(view.facpEtAtrF || {})[sec]; if (!n && !on) return '';
+    return '<button type="button" class="fa-etatrb' + (on ? ' on' : '') + '" data-facp="etatr:' + sec + '" aria-pressed="' + on + '" title="' + (on ? 'Mostrar todas' : 'Mostrar só as OS com etapa atrasada no Ploomes') + '">⚠ <b class="num">' + n + '</b> com etapa atrasada no Ploomes' + (on ? ' · ver todas' : '') + '</button>'; }
+
   // na Alocação (pedido ainda sem assessoria) só importam as faltas da caixa de costura; depois de alocado, costura e acabamento
   const facpFaltasP = (p) => facpFaltas(p.os, FACP_ALOCAR.test((p && p.oficina) || ''));
   const facpFxN = (p) => facpFaltasP(p).reduce((a, c) => a + c.abertos.length, 0);
@@ -337,7 +355,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   const FACP_PRD = { prod: 'Em produção', vai: 'Ainda vai produzir', feito: 'Já produzido' };
   function facpProd(p){ const x = facpPlo(p.os); if (!x || !x.ord) return ''; return x.ord >= 18 ? 'feito' : x.ord === 17 ? 'prod' : 'vai'; }
   function facpPloCel(p){ const x = facpPlo(p.os), k = facpProd(p); if (!x || !x.et) return '<span class="fa-mut">—</span>';
-    return '<span class="fa-plet">' + esc(x.et) + '</span>' + (k ? '<span class="fa-prd p-' + k + '">' + FACP_PRD[k] + '</span>' : ''); }
+    return '<span class="fa-plet">' + esc(x.et) + '</span>' + (k ? '<span class="fa-prd p-' + k + '">' + FACP_PRD[k] + '</span>' : '') + facpEtAtrTag(p); }
   const FACP_ET = { naof: 'Costurando no prazo', agu: 'Aguardando chegada', atr: 'Produção atrasada', ret: 'Entregue para o acabamento' }, FACP_ETC = { atr: 'c-late', naof: 'c-sent', agu: 'c-open', ret: 'c-ok' }, FACP_ETR = { atr: 0, naof: 1, agu: 2, ret: 3 };
   function facpAlCmp(A, val){ const o = A.ord, rk = FACP_ETR;
     if (!o) return (a, b) => rk[facpEtapa(a)] - rk[facpEtapa(b)] || (a.acordada || '9').localeCompare(b.acordada || '9');
@@ -347,13 +365,14 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpAloc(force){
     const F = facpF(), q = cpNorm(F.q).trim();
     const ok = (p) => (!F.cli || p.cli === F.cli) && (!q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina].join(' ')).includes(q));
-    const aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar' && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os)));
+    const aloc0 = S.facp.filter((p) => facpSit(p)[0] === 'alocar' && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os))), EAF = view.facpEtAtrF || {};
+    const aloc = EAF.aloc ? aloc0.filter((p) => facpEtAtr(p.os)) : aloc0;
     const lim30 = iso(addDays(TODAY, -30)), ab0 = S.facp.filter((p) => (facpAberto(p) || (p.entrega && p.entrega >= lim30 && !FACP_ALOCAR.test(p.oficina || ''))) && ok(p) && (!F.of || p.oficina === F.of)), A = facpAlF();
     const facpCheg = (p) => { const ls = facpLotes(p).filter((l) => l.data); return ls.length ? ls[ls.length - 1].data : (p.entrega || ''); };
     const val = { st: (p) => facpEtapa(p), plo: (p) => facpProd(p), of: (p) => p.oficina, os: (p) => String(p.os), tipo: (p) => facpTipo(p), cli: (p) => p.cli, canal: (p) => fcCanal(p), desc: (p) => facpRefDesc(p), qtd: (p) => p.qtd || 0, saida: (p) => p.saida || '', acord: (p) => p.acordada || '' };
     const valLab = (k, v) => k === 'st' ? FACP_ET[v] : k === 'plo' ? FACP_PRD[v] : k === 'tipo' ? facpTipoN(v) : ['saida', 'acord', 'cheg'].includes(k) ? dmy(v) : k === 'qtd' ? int(v) : v;
     const pass = (p, sk) => Object.keys(val).every((k) => k === sk || !A[k].length || A[k].includes(val[k](p)));
-    const ab = ab0.filter((p) => pass(p));
+    const ab1 = ab0.filter((p) => pass(p)), ab = EAF.acomp ? ab1.filter((p) => facpEtAtr(p.os)) : ab1;
     view.facpAlOpc = {}; Object.keys(val).forEach((k) => { const vs = [...new Set(ab0.filter((p) => pass(p, k)).map(val[k]).filter(Boolean))];
       view.facpAlOpc[k] = (k === 'st' ? ['naof', 'agu', 'atr', 'ret'].filter((x) => vs.includes(x)) : k === 'plo' ? ['prod', 'vai', 'feito'].filter((x) => vs.includes(x)) : vs.sort((a, b) => typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true }))).map((v) => [v, valLab(k, v)]); });
     // filtro em cada coluna da tabela do acompanhamento
@@ -370,10 +389,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cols = '<colgroup><col style="width:34px">' + '<col>'.repeat(7) + '</colgroup>';
     const pc = (v) => int(v) + ' pç';
     // 1) a alocar
-    let h = '<section class="panel fa-tb"><div class="fa-tbh"><h2>A alocar</h2><span><b>' + aloc.length + '</b> ' + (aloc.length === 1 ? 'produto' : 'produtos') + ' · ' + pc(aloc.reduce((a, p) => a + (p.qtd || 0), 0)) + '</span></div>' +
+    let h = '<section class="panel fa-tb"><div class="fa-tbh"><h2>A alocar</h2><span><b>' + aloc.length + '</b> ' + (aloc.length === 1 ? 'produto' : 'produtos') + ' · ' + pc(aloc.reduce((a, p) => a + (p.qtd || 0), 0)) + '</span>' + facpEtAtrBtn(aloc0, 'aloc') + '</div>' +
       '<table class="fa-tab fa-eq">' + '<colgroup>' + '<col style="width:9%"><col style="width:31%"><col><col style="width:11%"><col style="width:15%"><col style="width:10%"><col style="width:8%">' + '</colgroup><thead><tr><th>OS</th><th>Referência - descrição</th><th>Cliente</th><th>Canal</th><th>Etapa no Ploomes</th><th class="r">Dias na etapa</th><th>Qtd</th></tr></thead><tbody>' +
       (aloc.length ? alOrdena(aloc).map((p, i, LL) => { const fx = facpFxN(p);
-        return '<tr class="clk' + alGrupoCls(LL, i) + '" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + alJuntoCel(p, LL, i) + '</td><td>' + esc(p.cli) + '</td><td>' + esc((facpPlo(p.os) || {}).canal || p.canal || '—') + '</td><td>' + esc((facpPlo(p.os) || {}).et || '—') + '</td>' + facpDiasCel(facpPlo(p.os)) + '<td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
+        return '<tr class="clk' + alGrupoCls(LL, i) + '" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + '</td><td><b>' + esc(facpRefDesc(p)) + '</b>' + alJuntoCel(p, LL, i) + '</td><td>' + esc(p.cli) + '</td><td>' + esc((facpPlo(p.os) || {}).canal || p.canal || '—') + '</td><td>' + esc((facpPlo(p.os) || {}).et || '—') + facpEtAtrTag(p) + '</td>' + facpDiasCel(facpPlo(p.os)) + '<td class="r num">' + int(p.qtd) + (p.qtdCort ? '<small>restam de ' + int(p.qtdCort) + '</small>' : '') + '</td></tr>'; }).join('')
         : '<tr><td colspan="7" class="cpempty">Nada para alocar' + (q || F.cli ? ' com esses filtros' : '') + '.</td></tr>') + '</tbody></table></section>';
     const hA = h; h = '';
     // 2) capacidade produtiva (antiga aba Carga): ocupação de cada assessoria por semana
@@ -398,7 +417,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const acNums = []; for (let i = 1; i <= acN; i++) if (i === 1 || i === acN || Math.abs(i - acPg) <= 1) acNums.push(i); else if (acNums[acNums.length - 1] !== '…') acNums.push('…');
     const acPager = '<div class="cpfoot"><span>' + (L.length ? ((acPg - 1) * AC_PP + 1) + '–' + Math.min(acPg * AC_PP, L.length) + ' de ' + L.length + ' linhas' : '0 linhas') + '</span>' + (acN > 1 ? '<nav class="cppg" aria-label="Páginas">' + acB(acPg - 1, '‹', acPg === 1) + acNums.map((i) => i === '…' ? '<span class="cppg-e">…</span>' : acB(i, i, false, i === acPg)).join('') + acB(acPg + 1, '›', acPg === acN) + '</nav>' : '') + '</div>';
     const acv = F.acv === 'gantt' ? 'gantt' : 'tab', acvSeg = '<div class="fa-subt fa-acv" role="tablist" aria-label="Visualização">' + [['tab', 'Tabela'], ['gantt', 'Gantt']].map(([k, n]) => '<button type="button" role="tab" data-facp="acv:' + k + '" aria-selected="' + (acv === k) + '">' + n + '</button>').join('') + '</div>';
-    const hHead = '<section class="panel fa-tb"><div class="fa-tbh"><h2>Acompanhamento dos alocados</h2><span><b>' + ab.length + '</b> produtos em <b>' + ofCnt + '</b> assessorias · ' + pc(ab.reduce((a, p) => a + (p.qtd || 0), 0)) + (Object.keys(val).some((k) => A[k].length) ? ' · <button type="button" class="lnk" data-facp="allimpar">Limpar filtros</button>' : '') + '</span>' + acvSeg + '</div>';
+    const hHead = '<section class="panel fa-tb"><div class="fa-tbh"><h2>Acompanhamento dos alocados</h2><span><b>' + ab.length + '</b> produtos em <b>' + ofCnt + '</b> assessorias · ' + pc(ab.reduce((a, p) => a + (p.qtd || 0), 0)) + (Object.keys(val).some((k) => A[k].length) ? ' · <button type="button" class="lnk" data-facp="allimpar">Limpar filtros</button>' : '') + '</span>' + facpEtAtrBtn(ab1, 'acomp') + acvSeg + '</div>';
     if (acv === 'gantt') h += hHead + '<div class="fa-acvg">' + facpGantt(ab) + '</div></section>';
     else h += hHead +
       '<table class="fa-tab fa-eq fa-acg"><colgroup><col style="width:6%"><col style="width:18%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>' + headF + '</tr></thead><tbody>' +
@@ -920,6 +939,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (a === 'cardvolta') { view.modal = 'facpFU'; view.facpCardVolta = null; render(); return; }
     if (a === 'acalt' || a === 'acn') { view.facpAcId = arg; view.facpAcD = {}; view.facpAcVer = a === 'acn'; view.modal = 'facpAcAlt'; render(); return; }
     if (a === 'acvolta') { view.modal = 'facpFU'; render(); return; }
+    if (a === 'etatr') { view.facpEtAtrF = Object.assign({}, view.facpEtAtrF); view.facpEtAtrF[arg] = !view.facpEtAtrF[arg]; render(); return; }
     if (a === 'acok') { const p = S.facp.find((x) => x.id === view.facpAcId); if (!p) return; const g = (i) => document.getElementById(i), r = document.querySelector('input[name="fac_por"]:checked');
       const D = view.facpAcD = { nova: g('fac_nova').value, por: r ? r.value : '', obs: g('fac_obs').value.trim() };
       if (!D.nova) return cpErr('Informe a nova data acordada.'); if (D.nova === p.acordada) return cpErr('A nova data é igual à atual.'); if (!D.por) return cpErr('Escolha se a alteração foi por conta da assessoria ou da Stoffa.'); if (!D.obs) return cpErr('Escreva por que a data está sendo alterada.');
@@ -1199,7 +1219,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const s = ctx.getS(); if (!s.pcp || ploLendo) return;
     ploLendo = true; if (forcar && !quieto) render();
     ctx.api.chamar('pcp.ploomes', { forcar: !!forcar }).then((r) => {
-      const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; if (Array.isArray(r.tipos) && r.tipos.length) s2.pcpTipos = r.tipos; ploLendo = false;
+      const s2 = ctx.getS(); s2.pcpPlo = r.plo || []; s2.pcpPloSync = r.sync || null; if (Array.isArray(r.tipos) && r.tipos.length) s2.pcpTipos = r.tipos; if (r.falta && typeof r.falta === 'object') s2.pcpEtFalta = r.falta; ploLendo = false;
       const n = ploSincroniza();
       if (n) domAnt = fDom(); // o que veio do Ploomes não volta para o card
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
@@ -1663,7 +1683,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), its = quem[String(x.deal)] || [];
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
-        if (x.etapaOrd >= PLO_COSTURA && !x.erroEtapa) foram.push({ x, its }); else ruins.push('OS ' + (its[0] ? its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+        if (x.etapaOrd >= PLO_COSTURA && !x.erroEtapa) foram.push({ x, its }); else if (!x.ficaCorte) ruins.push('OS ' + (its[0] ? its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
       if (foram.length) act(foram.length === 1 ? 'OS ' + (foram[0].its[0] || {}).os + ': card foi para ' + foram[0].x.etapa + ' no Ploomes (já chegou na assessoria).' : foram.length + ' cards foram para Costura no Ploomes (já chegaram na assessoria).', () => {
         foram.forEach(({ x, its }) => its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' porque a OS já chegou na assessoria (' + dmy(p.saida) + ')'))); });
       if (ruins.length) toast('Não consegui levar para Costura no Ploomes: ' + ruins.join('; '), false);
@@ -1691,7 +1711,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
-        if (x.etapaOrd >= PLO_RET && !x.erroEtapa) foram.push({ x, q }); else ruins.push('OS ' + (q.its[0] ? q.its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+        if (x.etapaOrd >= PLO_RET && !x.erroEtapa) foram.push({ x, q }); else if (!x.ficaCorte) ruins.push('OS ' + (q.its[0] ? q.its[0].os : x.deal) + ' (' + (x.erroEtapa || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
       if (foram.length) act(foram.length === 1 ? 'OS ' + (foram[0].q.its[0] || {}).os + ': card foi para ' + foram[0].x.etapa + ' no Ploomes (chegou no acabamento).' : foram.length + ' cards foram para Acabamento no Ploomes (chegaram no acabamento).', () => {
         foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' porque a OS chegou no acabamento (' + dmy(q.ini) + ')'))); });
       if (ruins.length) toast('Não consegui levar para Acabamento no Ploomes: ' + ruins.join('; '), false);
@@ -1717,7 +1737,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
-        if (x.ganho && !x.erroEtapa) foram.push({ x, q }); else ruins.push('OS ' + (q.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+        if (x.ganho && !x.erroEtapa) foram.push({ x, q }); else if (!x.ficaCorte) ruins.push('OS ' + (q.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
       if (foram.length) act(foram.length === 1 ? 'OS ' + foram[0].q.os + ': card foi para Faturados e o negócio foi ganho no Ploomes.' : foram.length + ' cards foram para Faturados e ganhos no Ploomes.', () => {
         foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' e o negócio foi ganho (' + q.por + ')'))); });
       if (ruins.length) toast('Não consegui levar para Faturados no Ploomes: ' + ruins.join('; '), false);
@@ -1897,7 +1917,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (x.erroGanho) msgs.push('ganho: ' + x.erroGanho);
       if (x.ganhoPedido && x.ganho) faturadoTentou[deal] = 1;
       if (msgs.length) toast('OS ' + p.os + ' no Ploomes: ' + msgs.join(' · '), false);
-      else toast('OS ' + p.os + ': datas gravadas no Ploomes' + (x.etapaPedida ? ' · card foi para ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ' · negócio ganho' : '') + '.', true);
+      else toast('OS ' + p.os + ': datas gravadas no Ploomes' + (x.etapaPedida ? ' · card foi para ' + x.etapaPedida : '') + (x.ficaCorte ? ' · o card continua em Corte (o sistema não tira do Corte)' : '') + (x.ganhoPedido && x.ganho ? ' · negócio ganho' : '') + '.', true);
       render();
     }).catch((err) => toast('Não consegui gravar as datas no Ploomes: ' + ((err && err.message) || err), false));
   }

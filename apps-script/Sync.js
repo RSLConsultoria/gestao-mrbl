@@ -6,7 +6,7 @@ var ABAS_RH = ['Colaboradores'];
 var CONFIG_RH = ['rhCfg', 'rhOrgPos'];
 // PCP SP (assessorias): só para quem tem o módulo PCP SP (ou é administrador).
 var ABAS_PCP = ['PcpPedidos', 'PcpFollowups', 'PcpSemanas', 'PcpFatItens', 'PcpOffItens', 'PcpOffPlo'];
-var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas'];
+var CONFIG_PCP = ['pcpCap', 'pcpAval', 'pcpPloSync', 'pcpTipos', 'pcpFatMetas', 'pcpEtapaFalta'];
 // Compras: só para quem tem o módulo Compras (ou é administrador).
 var ABAS_CMP = ['CmpPedidos', 'CmpFaltas', 'CmpChaves', 'CmpSuprimentos', 'CmpDevolucoes', 'CmpFornecedores', 'CmpEntrada'];
 var CONFIG_CMP = ['cmpCfg'];

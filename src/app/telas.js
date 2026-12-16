@@ -70,6 +70,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     // PCP SP (assessorias): o servidor só manda para quem tem o módulo PCP SP (dados.pcp)
     pcp: !!dados.pcp, facp: dados.pcp ? (dados.facp || []) : undefined, pcpFU: dados.pcp ? (dados.pcpFU || []) : undefined,
     pcpPlo: dados.pcp ? (dados.pcpPlo || []) : undefined, pcpTipos: dados.pcp && Array.isArray(CFG.pcpTipos) ? CFG.pcpTipos : (dados.pcp ? [] : undefined), pcpPloSync: dados.pcp && CFG.pcpPloSync && typeof CFG.pcpPloSync === 'object' ? CFG.pcpPloSync : null,
+    pcpEtFalta: dados.pcp && CFG.pcpEtapaFalta && typeof CFG.pcpEtapaFalta === 'object' ? CFG.pcpEtapaFalta : (dados.pcp ? {} : undefined),
     facCap: dados.pcp && CFG.pcpCap && typeof CFG.pcpCap === 'object' ? CFG.pcpCap : (dados.pcp ? {} : undefined),
     facAval: dados.pcp && CFG.pcpAval && typeof CFG.pcpAval === 'object' ? CFG.pcpAval : (dados.pcp ? {} : undefined),
     // PCP › Faturamento (Semanal e Off acabamento)

@@ -315,28 +315,44 @@ describe('PCP: leitura do Ploomes acerta a etapa pelas datas do card (16/12)', (
     expect(r.dados.plo.find((x) => x.os === '000777')).toMatchObject({ etapa: '18. Acabamento', etapaOrd: 18 });
     expect(r.dados.plo.find((x) => x.os === '000888')).toMatchObject({ etapaOrd: 15 });
   });
-  it('card que o Ploomes recusa por checklist não entra como acertado, diz o que falta e espera antes de tentar de novo', () => {
-    const { g, tok } = logado();
-    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+  function cenario(g, etapa, campo){
     const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }];
-    const PREP = 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1';
-    let tentativas = 0;
+    const st = { tentativas: 0, perguntas: 0 };
     g.fetches.responder = (url, o) => {
       const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
       if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: STG }) };
-      if (u.includes('ValidateChecklist')) return { code: 200, body: JSON.stringify({ value: [{ Name: 'Data do corte' }] }) };
-      if (m === 'patch') { const c = JSON.parse(o.payload); if (c.StageId) { tentativas++; return { code: 401, body: '{"value":"There is a pending checklist to be completed"}' }; } return { code: 200, body: '{}' }; }
-      if (u.includes('Deals?$filter=Id eq 7')) return { code: 200, body: JSON.stringify({ value: [{ Id: 7, StatusId: 1, Stage: { Name: '14. Corte' }, OtherProperties: [{ FieldKey: PREP, DateTimeValue: '2026-12-03T00:00:00-03:00' }] }] }) };
-      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [card(7, '14. Corte', '000777', 'Assessoria Teste', { OtherProperties: card(7, '14. Corte', '000777', 'Assessoria Teste').OtherProperties.concat([{ FieldKey: PREP, DateTimeValue: '2026-12-03T00:00:00-03:00' }]) })] }) };
+      if (u.includes('ValidateChecklist')) { st.perguntas++; return { code: 200, body: JSON.stringify({ value: [{ Name: 'Data do corte' }] }) }; }
+      if (m === 'patch') { const c = JSON.parse(o.payload); if (c.StageId) { st.tentativas++; return { code: 401, body: '{"value":"There is a pending checklist to be completed"}' }; } return { code: 200, body: '{}' }; }
+      if (u.includes('Deals?$filter=Id eq 7')) return { code: 200, body: JSON.stringify({ value: [{ Id: 7, StatusId: 1, Stage: { Name: etapa }, OtherProperties: [{ FieldKey: campo, DateTimeValue: '2026-12-03T00:00:00-03:00' }] }] }) };
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [card(7, etapa, '000777', 'Assessoria Teste', { OtherProperties: card(7, etapa, '000777', 'Assessoria Teste').OtherProperties.concat([{ FieldKey: campo, DateTimeValue: '2026-12-03T00:00:00-03:00' }]) })] }) };
       return { code: 200, body: JSON.stringify({ value: [] }) };
     };
+    return st;
+  }
+  it('card em 14. Corte nunca muda de etapa sozinho: só fica sinalizado, com o que falta no checklist', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const st = cenario(g, '14. Corte', 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1');
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(st.tentativas).toBe(0);
+    expect(r.dados.falta['7'].falta).toEqual(['Data do corte']);
+    expect(g.Db.todos('Logs').some((l) => /acertar a etapa|etapa acertada/.test(l.txt))).toBe(false);
+    chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(st.perguntas).toBe(1); // a pergunta ao Ploomes se repete só depois de 6 h
+  });
+  it('card que o Ploomes recusa por checklist não entra como acertado, diz o que falta e espera antes de tentar de novo', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const st = cenario(g, '15. Preparação 1', 'deal_181CB9F8-4B3D-43BE-BD25-174D52A5A7BF');
     const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
     expect(r.dados.sync.acertos).toBe(0);
     const L = g.Db.todos('Logs').map((l) => l.txt);
     expect(L.some((t) => /etapa acertada/.test(t))).toBe(false);
     expect(L.some((t) => /não deu para acertar a etapa.*OS 000777.*falta preencher no card do Ploomes: Data do corte/.test(t))).toBe(true);
+    expect(r.dados.falta['7'].falta).toEqual(['Data do corte']);
+    const n1 = st.tentativas; expect(n1).toBeGreaterThan(0);
     chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
-    expect(tentativas).toBe(1 + 1); // 1ª leitura: o pulo direto e a etapa seguinte (a mesma); 2ª leitura: nenhuma
+    expect(st.tentativas).toBe(n1);
   });
 });
 
@@ -366,6 +382,15 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     expect(st.patches[0]).toEqual({ StageId: 4 });
     expect(st.patches[1].OtherProperties).toEqual([{ FieldKey: PREP, DateTimeValue: null }, { FieldKey: INI, DateTimeValue: '2026-12-10T00:00:00-03:00' }, { FieldKey: FAT, DateTimeValue: '2026-12-30T00:00:00-03:00' }]);
     expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, etapa: '17. Costura', etapaOrd: 17, etapaPedida: '17. Costura' });
+  });
+  it('card em 14. Corte não sai da etapa: grava as datas e avisa que ficou em Corte (16/12)', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const st = servidor(g, { etapa: '14. Corte' });
+    const r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { inicio: '2026-12-10' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId)).toEqual([]);
+    expect(st.props.map((x) => x.FieldKey)).toEqual([INI]);
+    expect(r.dados.itens[0]).toMatchObject({ ok: true, ficaCorte: true, etapa: '14. Corte' });
   });
   it('não volta etapa e, se o funil exigir, passa etapa por etapa', () => {
     const { g, tok } = logado();

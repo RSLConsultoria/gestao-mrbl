@@ -927,3 +927,10 @@ body.pcpx #modalHost .modal.fc-m{width:min(1180px,calc(100vw - 32px))}
 /* QA 15/12/2026: sinais simples na lista do Acompanhamento e aviso de data acordada */
 body.pcpx .fa-flag{color:#B54708;font-weight:700;font-size:12px;white-space:normal;font-family:inherit}
 body.pcpx .fa-acw{display:block;margin-top:4px;color:#B54708;font-size:12px;font-weight:600;line-height:1.35}
+/* etapa do Ploomes atrasada em relação às datas do card (16/12): alerta para cobrar */
+body.pcpx .fa-etatr{display:block;margin-top:4px;padding:3px 6px;border-left:3px solid var(--danger);background:var(--danger-soft);color:var(--danger-ink);font-size:11.5px;line-height:1.3;text-align:left}
+body.pcpx .fa-etatr b{display:block;font-weight:800}
+body.pcpx .fa-etatr small{display:block;font-size:11px;opacity:.9}
+body.pcpx .fa-etatrb{margin-left:auto;padding:4px 10px;border:1px solid var(--danger);background:var(--danger-soft);color:var(--danger-ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+body.pcpx .fa-etatrb.on{background:var(--danger);color:#fff}
+body.pcpx .fa-etatrb:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
