@@ -487,12 +487,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     b += '<div class="fa-mvf"><label class="ffv"><span>Data do follow-up *</span><input type="date" id="ffu_data" max="' + HOJE + '" value="' + esc((view.facpFUDraft && view.facpFUDraft.data) || HOJE) + '" onchange="var p=document.getElementById(\'ffu_prox\');if(this.value&&!p.dataset.mexeu){var d=new Date(this.value+\'T12:00:00\');d.setDate(d.getDate()+7);p.value=d.getFullYear()+\'-\'+String(d.getMonth()+1).padStart(2,\'0\')+\'-\'+String(d.getDate()).padStart(2,\'0\');}"></label><label class="ffv"><span>Contato por</span><select id="ffu_canal">' + ['WhatsApp', 'Telefone', 'Visita', 'E-mail'].map((c) => '<option' + (view.facpFUDraft && view.facpFUDraft.canal === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label><label class="ffv"><span>Próximo follow-up</span><input type="date" id="ffu_prox" value="' + esc((view.facpFUDraft && view.facpFUDraft.prox) || fuAdd(HOJE, 7)) + '" oninput="this.dataset.mexeu=1"><small class="ffhint">Já vem uma semana depois. Mude se combinou outro dia com a assessoria.</small></label></div>' +
       '<label class="ff cpobs"><span class="fa-fuobsh">O que a assessoria respondeu *' + (L.length ? '<button type="button" class="lnk fa-fuos" data-facp="fuos" title="Escreve uma linha para cada OS desta assessoria no campo abaixo">+ Preencher por OS</button>' : '') + '</span><textarea id="ffu_obs" rows="3" placeholder="Ex.: costura em andamento, entrega mantida para 10/12; falta linha 120 na OS 123456.">' + esc((view.facpFUDraft && view.facpFUDraft.obs) || '') + '</textarea></label>';
     // follow-ups anteriores na linha do tempo, à direita (mesmo padrão dos outros modais)
-    const log = i.hist.map((h) => ({ txt: (h.naoAtendeu ? 'Assessoria não atendeu' : 'Follow-up') + (h.canal ? ' · ' + h.canal : '') + (h.obs ? ': ' + h.obs : '') + (h.prox ? ' · próximo ' + dm(h.prox) : ''), em: h.em || (h.data + 'T12:00'), por: h.por }))
-      .concat(((S.facFUObs || {})[of] || []).map((o) => ({ txt: 'Obs: ' + o.txt, em: o.em, por: o.por })))
-      // mesma linha do tempo dos cards: eventos e observações das produções da assessoria entram aqui (o follow-up já vem acima, sem repetir)
-      .concat(L.flatMap((p) => (p.log || []).filter((l) => !/^Follow-up com a (oficina|assessoria) \(/.test(l.txt || '')).map((l) => ({ txt: /^Obs: /.test(l.txt) ? 'Obs: OS ' + p.os + ' · ' + l.txt.slice(5) : 'OS ' + p.os + ' · ' + l.txt, em: l.em, por: l.por }))))
+    // Comentários (c: o que foi escrito: follow-ups e observações) e Logs (eventos do sistema e do Ploomes), igual ao card da OS (pedido do Lucca, 16/12)
+    const log = i.hist.map((h) => ({ c: 1, txt: (h.naoAtendeu ? 'Assessoria não atendeu' : 'Follow-up') + (h.canal ? ' · ' + h.canal : '') + (h.prox ? ' · próximo ' + dm(h.prox) : '') + (h.obs ? '\nObs: ' + h.obs : ''), em: h.em || (h.data + 'T12:00'), por: h.por }))
+      .concat(((S.facFUObs || {})[of] || []).map((o) => ({ c: 1, txt: 'Obs: ' + o.txt, em: o.em, por: o.por })))
+      // eventos e observações das produções da assessoria (o follow-up já vem acima, sem repetir)
+      .concat(L.flatMap((p) => (p.log || []).filter((l) => !/^Follow-up com a (oficina|assessoria) \(/.test(l.txt || '')).map((l) => /^Obs: /.test(l.txt || '') ? { c: 1, txt: 'Obs: OS ' + p.os + ' · ' + l.txt.slice(5), em: l.em, por: l.por } : { txt: 'OS ' + p.os + ' · ' + l.txt, em: l.em, por: l.por })))
       .sort((a, b) => String(a.em || '').localeCompare(String(b.em || '')));
-    b = '<div class="egrid cpg2 fa-fug fa-tlfit"><div class="fa-ful">' + b + '</div><div class="cpdir">' + cpTl(log, 'Nenhum follow-up registrado ainda') + '</div></div>';
+    b = '<div class="egrid cpg2 fa-fug fa-tlfit"><div class="fa-ful">' + b + '</div><div class="cpdir">' + tlAbas(log.filter((l) => l.c), log.filter((l) => !l.c), 'Nenhum follow-up registrado ainda') + '</div></div>';
     return cpShell('Follow-up semanal', esc(of) + (i.feito ? ' · próximo em ' + dm(i.prox) : i.atras ? ' · atrasado desde ' + dm(i.prox) : ' · para fazer hoje'), b, '<button type="button" class="btn" data-modal-close>Cancelar</button><span class="grow"></span><button type="button" class="btn" data-facp="funa" title="Registra a tentativa e agenda o próximo follow-up para o dia útil seguinte">Assessoria não atendeu</button><button type="button" class="btn y" data-facp="fuok">Registrar follow-up</button>', 'xwide fa-fum');
   }
   // ----- capacidade produtiva: cadastro por assessoria, ocupação e quando desabastece -----
@@ -888,7 +889,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const t = e.target;
     const fxb = t.closest('[data-facpfx]'); if (fxb) { e.stopPropagation(); view.fxVolta = view.modal && view.modal !== 'facpFx' ? view.modal : null; view.facpFxOs = fxb.dataset.facpfx; view.modal = 'facpFx'; render(); return; }
     if (t.closest('[data-fxvolta]')) { e.stopPropagation(); view.modal = view.fxVolta || null; view.fxVolta = null; render(); return; }
-    const fub = t.closest('[data-facpfu]'); if (fub) { e.stopPropagation(); view.facpFUOf = fub.dataset.facpfu; view.facpFUDraft = null; view.facpFUNa = null; view.modal = 'facpFU'; render(); return; }
+    const fub = t.closest('[data-facpfu]'); if (fub) { e.stopPropagation(); view.facpFUOf = fub.dataset.facpfu; view.facpFUDraft = null; view.facpFUNa = null; view.facpTlTab = 'obs'; view.modal = 'facpFU'; render(); return; }
     const cpv = t.closest('[data-facpcapv]'); if (cpv) { e.stopPropagation(); view.facpCapOf = cpv.dataset.facpcapv; view.facpCapNovo = false; view.facpCapVer = true; view.facpCapDsb = cpv.dataset.facpdsb || ''; view.modal = 'facpCap'; render(); return; }
     const cpe = t.closest('[data-facpcap]'); if (cpe) { e.stopPropagation(); view.facpCapOf = cpe.dataset.facpcap; view.facpCapNovo = false; view.facpCapVer = false; view.modal = 'facpCap'; render(); return; }
     const chg = t.closest('[data-facpchg]'); if (chg) { e.stopPropagation(); facpMvAbrir(chg.dataset.facpchg, 'chg'); return; }
@@ -2032,9 +2033,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('pr-card') && view.tela === 'facp') { e.preventDefault(); e.target.click(); } });
   // linha do tempo do card da OS em duas abas: Comentários (o que foi escrito na observação) e Logs (o resto)
   function facpTlDual(p){
-    const L = facpTlCard(p) || [], ob = (l) => /^Obs: /.test(l.txt || ''), C = L.filter(ob), G = L.filter((l) => !ob(l)), t = view.facpTlTab === 'log' ? 'log' : 'obs';
+    const L = facpTlCard(p) || [], ob = (l) => /^Obs: /.test(l.txt || '');
+    return tlAbas(L.filter(ob), L.filter((l) => !ob(l)), 'Nenhum comentário ainda');
+  }
+  function tlAbas(C, G, vazioC){
+    const t = view.facpTlTab === 'log' ? 'log' : 'obs';
     const tabs = '<div class="seg sm fa-tltab" role="tablist">' + [['obs', 'Comentários', C.length], ['log', 'Logs', G.length]].map(([k, n, q]) => '<button type="button" role="tab" data-facptl="' + k + '" aria-selected="' + (t === k) + '">' + n + ' <small class="num">' + q + '</small></button>').join('') + '</div>';
-    return cpTl(t === 'obs' ? C : G, t === 'obs' ? 'Nenhum comentário ainda' : 'Sem registros ainda').replace('<h3>Linha do tempo</h3>', '<div class="fa-tlh"><h3>Linha do tempo</h3>' + tabs + '</div>');
+    return cpTl(t === 'obs' ? C : G, t === 'obs' ? vazioC : 'Sem registros ainda').replace('<h3>Linha do tempo</h3>', '<div class="fa-tlh"><h3>Linha do tempo</h3>' + tabs + '</div>');
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-facptl]'); if (!b) return; e.stopPropagation(); view.facpTlTab = b.dataset.facptl; render(); }, true);
   // Enter no campo de observação do card registra; Shift+Enter quebra linha
