@@ -56,6 +56,12 @@ async function iniciar() {
   }
 }
 
+// Sessão vencida nesta aba e alguém entrou em outra aba (mesmo navegador): esta aba recarrega com a sessão nova.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'mrbl-sessao' || !e.newValue || !api.expirou()) return;
+  if (api.sessao()) location.reload();
+});
+
 if (!URL_API) app.innerHTML = '<p class="lg-err" style="padding:40px">Falta configurar VITE_API_URL (URL do Web App do Apps Script).</p>';
 else if (api.sessao()) iniciar();
 else login.abrir();
