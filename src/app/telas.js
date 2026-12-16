@@ -1039,6 +1039,12 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
         const nomeMod = { fin: 'Financeiro', dir: 'Diretoria', rh: 'RH', pcp: 'PCP', cmp: 'Compras', logs: 'Logs' }[falta[0]] || '';
         document.getElementById('app').innerHTML = '<section class="today"><h1>' + esc(nomeMod) + '</h1><span class="sub">Carregando os dados…</span></section><div class="carregando" role="status" aria-live="polite"><span class="carr-sp"></span>Buscando os dados do módulo.</div>';
         const t = view.tela; garantir(falta).then(() => { if (view.tela === t) render(); }).catch((err) => toast('Não consegui carregar os dados: ' + ((err && err.message) || err), false));
+        return; }
+      // PCP: ao abrir, espera a primeira leitura do Ploomes terminar antes de mostrar, para a tela não mudar sozinha
+      if (view.tela === 'facp' && PCP && PCP.pronto && !PCP.pronto()) {
+        ['btnNew', 'btnPdf', 'btnXls', 'btnPdfSem'].forEach((id) => { const b = document.getElementById(id); if (b) b.hidden = true; });
+        document.getElementById('app').innerHTML = '<section class="today"><h1>PCP</h1><span class="sub">Carregando os dados…</span></section><div class="carregando" role="status" aria-live="polite"><span class="carr-sp"></span>Conferindo com o Ploomes.</div>';
+        const t = view.tela; PCP.esperarPronto().then(() => { if (view.tela === t) render(); });
         return; } }
     if (view.tela === 'parc') return renderParc();
     if (view.tela === 'of') return renderOf();
@@ -3396,12 +3402,13 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   // Cópia que ficou velha também aparece na hora, e a parte é relida assim que a tela estiver livre.
   async function buscarPartes(lista){
     const cache = await Promise.all(lista.map((p) => cacheLer(chaveCache(p))));
-    const daCopia = [], velhaCopia = [], doServidor = [];
+    // Cópia desatualizada (alguém mexeu depois) não aparece: a tela fica em "Carregando os dados…" até a leitura nova
+    // chegar, para não mostrar uma coisa e logo depois trocar sozinha (pedido do Lucca, 16/12).
+    const daCopia = [], doServidor = [];
     lista.forEach((p, i) => { const c = cache[i];
-      if (c && c.campos && typeof c.campos === 'object') { daCopia.push([p, c]); if (!(+c.n >= (+(DADOS.pn || {})[p] || 0))) velhaCopia.push(p); }
+      if (c && c.campos && typeof c.campos === 'object' && +c.n >= (+(DADOS.pn || {})[p] || 0)) daCopia.push([p, c]);
       else doServidor.push(p); });
-    if (daCopia.length) { const d = {}; daCopia.forEach(([, c]) => Object.assign(d, c.campos)); aplicarPartes(d, daCopia.map((x) => x[0]), velhaCopia); }
-    if (velhaCopia.length) { velhaCopia.forEach((p) => velhas.add(p)); setTimeout(() => verChecar(true), 0); }
+    if (daCopia.length) { const d = {}; daCopia.forEach(([, c]) => Object.assign(d, c.campos)); aplicarPartes(d, daCopia.map((x) => x[0])); }
     if (doServidor.length) await lerDoServidor(doServidor);
   }
   const emVoo = {};

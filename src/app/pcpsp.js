@@ -1191,6 +1191,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     return n;
   }
   let ploLendo = false;
+  // primeira leitura do Ploomes depois de abrir: as telas do PCP esperam por ela (pedido do Lucca, 16/12)
+  let ploPrimeiraFim = null, ploPronto = null;
+  function ploPrimeiraOk(){ if (ploPrimeiraFim) { const f = ploPrimeiraFim; ploPrimeiraFim = null; f(); } }
   function ploAtualizar(forcar, quieto){
     const s = ctx.getS(); if (!s.pcp || ploLendo) return;
     ploLendo = true; if (forcar && !quieto) render();
@@ -1201,9 +1204,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
       costuraEnvia(); // OS que já chegou na assessoria e o card ainda está antes de Costura
       acabamentoEnvia(); // OS que já chegou no acabamento e o card ainda está antes de Acabamento
+      ploPrimeiraOk();
       if (forcar && !quieto) toast(n ? 'Ploomes lido: ' + n + (n === 1 ? ' pedido novo ou atualizado.' : ' pedidos novos ou atualizados.') : 'Ploomes lido: nada mudou.', false);
       if (view.tela === 'facp') render();
-    }).catch((err) => { ploLendo = false; if ((forcar && !quieto) || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar && !quieto) render(); });
+    }).catch((err) => { ploLendo = false; ploPrimeiraOk(); if ((forcar && !quieto) || view.tela === 'facp') toast('Não consegui ler o Ploomes: ' + (err && err.message || err), false); if (forcar && !quieto) render(); });
   }
   // sem botão: o funil Produção é lido sozinho de hora em hora (ao abrir e enquanto o sistema estiver aberto)
   function facpPloBtn(){ return ''; }
@@ -2248,7 +2252,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     itemAtual: () => (view.modal === 'facp' && view.facpEd && view.facpEd.id ? view.facpEd.id : null),
     prepara, antesDeSalvar, ploSincroniza,
     // primeira carga: cria os pedidos que faltam com o que o servidor já mandou e pede uma leitura nova (se passou de 15 min)
-    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) domAnt = fDom(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes'); ploAtualizar(false); },
+    iniciar(){ const s = ctx.getS(); if (!s.pcp) return; prepara(); const n = ploSincroniza(); if (n) domAnt = fDom(); if (n) ctx.salvarCom('PCP: ' + n + (n === 1 ? ' pedido atualizado' : ' pedidos atualizados') + ' pelo Ploomes');
+      ploPronto = new Promise((res) => { ploPrimeiraFim = res; }); setTimeout(ploPrimeiraOk, 25000); // não prende a tela se o Ploomes demorar
+      ploAtualizar(false); if (!ploLendo) ploPrimeiraOk(); },
+    pronto: () => !ploPrimeiraFim,
+    esperarPronto: () => ploPronto || Promise.resolve(),
     render(){
       const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
