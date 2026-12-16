@@ -148,7 +148,28 @@ var Ploomes = {
       if (tipos && tipos.length) cfg.push({ chave: 'pcpTipos', valor: JSON.stringify(tipos) });
       Db.gravarLote('Config', cfg, []);
     } finally { trava.releaseLock(); }
-    return { em: em, n: linhas.length };
+    var acertos = 0; try { acertos = Ploomes.acertaEtapas_(linhas, sess); } catch (e) { /* a leitura vale mesmo sem o acerto */ }
+    return { em: em, n: linhas.length, acertos: acertos };
+  },
+  // Card aberto com data de uma etapa mais à frente preenchida no Ploomes (ex.: "Início do acabamento" com o card em
+  // 17. Costura) vai para a etapa dessa data; fim do acabamento ou faturamento até hoje → 19. Faturados e ganho.
+  // Pedido do Lucca, 16/12 (OS 1968313). Só para frente; até 8 cards por leitura, os que estão mais atrasados primeiro.
+  acertaEtapas_: function (linhas, sess) {
+    var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd'), itens = [];
+    linhas.forEach(function (l) {
+      if (+l.status !== 1 || !l.deal) return;
+      var alvo = 0, k0 = null;
+      Object.keys(PLOOMES_DATAS_ETAPA).forEach(function (k) { var v = String(l[k] || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'prevFat' && v > hoje)) return;
+        if (PLOOMES_DATAS_ETAPA[k] > alvo) { alvo = PLOOMES_DATAS_ETAPA[k]; k0 = k; } });
+      if (!alvo || !(alvo > +l.etapaOrd || alvo === PLOOMES_ETAPA_FATURADOS)) return;
+      var datas = {}; datas[k0] = String(l[k0]).slice(0, 10);
+      itens.push({ deal: String(l.deal), datas: datas, salto: alvo - (+l.etapaOrd || 0) });
+    });
+    if (!itens.length) return 0;
+    itens.sort(function (a, b) { return b.salto - a.salto; });
+    var r = PloomesEtapas.gravar({ itens: itens.slice(0, 8) }, sess, true);
+    return (r.itens || []).filter(function (x) { return x.ok && (x.etapaPedida || x.ganho); }).length;
   },
   ultima_: function () { var c = Sync.config().pcpPloSync; return c && typeof c === 'object' ? c : null; },
   // Lê de novo se a última leitura passou do intervalo (ou se pediram).
@@ -346,9 +367,9 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // (até hoje) → 19. Faturados e o negócio é ganho (pedido do Lucca, 16/12). Conclusão da preparação e data de faturamento
 // futura só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
-var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, inicio: 17, costFim: 18, acabIni: 18, acabFim: 19, prevFat: 19 };
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 18, acabIni: 18, acabFim: 19, prevFat: 19 };
 var PLOOMES_ETAPA_FATURADOS = 19;
-var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PloomesEtapas = {
   etapas_: function (chave) {
     var c = CacheService.getScriptCache(), k = 'ploomes:etapas:' + PLOOMES_FUNIL_PRODUCAO, x = c.get(k);
@@ -359,8 +380,8 @@ var PloomesEtapas = {
     return L;
   },
   // itens: [{ deal, datas: { corte|prepIni|prepFim|inicio|costFim|acabIni|acabFim|prevFat: 'aaaa-mm-dd' ou '' (apaga) } }]
-  gravar: function (d, sess) {
-    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode alterar o Ploomes.');
+  gravar: function (d, sess, auto) {
+    if (!auto && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode alterar o Ploomes.');
     var chave = Ploomes.chave_(), out = [], C = PLOOMES_CAMPOS;
     (d.itens || []).slice(0, 20).forEach(function (it) {
       var dealId = parseInt(it.deal, 10), datas = {}, props = [];
@@ -422,7 +443,7 @@ var PloomesEtapas = {
       Utilities.sleep(300);
     });
     var feitos = out.filter(function (x) { return x.ok; });
-    if (feitos.length) Logs.registrar(sess.usuario, 'facp', 'Ploomes: datas das etapas gravadas (' + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
+    if (feitos.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', (auto ? 'Ploomes: etapa acertada pelas datas do card (' : 'Ploomes: datas das etapas gravadas (') + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
     return { itens: out };
   }
 };

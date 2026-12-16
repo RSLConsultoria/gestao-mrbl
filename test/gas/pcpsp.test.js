@@ -294,6 +294,29 @@ describe('PCP › Produção: datas das etapas do card', () => {
   });
 });
 
+describe('PCP: leitura do Ploomes acerta a etapa pelas datas do card (16/12)', () => {
+  it('card em 17. Costura com Início do acabamento preenchido vai para 18. Acabamento', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }, { Id: 4, Name: '17. Costura' }, { Id: 5, Name: '18. Acabamento' }, { Id: 6, Name: '19. Faturados' }];
+    const ACAB = 'deal_8D1C715A-1549-4C57-89F4-5DFDF1B746CD';
+    let etapa = '17. Costura'; const patches = [];
+    g.fetches.responder = (url, o) => {
+      const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
+      if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: STG }) };
+      if (m === 'patch') { const c = JSON.parse(o.payload); patches.push(c); if (c.StageId) etapa = STG.find((s) => s.Id === c.StageId).Name; return { code: 200, body: '{}' }; }
+      if (u.includes('Deals?$filter=Id eq 7')) return { code: 200, body: JSON.stringify({ value: [{ Id: 7, StatusId: 1, Stage: { Name: etapa }, OtherProperties: [{ FieldKey: ACAB, DateTimeValue: '2026-12-16T00:00:00-03:00' }] }] }) };
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [card(7, etapa, '000777', 'Assessoria Teste', { OtherProperties: card(7, etapa, '000777', 'Assessoria Teste').OtherProperties.concat([{ FieldKey: ACAB, DateTimeValue: '2026-12-16T00:00:00-03:00' }]) }), card(8, '15. Preparação 1', '000888', 'ALOCAR')] }) };
+      return { code: 200, body: JSON.stringify({ value: [] }) };
+    };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(r.ok).toBe(true);
+    expect(patches.filter((c) => c.StageId)).toEqual([{ StageId: 5 }]);
+    expect(r.dados.plo.find((x) => x.os === '000777')).toMatchObject({ etapa: '18. Acabamento', etapaOrd: 18 });
+    expect(r.dados.plo.find((x) => x.os === '000888')).toMatchObject({ etapaOrd: 15 });
+  });
+});
+
 describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (11/12)', () => {
   const PREP = 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1', INI = 'deal_92FBE0E7-E136-41BF-AE47-1E427B178727', FAT = 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB';
   const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }, { Id: 4, Name: '17. Costura' }, { Id: 5, Name: '18. Acabamento' }];
