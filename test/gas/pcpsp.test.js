@@ -454,6 +454,22 @@ describe('PCP: canal da OS e dias na etapa vêm do Ploomes (14/12)', () => {
 });
 
 describe('PCP SP: gravação com cópia antiga do pedido não apaga o histórico', () => {
+  it('aviso fixo da OS: cópia antiga não apaga; quem tira de propósito tira (17/12)', () => {
+    const { g, tok } = logado();
+    chamar(g, 'sync.aplicar', { tela: 'cfg', msg: 'acesso', mud: { Config: { acesso } } }, tok.Lucca);
+    const base = pedido('pa');
+    chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [base] } } }, tok.Lucca);
+    const comAviso = Object.assign(JSON.parse(JSON.stringify(base)), { aviso: 'OS tem 254 pç; foram 250 para a oficina.', avisoPor: 'Lucca', avisoEm: '2026-12-17T09:00' });
+    chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [comAviso] } } }, tok.Lucca);
+    const velha = Object.assign(JSON.parse(JSON.stringify(base)), { saida: '2026-12-17' });
+    chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [velha] } } }, tok.Bia);
+    let p = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.facp.find((x) => x.id === 'pa');
+    expect(p).toMatchObject({ saida: '2026-12-17', aviso: 'OS tem 254 pç; foram 250 para a oficina.', avisoPor: 'Lucca' });
+    const tira = Object.assign(JSON.parse(JSON.stringify(p)), { aviso: '', avisoPor: 'Bia', avisoEm: '2026-12-17T10:00' });
+    chamar(g, 'sync.aplicar', { tela: 'facp', mud: { PcpPedidos: { up: [tira] } } }, tok.Bia);
+    p = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.facp.find((x) => x.id === 'pa');
+    expect(p.aviso).toBe('');
+  });
   it('linha do tempo e fichas de costura de outra pessoa ficam; _semJuntar apaga de propósito', () => {
     const { g, tok } = logado();
     chamar(g, 'sync.aplicar', { tela: 'cfg', msg: 'acesso', mud: { Config: { acesso } } }, tok.Lucca);

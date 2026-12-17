@@ -151,6 +151,8 @@ var Sync = {
       if (!falta.length) return;
       o[campo] = nv.concat(falta).sort(function (a, b) { return String(a.em || '').localeCompare(String(b.em || '')); });
     });
+    // aviso fixo da OS (17/12): fica o mais recente; uma cópia antiga (sem o aviso ou com aviso mais velho) não apaga
+    if (String(velho.avisoEm || '') > String(o.avisoEm || '')) { o.aviso = velho.aviso; o.avisoPor = velho.avisoPor; o.avisoEm = velho.avisoEm; }
     return o;
   },
   // mud: { Contas: { up: [...], del: [ids] }, ..., Config: { prazoOficinas: 20 } }

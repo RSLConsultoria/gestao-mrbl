@@ -934,3 +934,13 @@ body.pcpx .fa-etatr small{display:block;font-size:11px;opacity:.9}
 body.pcpx .fa-etatrb{margin-left:auto;padding:4px 10px;border:1px solid var(--danger);background:var(--danger-soft);color:var(--danger-ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 body.pcpx .fa-etatrb.on{background:var(--danger);color:#fff}
 body.pcpx .fa-etatrb:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+/* aviso fixo da OS (17/12) */
+body.pcpx .fa-aviso{margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn, #b7791f);border-left:5px solid var(--warn, #b7791f);background:var(--warn-soft, #fff7e0);color:var(--ink, #1d2633)}
+body.pcpx .fa-aviso .fa-avh{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+body.pcpx .fa-aviso .fa-avh b{font-size:14px;font-weight:800;color:var(--warn-ink, #7a4b00)}
+body.pcpx .fa-aviso .fa-avh .lnk{margin-left:auto}
+body.pcpx .fa-aviso p{margin:0;font-size:14.5px;font-weight:600;line-height:1.4;white-space:pre-line}
+body.pcpx .fa-aviso small{display:block;margin-top:6px;font-size:11.5px;opacity:.75}
+body.pcpx .fa-aviso.ed textarea{width:100%;font:inherit;resize:vertical}
+body.pcpx .fa-aviso .fa-avb{display:flex;gap:8px;margin-top:8px}
+body.pcpx .fa-avi{color:var(--warn-ink, #7a4b00);font-weight:800;cursor:help}
