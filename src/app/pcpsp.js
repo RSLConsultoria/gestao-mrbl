@@ -913,10 +913,38 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // próxima etapa da produção (um botão por vez): chegada na assessoria → chegada no acabamento (partes) → conferência → concluído
   function facpAcao(p){ const pend = facpPendConf(p).length, rec = facpRecebido(p), n = facpLotes(p).length, compl = rec >= (p.qtd || 0) && rec > 0 || p.entregaX;
     if (compl && pend) return '<button type="button" class="btn fa-pbtn fa-btnok" data-facpconf="' + p.id + '">Registrar conferência pós revisão do acabamento</button>';
+    // card ainda aberto no Ploomes depois da costura: mover para o faturamento daqui, mesmo sem a data do acabamento (Lucca, 17/12)
+    const pl = (ctx.getS().pcpPlo || []).find((y) => p.deal && String(y.deal) === String(p.deal));
+    if ((compl || (pl && +pl.etapaOrd > 17)) && pl && +pl.status === 1) return '<button type="button" class="btn fa-pbtn fa-btnok" data-facpfat="' + p.id + '">Mover para faturamento</button>';
     if (compl) return '<span class="fa-okd fa-pok">Produção concluída</span>';
     if (!p.saida && !rec) return '<button type="button" class="btn fa-pbtn fa-pnavy" data-facpchg="' + p.id + '">Registrar data de chegada na assessoria</button>';
     return '<button type="button" class="btn fa-pbtn y" data-facpret="' + p.id + '">' + (n ? 'Registrar complemento da entrega parcial (parte ' + (n + 1) + ')' : 'Registrar data de chegada no acabamento') + '</button>'; }
   // confirmação de exclusão do pedido (modal próprio)
+  // mover para o faturamento (17/12): grava a data do faturamento no card; o servidor leva o card para 19. Faturados e ganha
+  function facpFatModal(){ const p = view.facpEd; if (!p) { view.modal = null; return ''; }
+    const b = '<p style="margin:0 0 12px">A <b>OS ' + esc(p.os) + '</b> vai para <b>19. Faturados</b> no Ploomes e o negócio é ganho. A data do acabamento não é necessária.</p>' +
+      '<label class="ffv"><span>Data do faturamento *</span><input type="date" id="ffat_data" max="' + HOJE + '" value="' + esc(view.facpFatData || HOJE) + '"></label>' +
+      '<p class="cphint">Não pode ser data futura: o card só vai para Faturados com o faturamento já feito.</p>';
+    return cpShell('PCP', 'Mover para faturamento · OS ' + esc(p.os), b, '<button type="button" class="btn" data-facp="fatno">Cancelar</button><span class="grow"></span><button type="button" class="btn y" data-facp="fatok">Mover para faturamento</button>', ''); }
+  function facpFatEnvia(){
+    const p0 = view.facpEd, p = p0 && S.facp.find((x) => x.id === p0.id); if (!p) return;
+    const data = String((document.getElementById('ffat_data') || {}).value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return cpErr('Informe a data do faturamento.');
+    if (data > HOJE) return cpErr('A data do faturamento não pode ser futura.');
+    const deal = String(p.deal || ''); if (!deal) return cpErr('Esta OS não tem card no Ploomes.');
+    act('OS ' + p.os + ': movida para faturamento.', () => { cpLog(p, 'Movida para faturamento: data do faturamento ' + dmy(data) + ' (card vai para 19. Faturados no Ploomes)'); view.facpEd = JSON.parse(JSON.stringify(p)); view.modal = 'facp'; });
+    ploMudLocal[deal] = Date.now();
+    toast('Levando o card para 19. Faturados no Ploomes…', true);
+    ctx.api.chamar('pcp.etapasPloomes', { itens: [{ deal, datas: { prevFat: data } }] }).then((r) => {
+      const x = (r.itens || [])[0]; if (!x) return toast('O Ploomes não recebeu a data do faturamento.', false);
+      const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === deal);
+      if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
+      ploMudLocal[deal] = Date.now(); if (x.ganho) faturadoTentou[deal] = 1;
+      const msgs = [x.ok ? '' : 'data: ' + x.erro, x.erroEtapa ? 'etapa: ' + x.erroEtapa : '', x.erroGanho ? 'ganho: ' + x.erroGanho : ''].filter(Boolean);
+      toast(msgs.length ? 'OS ' + p.os + ' no Ploomes: ' + msgs.join(' · ') : 'OS ' + p.os + ': card em ' + (x.etapa || '19. Faturados') + (x.ganho ? ' · negócio ganho' : '') + '.', !msgs.length);
+      render();
+    }).catch((err) => toast('Não consegui mover o card no Ploomes: ' + ((err && err.message) || err), false));
+  }
   function facpDelModal(){ const p = view.facpEd; if (!p) { view.modal = null; return ''; }
     const b = '<p style="margin:0 0 12px;font-size:15px">Excluir de vez o pedido <b>OS ' + esc(p.os) + ' · ' + esc(p.desc) + '</b>' + (p.oficina && !FACP_ALOCAR.test(p.oficina) ? ' da assessoria <b>' + esc(p.oficina) + '</b>' : '') + '?</p>' +
       '<div class="cpalert red"><b>Essa ação não pode ser desfeita</b><span>O pedido sai de Facções junto com as datas, a conferência e a linha do tempo.</span></div>';
@@ -942,6 +970,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const cpe = t.closest('[data-facpcap]'); if (cpe) { e.stopPropagation(); view.facpCapOf = cpe.dataset.facpcap; view.facpCapNovo = false; view.facpCapVer = false; view.modal = 'facpCap'; render(); return; }
     const chg = t.closest('[data-facpchg]'); if (chg) { e.stopPropagation(); facpMvAbrir(chg.dataset.facpchg, 'chg'); return; }
     const rtb = t.closest('[data-facpret]'); if (rtb) { e.stopPropagation(); facpMvAbrir(rtb.dataset.facpret, 'aca'); return; }
+    const ftb = t.closest('[data-facpfat]'); if (ftb) { e.stopPropagation(); const p = S.facp.find((x) => x.id === ftb.dataset.facpfat); if (p) { view.facpEd = JSON.parse(JSON.stringify(p)); view.facpFatData = HOJE; view.modal = 'facpFat'; render(); } return; }
     const cfb = t.closest('[data-facpconf]'); if (cfb) { e.stopPropagation(); facpMvAbrir(cfb.dataset.facpconf, 'conf'); return; }
     const nb = t.closest('[data-facpnota]'); if (nb && view.facpMv) { e.stopPropagation(); facpMvLer(); const [k, v] = nb.dataset.facpnota.split(':'); view.facpMv.av[k] = view.facpMv.av[k] === +v ? undefined : +v; render(); return; }
     const alc = t.closest('[data-facpal]'); if (alc) { e.stopPropagation(); facpAlAbrir(alc.dataset.facpal); return; }
@@ -1086,6 +1115,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         alJuntoAplica(A, dest, bg, mo, alvoN);
         view.modal = null; view.facpAl = null; }); return; }
     if (a === 'del') { view.facpDel = false; view.modal = 'facpDel'; render(); return; }
+    if (a === 'fatno') { view.modal = 'facp'; render(); return; }
+    if (a === 'fatok') { facpFatEnvia(); return; }
     if (a === 'delno') { view.facpDel = false; view.modal = view.facpEd ? 'facp' : null; render(); return; }
     if ((a === 'del' || a === 'delok') && !ctx.admin) return; // excluir OS: só administrador (QA 15/12)
     if (a === 'delok') { const p = view.facpEd; act('Pedido OS ' + p.os + ' (' + p.desc + ') excluído do PCP.', () => { S.facp = S.facp.filter((x) => x.id !== p.id); view.modal = null; }); return; }
@@ -2310,7 +2341,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   const MODAIS = { facp: () => facpModal(), facpAloc: () => facpAlModal(), facpMv: () => facpMvModal(), facpCap: () => facpCapModal(), facpFU: () => facpFUModal(), facpRes: () => facpResModal(),
     facpRank: () => facpRankModal(), facpRealoc: () => facpRealocModal(), facpAcAlt: () => facpAcAltModal(), facpFicha: () => facpFichaModal(), facpFUNa: () => facpFUNaModal(),
-    facpDel: () => facpDelModal(), facpAtr: () => facpAtrModal(), facpFx: () => facpFxModal(), facpKpi: () => facpKpiModal(), facpPg: () => facpPgModal(), facpOfCad: () => ofCadModal(), facpFCost: () => fcModal() };
+    facpDel: () => facpDelModal(), facpFat: () => facpFatModal(), facpAtr: () => facpAtrModal(), facpFx: () => facpFxModal(), facpKpi: () => facpKpiModal(), facpPg: () => facpPgModal(), facpOfCad: () => ofCadModal(), facpFCost: () => fcModal() };
 
   // filtros com busca das tabelas (mesma lista da Diretoria): fk = quadros do topo, fa = Alocação/Acompanhamento
   function msfDef(key){
