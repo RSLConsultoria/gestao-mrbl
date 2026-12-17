@@ -106,7 +106,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ensureFacp(); if (/^(carga|lista|oficina)$/.test(facpF().vis)) facpF().vis = 'aloc'; if (facpF().vis === 'gantt') { facpF().vis = 'acomp'; facpF().acv = 'gantt'; }
     const app = document.getElementById('app'), F = facpF();
     const b = document.getElementById('btnNew'); b.hidden = true;
-    const ab = S.facp.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = S.facp.filter((p) => facpSit(p)[0] === 'alocar');
+    const ab = S.facp.filter((p) => ['oficina', 'atrasada'].includes(facpSit(p)[0])), atr = ab.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = S.facp.filter(facpAAlocar);
         let h = '<div class="today"><h1>' + ({ aloc: 'Alocação', acomp: 'Acompanhamento dos alocados', acompbg: 'Acompanhamento dos alocados BG', hist: 'Desempenho das assessorias' }[F.vis] || 'PCP') + '</h1><span class="sub"><b>' + ab.length + '</b> ' + (ab.length === 1 ? 'pedido' : 'pedidos') + ' nas assessorias (<b>' + int(ab.reduce((a, p) => a + p.qtd, 0)) + '</b> peças)' + (atr.length ? ' · <b style="color:var(--danger-ink)">' + atr.length + (atr.length === 1 ? ' atrasado' : ' atrasados') + '</b>' : '') + ' · <b>' + aloc.length + '</b> a alocar</span></div>';
     const ofs = [...new Set(S.facp.map((p) => p.oficina).filter(Boolean))].sort(), clis = [...new Set(S.facp.map((p) => p.cli).filter(Boolean))].sort();
     h += '<div class="cptool cptop fa-top"><span class="grow"></span><div class="gsearch" style="max-width:280px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="facpQ" value="' + esc(F.q) + '" placeholder="Buscar" autocomplete="off"></div>' +
@@ -152,6 +152,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   // ---------- Pedidos · Facções: visão Gantt e Carga (antigo Controle de produção, agora com valor) ----------
   const facpPrazo = (p) => p.acordada || '';
+  // A alocar só a partir da Fila de Preparação no Ploomes (pedido do Lucca, 17/12): Corte e Etiquetagem/Colagem (e o fim do
+  // funil PCP) ainda não aparecem para alocar. OS sem card no Ploomes continua aparecendo.
+  const FACP_ALOCA_DESDE = 14.6;
+  function facpAlocavel(p){ const x = facpPlo(p.os); return !x || !x.ord || x.ord >= FACP_ALOCA_DESDE; }
+  const facpAAlocar = (p) => facpSit(p)[0] === 'alocar' && facpAlocavel(p);
   function facpGSit(p){ const s = facpSit(p)[0]; if (s === 'entregue' || s === 'pago') return 'ok'; if (s === 'alocar') return 'sem'; if (!p.acordada) return 'sem'; const d = pxDias(HOJE, p.acordada); return d < 0 ? 'atrasada' : d <= 3 ? 'breve' : 'prazo'; }
   // Produção no Ploomes (etapa, início da costura, lead time) pela OS, quando existir.
   const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
@@ -192,7 +197,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpKpi(){
     ensureCp();
     const ab = S.facp.filter((p) => ['oficina', 'atrasada', 'alocar'].includes(facpSit(p)[0])), naOf = ab.filter((p) => facpSit(p)[0] !== 'alocar');
-    const atr = naOf.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = ab.filter((p) => facpSit(p)[0] === 'alocar');
+    const atr = naOf.filter((p) => facpSit(p)[0] === 'atrasada'), aloc = ab.filter(facpAAlocar);
     const mo = naOf.reduce((a, p) => a + facpMO(p), 0), vp = naOf.reduce((a, p) => a + (facpVP(p) || 0), 0);
     const fxN = (L) => L.filter((p) => facpFxN(p) > 0).length, fO = fxN(naOf), fA = fxN(aloc);
     const fxS = () => '';
@@ -375,7 +380,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpAloc(force){
     const F = facpF(), q = cpNorm(F.q).trim();
     const ok = (p) => (!F.cli || p.cli === F.cli) && (!q || cpNorm([p.os, p.cli, p.canal, p.refStoffa, p.refCli, p.desc, p.oficina].join(' ')).includes(q));
-    const aloc0 = S.facp.filter((p) => facpSit(p)[0] === 'alocar' && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os))), EAF = view.facpEtAtrF || {};
+    const aloc0 = S.facp.filter((p) => facpAAlocar(p) && ok(p)).sort((a, b) => String(a.os).localeCompare(String(b.os))), EAF = view.facpEtAtrF || {};
     const aloc = EAF.aloc ? aloc0.filter((p) => facpEtAtr(p.os)) : aloc0;
     const lim30 = iso(addDays(TODAY, -30)), ab0 = S.facp.filter((p) => (facpAberto(p) || (p.entrega && p.entrega >= lim30 && !FACP_ALOCAR.test(p.oficina || ''))) && ok(p) && (!F.of || p.oficina === F.of)), A = facpAlF();
     const facpCheg = (p) => { const ls = facpLotes(p).filter((l) => l.data); return ls.length ? ls[ls.length - 1].data : (p.entrega || ''); };
@@ -740,7 +745,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
         L.map((p) => { const st = facpGSit(p), d = p.acordada ? pxDias(p.acordada, HOJE) : 0; return row(p, '<td>' + esc(p.oficina) + '</td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + (p.saida ? dm(p.saida) : '—') + '</td><td class="r num' + (st === 'atrasada' ? ' fa-late' : '') + '">' + (p.acordada ? dm(p.acordada) : '—') + '</td>' +
           (k === 'atr' ? '<td class="r num fa-late">' + d + 'd</td>' : '<td><span class="cpstx ' + ({ atrasada: 'lt', breve: 'ap', prazo: 'ag', sem: '' })[st] + '">' + ({ atrasada: 'Atrasado', breve: 'Vence em até 3 dias', prazo: 'No prazo', sem: 'Sem data acordada' })[st] + '</span></td>') + '<td>' + facpFxTd(p) + '</td>'); }).join(''));
     } else if (k === 'aloc') {
-      const R = facpKf(S.facp.filter((p) => sit(p) === 'alocar').sort((a, b) => String(a.os).localeCompare(String(b.os))), GP.filter((g) => ['fx', 'os', 'tipo', 'cli'].includes(g[0]))), L = R.L; kbar = R.bar;
+      const R = facpKf(S.facp.filter((p) => sit(p) === 'alocar' && facpAlocavel(p)).sort((a, b) => String(a.os).localeCompare(String(b.os))), GP.filter((g) => ['fx', 'os', 'tipo', 'cli'].includes(g[0]))), L = R.L; kbar = R.bar;
       tit = 'A alocar'; sub = L.length + ' OS · ' + int(L.reduce((a, p) => a + (p.qtd || 0), 0)) + ' peças sem assessoria · ' + mk(L.reduce((a, p) => a + (facpVP(p) || 0), 0));
       corpo = tab(['70px', '100px', '110px', '96px'], '<th class="r">Qtd</th><th class="r">Valor</th><th>Faltas</th><th></th>', L.map((p) => { const fx = facpFxN(p);
         return '<tr class="clk" data-facpal="' + p.id + '"><td class="num">' + esc(p.os) + facpAvisoIco(p) + '</td><td><b>' + esc(p.desc) + '</b><small>' + esc(facpTipoN(facpTipo(p))) + ' · ' + esc(p.cli) + '</small></td><td class="r num">' + int(p.qtd) + '</td><td class="r num">' + mk(facpVP(p)).replace('R$ ', '') + '</td><td>' + facpFxTd(p) + '</td><td class="r"><button type="button" class="btn sm y" data-facpal="' + p.id + '">Alocar</button></td></tr>'; }).join(''));
@@ -1847,7 +1852,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function prodOf(d){
     const of = String(d.oficina || '').trim(), ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar'), sis = ps.filter((p) => !FACP_ALOCAR.test(p.oficina || '')).map((p) => String(p.oficina).trim().toUpperCase());
     const difere = sis.length && of && !FACP_ALOCAR.test(of) && !sis.includes(of.toUpperCase());
-    if (+d.etapaOrd < 14) return '<span class="pr-of"><span class="muted">ainda no PCP</span></span>';   // antes do Corte: não aloca daqui
+    if (+d.etapaOrd < FACP_ALOCA_DESDE) return '<span class="pr-of"><span class="muted">' + (+d.etapaOrd < 14 ? 'ainda no PCP' : 'aloca a partir da Fila de Preparação') + '</span></span>';   // antes do Corte: não aloca daqui
     const nome = !of || FACP_ALOCAR.test(of) ? '<span class="chip c-open">Alocar</span>' : '<b>' + esc(of) + '</b>';
     const extra = difere ? '<small class="pr-dif" title="Alocação registrada no sistema">no sistema: ' + esc([...new Set(sis)].join(', ')) + '</small>' : '';
     if (+d.etapaOrd >= 19 || !ps.length) return '<span class="pr-of">' + nome + extra + '</span>';
@@ -2012,7 +2017,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'ofcQ') { view.ofCadQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById('ofcQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) {} } } });
   // card do funil sem datas: clicar abre o card único da OS (alocação se está a alocar, pedido se já está alocada); as datas ficam lá e na Tabela
   function prodAlvo(d){
-    const ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar');
+    const ps = prodPedidos(d), aloc = ps.find(facpAAlocar);
     if (aloc) return ' data-facpal="' + esc(aloc.id) + '" title="Abrir o card da OS (alocação)"';
     if (ps.length) return ' data-facpid="' + esc(ps[0].id) + '" title="Abrir o card da OS"';
     return ' data-prodcard="' + esc(String(d.deal || d.os)) + '" title="Abrir o card da OS"';
@@ -2055,7 +2060,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // card do funil sem pedido no sistema (raro: a leitura do Ploomes já cria os pedidos): cria o card da OS e abre igual à Alocação
   function prodAbrirCard(k){
     const d = prodCards().find((x) => String(x.deal || x.os) === String(k)); if (!d) return;
-    const ex = prodPedidos(d)[0]; if (ex) { if (facpSit(ex)[0] === 'alocar') facpAlAbrir(ex.id); else { view.facpEd = JSON.parse(JSON.stringify(ex)); view.facpDel = false; view.modal = 'facp'; render(); } return; }
+    const ex = prodPedidos(d)[0]; if (ex) { if (facpAAlocar(ex)) facpAlAbrir(ex.id); else { view.facpEd = JSON.parse(JSON.stringify(ex)); view.facpDel = false; view.modal = 'facp'; render(); } return; }
     const of = String(d.oficina || '').trim().toUpperCase(), sem = !of || FACP_ALOCAR.test(of), bg = /^BRAGAN/.test(cpNorm(of));
     const n = { id: 'pl' + d.deal, deal: String(d.deal), os: String(d.os), cli: d.cli || '', canal: '', refStoffa: d.ref || '', refCli: '', desc: d.desc || '', qtd: +d.qtd || 0,
       vPeca: null, vSemIcm: null, vPedido: d.valor == null || d.valor === '' ? null : +d.valor, saida: sem ? '' : (d.inicio || ''), acordada: sem ? '' : (d.acordada || ''),
@@ -2266,7 +2271,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   // Alocação: produção e pré-produção da mesma referência MRBL ficam juntas na lista e podem ser alocadas de uma vez
   function alJuntos(p){ const s = ctx.getS(), r = fcRef(p); if (!r) return [];
-    return (s.facp || []).filter((x) => x.id !== p.id && fcRef(x) === r && facpSit(x)[0] === 'alocar'); }
+    return (s.facp || []).filter((x) => x.id !== p.id && fcRef(x) === r && facpAAlocar(x)); }
   function alOrdena(L){ const ord = new Map(); L.forEach((p, i) => { const r = fcRef(p); if (r && !ord.has(r)) ord.set(r, i); });
     return L.map((p, i) => ({ p, i, k: fcRef(p) && ord.has(fcRef(p)) ? ord.get(fcRef(p)) : i })).sort((a, b) => a.k - b.k || fcPre(a.p) - fcPre(b.p) || a.i - b.i).map((x) => x.p); }
   function alGrupoCls(L, i){ const r = fcRef(L[i]); if (!r) return ''; const pr = i > 0 && fcRef(L[i - 1]) === r, nx = i < L.length - 1 && fcRef(L[i + 1]) === r;
@@ -2345,7 +2350,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
     pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
     // número no menu: produtos para alocar
-    badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpSit(p)[0] === 'alocar').length; } } catch (e) {}
+    badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpAAlocar(p)).length; } } catch (e) {}
       nb.hidden = !n; nb.textContent = n ? String(n) : ''; nb.title = n ? n + (n === 1 ? ' produto para alocar' : ' produtos para alocar') : ''; nb.parentElement.setAttribute('aria-label', 'Alocação' + (n ? ', ' + n + ' para alocar' : '')); },
     depois(){ try { facpPvRows(); } catch (e) {} }
   };
