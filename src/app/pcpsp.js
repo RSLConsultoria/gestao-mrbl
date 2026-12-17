@@ -688,8 +688,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function facpAlModal(){
     const A = view.facpAl, p = A && S.facp.find((x) => x.id === A.id); if (!p) { view.modal = null; return ''; }
     const t = facpTipo(p), tn = facpTipoN(t), ofs = facpOfs();
-    let b = '<section class="cpbox"><h3 class="cph3">Especificações do produto</h3>' +
-      pxInfo([['Tipo de demanda', esc(p.canal)], ['Tipo de produto', esc(tn)], ['Qtd cortada', int(p.qtd) + ' peças'], ['Etapa do Ploomes', esc((facpPlo(p.os) || {}).et || 'não encontrada')], ['Ficha técnica', '<button type="button" class="lnk" data-facp="ficha:' + p.id + '">Gerar PDF da ficha ›</button>']]) +
+    let b = '<section class="cpbox fa-espec"><h3 class="cph3">Especificações do produto</h3>' +
+      pxInfo([['Tipo de demanda', esc(p.canal)], ['Tipo de produto', esc(tn)], ['Qtd cortada', int(p.qtd) + ' peças'], ['Valor por peça', facpVPeca(p) ? money(facpVPeca(p)) : '—'], ['Etapa do Ploomes', esc((facpPlo(p.os) || {}).et || 'não encontrada')], ['Ficha técnica', '<button type="button" class="lnk" data-facp="ficha:' + p.id + '">Gerar PDF da ficha ›</button>']]) +
       (p.obsPlan ? '<p class="cphint">Na planilha: ' + esc(p.obsPlan) + '</p>' : '') + '</section>' + facpModalExtra(p, false, true) + facpFotosBox(p);
     // farol: nota geral da assessoria + experiência e preferência no tipo − carga atual
     // farol: 1º a preferência de produto cadastrada na assessoria; 2º as notas (qualidade, prazo, atendimento) como desempate

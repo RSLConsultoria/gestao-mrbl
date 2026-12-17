@@ -954,3 +954,5 @@ body.pcpx .fa-foto img,body.pcpx .fa-foto0{width:100%;height:260px;object-fit:co
 body.pcpx .fa-foto0{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
 body.pcpx .fa-foto figcaption{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 body.pcpx .fa-foto a:focus-visible img{outline:2px solid var(--navy);outline-offset:2px}
+/* alocação: especificações em 3 colunas (6 itens, com o valor por peça — 17/12) */
+body.pcpx #modalHost .fa-alm .fa-alc1 .cpbox.fa-espec .cpinfo{grid-template-columns:repeat(3,minmax(0,1fr))!important}
