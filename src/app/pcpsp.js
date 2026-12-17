@@ -2102,6 +2102,33 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     }
     app.innerHTML = h;
   }
+  // PCP › Acabamento (pedido do Lucca, 17/12): os cards abertos em Fila Acabamento e 18. Acabamento, com o canal, quem
+  // produziu e as datas de início e fim do acabamento. Clicar na linha abre o card da OS.
+  function acabF(){ return view.acabF || (view.acabF = { q: '', et: '' }); }
+  function renderAcab(){
+    const app = document.getElementById('app'), F = acabF(), s = ctx.getS();
+    const bn = document.getElementById('btnNew'); if (bn) bn.hidden = true;
+    const u = s.pcpPloSync, t = u && u.em ? new Date(u.em + ':00-03:00').getTime() : 0;
+    if (!ploLendo && (!t || Date.now() - t > PROD_LIDA) && Date.now() - prodTent > PROD_LIDA) { prodTent = Date.now(); ploAtualizar(true, true); }
+    const all = prodCards().filter((d) => +d.etapaOrd > 17 && +d.etapaOrd < 19), fila = all.filter((d) => +d.etapaOrd < 18), emAc = all.filter((d) => +d.etapaOrd >= 18);
+    const q = cpNorm(F.q).trim(), d10 = (v) => String(v || '').slice(0, 10);
+    const L = (F.et === 'fila' ? fila : F.et === 'acab' ? emAc : all).filter((d) => !q || cpNorm([d.os, d.ref, d.desc, d.cli, d.canal, d.oficina, d.etapa].join(' ')).includes(q))
+      .sort((a, b) => (+a.etapaOrd - +b.etapaOrd) || (d10(a.acabIni) || '9999').localeCompare(d10(b.acabIni) || '9999') || String(a.os).localeCompare(String(b.os), 'pt-BR', { numeric: true }));
+    const pc = (x) => int(x.reduce((a, d) => a + (+d.qtd || 0), 0));
+    let h = '<div class="today"><h1>Acabamento</h1><span class="sub"><b>' + fila.length + '</b> em Fila Acabamento (' + pc(fila) + ' pç) · <b>' + emAc.length + '</b> em Acabamento (' + pc(emAc) + ' pç) · ' + (ploLendo ? 'lendo o Ploomes…' : 'Ploomes lido ' + (u && u.em ? quando(u.em) : '—')) + '</span></div>';
+    h += '<div class="cptool cptop fa-top"><div class="seg sm" role="tablist">' + [['', 'Todas', all.length], ['fila', 'Fila Acabamento', fila.length], ['acab', 'Acabamento', emAc.length]].map(([k, n, c]) => '<button type="button" role="tab" data-acabet="' + k + '" aria-selected="' + (F.et === k) + '">' + n + ' <small class="num">' + c + '</small></button>').join('') + '</div><span class="grow"></span>' +
+      '<div class="gsearch" style="max-width:300px;flex:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="acabQ" type="search" placeholder="Buscar OS, peça, cliente, canal, assessoria" value="' + esc(F.q) + '" aria-label="Buscar no acabamento"></div></div>';
+    const dt = (v) => prodD(v) || '<span class="fa-mut">—</span>';
+    const of = (d) => { const o = String(d.oficina || '').trim(); return !o || FACP_ALOCAR.test(o) ? '<span class="fa-mut">sem assessoria</span>' : esc(o); };
+    h += '<section class="panel"><div class="pscroll"><table class="ptab pr-tab ac-tab"><thead><tr><th>OS</th><th>Referência · descrição</th><th>Canal</th><th>Produzido por</th><th>Etapa</th><th class="r">Peças</th><th>Início do acabamento</th><th>Fim do acabamento</th></tr></thead><tbody>' +
+      (L.length ? L.map((d) => { const p = prodPedidos(d)[0];
+        return '<tr class="ac-row" tabindex="0"' + prodAlvo(d) + '><td class="num">' + esc(d.os) + (p ? facpAvisoIco(p) : '') + '</td><td><b>' + esc(d.desc || '') + '</b><small>' + esc(d.ref || '') + (d.cli ? ' · ' + esc(d.cli) : '') + '</small></td><td>' + (d.canal ? esc(d.canal) : '<span class="fa-mut">—</span>') + '</td><td>' + of(d) + '</td><td>' + esc(d.etapa || '') + '</td><td class="r num">' + int(+d.qtd || 0) + '</td><td class="num pr-c">' + dt(d.acabIni) + '</td><td class="num pr-c">' + dt(d.acabFim) + '</td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="cpempty">' + (all.length ? 'Nenhum card com esse filtro.' : 'Nenhum card em Fila Acabamento ou Acabamento no Ploomes.') + '</td></tr>') + '</tbody></table></div></section>';
+    app.innerHTML = h;
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-acabet]'); if (!b || view.tela !== 'facp') return; acabF().et = b.dataset.acabet; render(); });
+  document.addEventListener('input', (e) => { if (view.tela === 'facp' && e.target.id === 'acabQ') { acabF().q = e.target.value; cpRerender('acabQ'); } });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ac-row') && view.tela === 'facp') { e.preventDefault(); const td = e.target.querySelector('td'); (td || e.target).click(); } });
   // card do funil sem pedido no sistema (raro: a leitura do Ploomes já cria os pedidos): cria o card da OS e abre igual à Alocação
   function prodAbrirCard(k){
     const d = prodCards().find((x) => String(x.deal || x.os) === String(k)); if (!d) return;
@@ -2384,6 +2411,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       const s = ctx.getS(); if (!s.pcp) { document.getElementById('app').innerHTML = '<div class="today"><h1>PCP</h1></div><p>Sem acesso ao PCP.</p>'; return; }
       const gs = document.getElementById('gSearch'); if (gs) gs.closest('.gsearch').hidden = true;
       if (facpF().vis === 'prod') { renderProd(); return; }
+      if (facpF().vis === 'acab') { renderAcab(); return; }
       renderFacp();
     },
     cfgOf: () => cadHtml(),
@@ -2392,7 +2420,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     ehModal: (m) => Object.prototype.hasOwnProperty.call(MODAIS, m || ''),
     modal(){ const f = MODAIS[view.modal]; return f ? f() : ''; },
     // menu: os três itens apontam para a mesma tela, cada um numa visão
-    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
+    nav(b){ const F = facpF(); F.vis = b.dataset.facpvis; if (F.vis === 'prod' || F.vis === 'acab') { view.modal = null; return; } if (F.vis === 'hist') F.hsub = 'des'; if (F.vis === 'aloc') F.asub = 'aloc'; view.modal = null; },
     pressed: (b) => b.dataset.tela === view.tela && (!b.dataset.facpvis || b.dataset.facpvis === facpF().vis),
     // número no menu: produtos para alocar
     badge(){ const nb = document.getElementById('navAlocN'); if (!nb) return; let n = 0; try { if (ctx.getS().pcp) { ensureFacp(); n = S.facp.filter((p) => !p.bg && !p.fora && facpAAlocar(p)).length; } } catch (e) {}

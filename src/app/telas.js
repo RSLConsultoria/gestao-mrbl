@@ -3504,7 +3504,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     rel: 'financeiro/relatorio-de-despesas', dre: 'financeiro/fluxo-de-caixa', drel: 'financeiro/lancamentos-de-caixa', dirr: 'diretoria/resultado',
     dird: 'diretoria/despesas', dirk: 'diretoria/carteira', dirh: 'diretoria/showroom', cpf: 'compras/solicitacoes', rho: 'rh/organograma',
     rhc: 'rh/custos', rhp: 'rh/colaboradores', fat: 'pcp/semanal', off: 'pcp/off-acabamento' };
-  const ROTA_VIS = { prod: 'pcp/producao', aloc: 'pcp/alocacao', acomp: 'pcp/acompanhamento', hist: 'pcp/desempenho' };
+  const ROTA_VIS = { prod: 'pcp/producao', acab: 'pcp/acabamento', aloc: 'pcp/alocacao', acomp: 'pcp/acompanhamento', hist: 'pcp/desempenho' };
   const ROTA_CFG = { conta: 'minha-conta', listas: 'listas-de-fornecedores', prev: 'previsoes', ac: 'acessos', dir: 'diretoria', rh: 'rh', cp: 'compras', of: 'oficinas', logs: 'usuarios-e-logs' };
   const inverte = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
   const ROTA_TELAS_I = inverte(ROTA_TELAS), ROTA_VIS_I = inverte(ROTA_VIS), ROTA_CFG_I = inverte(ROTA_CFG);
