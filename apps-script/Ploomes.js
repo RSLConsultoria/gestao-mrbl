@@ -341,6 +341,37 @@ var PloomesFicha = {
 };
 acao_('pcp.ficha', function (d, s) { return PloomesFicha.montar(d, s); });
 
+// ---------- fotos da peça (frente e costas) para a alocação (pedido do Lucca, 17/12) ----------
+// Mesmos campos da ficha técnica. Procura no card da OS, depois no card da proposta (IdCardProposta) e no de origem.
+// Imagem com endereço público vai como endereço (o navegador baixa direto); anexo vai como imagem embutida.
+var PLOOMES_FOTOS = { frente: 'deal_1D216763-D28F-4AF0-B53A-0572ED3B7651', costas: 'deal_11634D98-8A42-44A5-BE95-727314BFCE4F' };
+var PloomesFotos = {
+  buscar: function (d, sess) {
+    if (!Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP SP vê as fotos.');
+    var chave = Ploomes.chave_(), dealId = parseInt(d && d.deal, 10), out = { frente: null, costas: null }, vistos = {};
+    if (!dealId) return out;
+    var ks = [PLOOMES_FOTOS.frente, PLOOMES_FOTOS.costas, PLOOMES_CAMPO_ID_PROPOSTA];
+    var fo = ks.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
+    var fila = [dealId];
+    for (var i = 0; i < fila.length && i < 4 && (!out.frente || !out.costas); i++) {
+      var id = fila[i]; if (!id || vistos[id]) continue; vistos[id] = 1;
+      var c = null; try { c = PloomesFicha.um_('Deals?$filter=Id eq ' + id + '&$select=Id,OriginDealId&$expand=' + encodeURIComponent('OtherProperties($filter=' + fo + ';$select=FieldKey,StringValue,AttachmentValueId)'), chave); } catch (e) { c = null; }
+      if (!c) continue;
+      (c.OtherProperties || []).forEach(function (p) {
+        var lado = p.FieldKey === PLOOMES_FOTOS.frente ? 'frente' : p.FieldKey === PLOOMES_FOTOS.costas ? 'costas' : null;
+        if (!lado || out[lado]) return;
+        if (/^https:\/\//i.test(p.StringValue || '')) out[lado] = p.StringValue;
+        else if (p.AttachmentValueId) { try { out[lado] = PloomesFicha.imagem_(p.AttachmentValueId, chave); } catch (e) { /* sem a foto */ } }
+      });
+      var prop = String(Ploomes.valor_(c, PLOOMES_CAMPO_ID_PROPOSTA) || '').match(/\d{5,}/);
+      if (prop) fila.push(parseInt(prop[0], 10));
+      if (c.OriginDealId) fila.push(c.OriginDealId);
+    }
+    return out;
+  }
+};
+acao_('pcp.fotos', function (d, s) { return PloomesFotos.buscar(d, s); });
+
 // ---------- alocação no sistema -> card do Ploomes ("Será produzido por", data combinada, valor pago por peça) ----------
 var PloomesOficina = {
   usuarios_: function (chave, forcar) {

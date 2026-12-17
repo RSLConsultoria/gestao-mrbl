@@ -157,6 +157,19 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   const FACP_ALOCA_DESDE = 14.6;
   function facpAlocavel(p){ const x = facpPlo(p.os); return !x || !x.ord || x.ord >= FACP_ALOCA_DESDE; }
   const facpAAlocar = (p) => facpSit(p)[0] === 'alocar' && facpAlocavel(p);
+  // fotos da peça (frente e costas) na alocação (pedido do Lucca, 17/12): pcp.fotos, uma vez por card; quando chegam,
+  // entram só no quadro das fotos (sem redesenhar o modal, para não atrapalhar quem está digitando)
+  const fotoCache = {};
+  function facpFotosIn(k){ const x = fotoCache[k] || {};
+    if (x.erro) return '<p class="cphint">Não deu para buscar as fotos: ' + esc(x.erro) + '</p>';
+    const cel = (lab, u) => '<figure class="fa-foto">' + (u ? (/^https:/i.test(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener" title="Abrir a foto em tamanho real">' : '') + '<img src="' + esc(u) + '" alt="Foto da peça: ' + lab.toLowerCase() + '">' + (/^https:/i.test(u) ? '</a>' : '') : '<div class="fa-foto0">' + (x.lendo ? 'Buscando no Ploomes…' : 'Sem foto no Ploomes') + '</div>') + '<figcaption>' + lab + '</figcaption></figure>';
+    return '<div class="fa-fotos">' + cel('Frente', x.r && x.r.frente) + cel('Costas', x.r && x.r.costas) + '</div>'; }
+  function facpFotosBox(p){ const k = String(p.deal || ''); if (!k) return '';
+    if (!fotoCache[k]) { fotoCache[k] = { lendo: true };
+      const poe = () => { const el = document.getElementById('faFotos-' + k); if (el) el.innerHTML = facpFotosIn(k); };
+      ctx.api.chamar('pcp.fotos', { deal: k }).then((r) => { fotoCache[k] = { r: r || {} }; poe(); })
+        .catch((err) => { fotoCache[k] = { erro: (err && err.message) || String(err) }; poe(); setTimeout(() => { if (fotoCache[k] && fotoCache[k].erro) delete fotoCache[k]; }, 60000); }); }
+    return '<section class="cpbox"><h3 class="cph3">Fotos da peça</h3><div id="faFotos-' + esc(k) + '">' + facpFotosIn(k) + '</div></section>'; }
   function facpGSit(p){ const s = facpSit(p)[0]; if (s === 'entregue' || s === 'pago') return 'ok'; if (s === 'alocar') return 'sem'; if (!p.acordada) return 'sem'; const d = pxDias(HOJE, p.acordada); return d < 0 ? 'atrasada' : d <= 3 ? 'breve' : 'prazo'; }
   // Produção no Ploomes (etapa, início da costura, lead time) pela OS, quando existir.
   const facpPlo = (os) => { const k = String(os || '').replace(/^0+/, ''); const x = (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k); if (!x) return null;
@@ -676,7 +689,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const t = facpTipo(p), tn = facpTipoN(t), ofs = facpOfs();
     let b = '<section class="cpbox"><h3 class="cph3">Especificações do produto</h3>' +
       pxInfo([['Tipo de demanda', esc(p.canal)], ['Tipo de produto', esc(tn)], ['Qtd cortada', int(p.qtd) + ' peças'], ['Etapa do Ploomes', esc((facpPlo(p.os) || {}).et || 'não encontrada')], ['Ficha técnica', '<button type="button" class="lnk" data-facp="ficha:' + p.id + '">Gerar PDF da ficha ›</button>']]) +
-      (p.obsPlan ? '<p class="cphint">Na planilha: ' + esc(p.obsPlan) + '</p>' : '') + '</section>' + facpModalExtra(p, false, true);
+      (p.obsPlan ? '<p class="cphint">Na planilha: ' + esc(p.obsPlan) + '</p>' : '') + '</section>' + facpModalExtra(p, false, true) + facpFotosBox(p);
     // farol: nota geral da assessoria + experiência e preferência no tipo − carga atual
     // farol: 1º a preferência de produto cadastrada na assessoria; 2º as notas (qualidade, prazo, atendimento) como desempate
     const sug = ofs.map((o) => { const s = facpStats(o), ci = facpCapInfo(o), prefs = ci.c.pref || [], pref = prefs.includes(t), nt = s.nota == null ? 3 : s.nota;

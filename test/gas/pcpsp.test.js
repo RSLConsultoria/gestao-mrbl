@@ -105,6 +105,21 @@ describe('PCP SP: leitura do funil Produção do Ploomes', () => {
       '000106': ['Etiquetagem/Colagem', 14.3], '000107': ['Fila de Preparação', 14.6], '000108': ['Preparação 2', 15.5], '000109': ['16. Primeira Peça', 16],
       '000110': ['Alocação', 16.5], '000111': ['Fila Acabamento', 17.5] });
   });
+  it('fotos da peça para a alocação: procura no card da OS e depois no card da proposta (17/12)', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const FR = 'deal_1D216763-D28F-4AF0-B53A-0572ED3B7651', CO = 'deal_11634D98-8A42-44A5-BE95-727314BFCE4F', PROP = 'deal_648417CD-C1D0-476A-A142-6CE141F9429F';
+    const vistos = [];
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url), id = (u.match(/Deals\?\$filter=Id eq (\d+)/) || [])[1]; vistos.push(id);
+      if (id === '500') return { code: 200, body: JSON.stringify({ value: [{ Id: 500, OriginDealId: null, OtherProperties: [{ FieldKey: CO, StringValue: 'https://storage.exemplo/costas.jpg' }, { FieldKey: PROP, StringValue: '600123' }] }] }) };
+      if (id === '600123') return { code: 200, body: JSON.stringify({ value: [{ Id: 600123, OriginDealId: null, OtherProperties: [{ FieldKey: FR, StringValue: 'https://storage.exemplo/frente.jpg' }, { FieldKey: CO, StringValue: 'https://storage.exemplo/outra.jpg' }] }] }) };
+      return { code: 200, body: JSON.stringify({ value: [] }) };
+    };
+    const r = chamar(g, 'pcp.fotos', { deal: '500' }, tok.Lucca);
+    expect(r.dados).toEqual({ frente: 'https://storage.exemplo/frente.jpg', costas: 'https://storage.exemplo/costas.jpg' });
+    expect(vistos).toEqual(['500', '600123']);
+  });
   it('quem não tem PCP SP não lê o Ploomes', () => {
     const { g, tok } = logado();
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
