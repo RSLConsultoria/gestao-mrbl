@@ -13,6 +13,7 @@ import { criarApi } from './api/client.js';
 import { montarLogin } from './ui/login.js';
 import { iniciarTelas } from './app/telas.js';
 import { criarSincronizador } from './app/sync.js';
+import { iniciarVersaoApp } from './app/versao-app.js';
 
 const URL_API = import.meta.env.VITE_API_URL;
 const app = document.getElementById('app');
@@ -61,6 +62,9 @@ window.addEventListener('storage', (e) => {
   if (e.key !== 'mrbl-sessao' || !e.newValue || !api.expirou()) return;
   if (api.sessao()) location.reload();
 });
+
+// Versão nova publicada: a página recarrega sozinha quando a pessoa não está no meio de algo (app/versao-app.js).
+iniciarVersaoApp({ salvando: () => pendentes > 0, avisar: (t) => aviso(t) });
 
 if (!URL_API) app.innerHTML = '<p class="lg-err" style="padding:40px">Falta configurar VITE_API_URL (URL do Web App do Apps Script).</p>';
 else if (api.sessao()) iniciar();
