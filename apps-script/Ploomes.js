@@ -196,7 +196,7 @@ var Ploomes = {
       var l = linhas.filter(function (y) { return String(y.deal) === x.deal; })[0] || {};
       pend.push('OS ' + (l.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho) + ')');
     });
-    if (pend.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', 'Ploomes: não deu para acertar a etapa pelas datas do card: ' + pend.join('; '));
+    if (pend.length) Logs.registrar('Ploomes', 'facp', 'Ploomes: não deu para acertar a etapa pelas datas do card: ' + pend.join('; '));
     try { PloomesEtapas.guardaFalta_(pendCorte.concat(esperando, Object.keys(faltaNova)), faltaNova); } catch (e) { /* o alerta sai sem a lista do que falta */ }
     return (r.itens || []).filter(function (x) { return x.ok && ((x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); }).length;
   },
@@ -543,7 +543,9 @@ var PloomesEtapas = {
     });
     // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
     var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
-    if (feitos.length) Logs.registrar(sess ? sess.usuario : 'Sistema', 'facp', (auto ? 'Ploomes: etapa acertada pelas datas do card (' : 'Ploomes: datas das etapas gravadas (') + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
+    // automático (leitura do Ploomes ou acerto feito sozinho pela tela aberta de alguém): no log aparece como "Ploomes" (17/12)
+    var sozinho = auto || !!d.automatico, quem = sozinho ? 'Ploomes' : (sess ? sess.usuario : 'Ploomes');
+    if (feitos.length) Logs.registrar(quem, 'facp', (auto ? 'Ploomes: etapa acertada pelas datas do card (' : sozinho ? 'Ploomes: datas das etapas gravadas automaticamente (' : 'Ploomes: datas das etapas gravadas (') + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');
     return { itens: out };
   }
 };

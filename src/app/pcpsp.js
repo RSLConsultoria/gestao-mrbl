@@ -1745,7 +1745,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       costuraTentou[k] = 1; quem[k] = its; itens.push({ deal: k, datas: { inicio: ini } }); });
     if (!itens.length) return;
     itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
-    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20), automatico: 1 }).then((r) => { // automático: no log aparece como Ploomes
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), its = quem[String(x.deal)] || [];
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
@@ -1773,7 +1773,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       acabTentou[k] = 1; quem[k] = { its: todos, ini }; itens.push({ deal: k, datas: { acabIni: ini } }); });
     if (!itens.length) return;
     itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
-    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20), automatico: 1 }).then((r) => { // automático: no log aparece como Ploomes
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } }
@@ -1799,7 +1799,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       itens.push({ deal: k, datas: fim ? { acabFim: fim } : { prevFat: fat } }); });
     if (!itens.length) return;
     itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
-    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20) }).then((r) => {
+    setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20), automatico: 1 }).then((r) => { // automático: no log aparece como Ploomes
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }

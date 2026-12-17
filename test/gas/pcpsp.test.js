@@ -418,6 +418,15 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     expect(st.patches[1].OtherProperties).toEqual([{ FieldKey: PREP, DateTimeValue: null }, { FieldKey: INI, DateTimeValue: '2026-12-10T00:00:00-03:00' }, { FieldKey: FAT, DateTimeValue: '2026-12-30T00:00:00-03:00' }]);
     expect(r.dados.itens[0]).toMatchObject({ deal: '9001', ok: true, etapa: '17. Costura', etapaOrd: 17, etapaPedida: '17. Costura' });
   });
+  it('o que a tela grava sozinha no Ploomes entra no log como "Ploomes", não como quem estava com a tela aberta (17/12)', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    servidor(g);
+    chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { inicio: '2026-12-10' } }], automatico: 1 }, tok.Lucca);
+    chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2026-12-30' } }] }, tok.Lucca);
+    const L = g.Db.todos('Logs').filter((x) => /datas das etapas/.test(x.txt));
+    expect(L.map((x) => [x.por, /automaticamente/.test(x.txt)])).toEqual(expect.arrayContaining([['Ploomes', true], ['Lucca', false]]));
+  });
   it('card em 14. Corte não sai da etapa: grava as datas e avisa que ficou em Corte (16/12)', () => {
     const { g, tok } = logado();
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');

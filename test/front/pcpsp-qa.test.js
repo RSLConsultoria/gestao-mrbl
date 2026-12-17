@@ -61,3 +61,9 @@ describe('PCP › Produção: uma rolagem só na tela (17/12)', () => {
     expect(cards).not.toMatch(/overflow-y/);
   });
 });
+
+describe('PCP: gravações automáticas no Ploomes avisam o servidor (17/12)', () => {
+  it('costura, acabamento e faturado mandam automatico: 1', () => {
+    expect((src.match(/'pcp\.etapasPloomes', \{ itens: itens\.slice\(0, 20\), automatico: 1 \}/g) || []).length).toBe(3);
+  });
+});
