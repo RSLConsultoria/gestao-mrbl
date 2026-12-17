@@ -43,7 +43,14 @@ var PLOOMES_GRADE = [
 // campos de data das etapas (lidos numa segunda consulta, ver buscar_)
 var PLOOMES_CAMPOS_DATAS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
-var PLOOMES_ETAPAS = [14, 15, 16, 17, 18, 19];   // 14. Corte … 19. Faturados
+var PLOOMES_ETAPA_MIN = 11, PLOOMES_ETAPA_MAX = 19;   // Fila Encaixe (funil PCP) … 19. Faturados
+// fim do funil PCP entra no processo de produção do sistema, antes do Corte, com nome próprio (Lucca, 17/12).
+// Só aparece em PCP › Produção: não vira pedido para alocar e o sistema não mexe nesses cards. Chave: StageId.
+var PLOOMES_FUNIL_PCP = 60011710;
+var PLOOMES_PCP_ETAPAS = { '60065677': [11, 'Fila Encaixe'], '60054173': [12, 'Em Encaixe'], '60054175': [13, 'Fila de corte'] };
+// etapas sem número no nome (Lucca, 17/12) ganham uma posição entre as numeradas, para as regras por número
+// (antes da costura, costura, acabamento…) continuarem valendo. Chave: nome sem acento, minúsculo.
+var PLOOMES_ETAPAS_SEM_NUMERO = { 'etiquetagem/colagem': 14.3, 'fila de preparacao': 14.6, 'preparacao 2': 15.5, 'alocacao': 16.5, 'fila acabamento': 17.5 };
 var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só os mexidos nos últimos 180 dias
 var PLOOMES_INTERVALO_MIN = 60;               // lido sozinho de hora em hora
 
@@ -84,16 +91,20 @@ var Ploomes = {
     return isFinite(x) ? x : null;
   },
   // número da etapa pelo nome ("17. Costura" -> 17)
-  etapaNum_: function (nome) { var m = String(nome || '').match(/^\s*(\d{1,2})\s*[.\-)]/); return m ? +m[1] : null; },
+  etapaNum_: function (nome) {
+    var m = String(nome || '').match(/^\s*(\d{1,2})\s*[.\-)]/); if (m) return +m[1] >= PLOOMES_ETAPA_CORTE ? +m[1] : null;   // antes do Corte só pelo funil PCP (PLOOMES_PCP_ETAPAS)
+    var k = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return PLOOMES_ETAPAS_SEM_NUMERO.hasOwnProperty(k) ? PLOOMES_ETAPAS_SEM_NUMERO[k] : null;
+  },
   // card do Ploomes -> linha da aba PcpPloomes
   linha: function (d) {
-    var C = PLOOMES_CAMPOS, V = Ploomes.valor_, st = d.Stage || {};
+    var C = PLOOMES_CAMPOS, V = Ploomes.valor_, st = d.Stage || {}, pcp = PLOOMES_PCP_ETAPAS[String(d.StageId || st.Id || '')];
     var of = String(V(d, C.oficina) || '').trim().toUpperCase();
     return {
-      deal: String(d.Id), os: String(V(d, C.os) || '').trim(), cli: String(d.ContactName || '').trim().toUpperCase(),
+      deal: String(d.Id), os: String(V(d, C.os) || (String(d.Title || '').match(/OS:?\s*(\d+)/i) || [])[1] || '').trim(), cli: String(d.ContactName || '').trim().toUpperCase(),
       desc: String(V(d, C.desc) || d.Title || '').trim().toUpperCase(), ref: String(V(d, C.ref) || '').trim(),
       qtd: Ploomes.num_(V(d, C.qtd)), valor: Ploomes.num_(V(d, C.valor)),
-      etapa: String(st.Name || '').trim(), etapaOrd: Ploomes.etapaNum_(st.Name),
+      etapa: pcp ? pcp[1] : String(st.Name || '').trim(), etapaOrd: pcp ? pcp[0] : Ploomes.etapaNum_(st.Name),
       oficina: of, acordada: Ploomes.data_(V(d, C.acordada)), inicio: Ploomes.data_(V(d, C.inicio)), lead: String(V(d, C.lead) || ''),
       status: d.StatusId == null ? null : +d.StatusId, atualizado: String(d.LastUpdateDate || '').slice(0, 19),
       tipo: String(V(d, C.tipo) || '').trim(), contato: d.ContactId == null ? null : d.ContactId, vpeca: Ploomes.num_(V(d, C.vpeca)),
@@ -112,7 +123,8 @@ var Ploomes = {
     var C = PLOOMES_CAMPOS, seg = PLOOMES_CAMPOS_DATAS.concat(['canal']), datas = seg.map(function (k) { return C[k]; });
     var principais = Object.keys(C).filter(function (k) { return seg.indexOf(k) < 0; }).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE);
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
-    var filtro = 'PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00)';
+    var filtro = '(PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00))'
+      + ' or (StatusId eq 1 and (' + Object.keys(PLOOMES_PCP_ETAPAS).map(function (id) { return 'StageId eq ' + id; }).join(' or ') + '))';
     var ler = function (campos, extra, sel) {
       var fo = campos.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ');
       var base = 'Deals?$filter=' + encodeURIComponent(filtro) + '&$expand=' + encodeURIComponent('OtherProperties($filter=' + fo + ')' + extra) + '&$select=' + sel + '&$orderby=Id&$top=300';
@@ -135,7 +147,10 @@ var Ploomes = {
   // Lê o funil e regrava a aba PcpPloomes. Devolve as linhas.
   sincronizar: function (sess) {
     var chave = Ploomes.chave_();
-    var linhas = Ploomes.buscar_(chave).map(Ploomes.linha).filter(function (l) { return PLOOMES_ETAPAS.indexOf(l.etapaOrd) >= 0 && l.os; });
+    var linhas = Ploomes.buscar_(chave).map(Ploomes.linha).filter(function (l) { return l.etapaOrd >= PLOOMES_ETAPA_MIN && l.etapaOrd <= PLOOMES_ETAPA_MAX && l.os; });
+    // OS que já tem card no funil Produção não aparece de novo pela etapa do funil PCP
+    var naProducao = {}; linhas.forEach(function (l) { if (l.etapaOrd >= PLOOMES_ETAPA_CORTE) naProducao[String(l.os).replace(/^0+/, '')] = 1; });
+    linhas = linhas.filter(function (l) { return l.etapaOrd >= PLOOMES_ETAPA_CORTE || !naProducao[String(l.os).replace(/^0+/, '')]; });
     var em = Utilities.formatDate(new Date(), 'America/Sao_Paulo', "yyyy-MM-dd'T'HH:mm");
     // tipos de produto (lista da preferência das assessorias): produtos do grupo Modelo Roupas
     var tipos = null;
@@ -157,7 +172,7 @@ var Ploomes = {
   acertaEtapas_: function (linhas, sess) {
     var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd'), itens = [], pendCorte = [];
     linhas.forEach(function (l) {
-      if (+l.status !== 1 || !l.deal) return;
+      if (+l.status !== 1 || !l.deal || +l.etapaOrd < PLOOMES_ETAPA_CORTE) return;   // funil PCP: o sistema não mexe
       var alvo = 0, k0 = null;
       Object.keys(PLOOMES_DATAS_ETAPA).forEach(function (k) { var v = String(l[k] || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'prevFat' && v > hoje)) return;
@@ -378,17 +393,17 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // ---------- datas das etapas registradas no card da OS -> card do Ploomes (11/12) ----------
 // Grava as datas e leva o card para a etapa que elas indicam (só para frente): data do corte → 14. Corte;
 // início da preparação → 15. Preparação 1; início da costura (chegada na assessoria) → 17. Costura;
-// conclusão da costura ou início do acabamento → 18. Acabamento; conclusão do acabamento ou data de faturamento
+// conclusão da costura → Fila Acabamento; início do acabamento → 18. Acabamento; conclusão do acabamento ou data de faturamento
 // (até hoje) → 19. Faturados e o negócio é ganho (pedido do Lucca, 16/12). Conclusão da preparação e data de faturamento
 // futura só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
-var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 18, acabIni: 18, acabFim: 19, prevFat: 19 };
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 17.5, acabIni: 18, acabFim: 19, prevFat: 19 };   // 17.5 = Fila Acabamento
 var PLOOMES_ETAPA_FATURADOS = 19;
 var PLOOMES_ETAPA_CORTE = 14;     // card nesta etapa (ou antes) nunca avança sozinho pelas datas, só é sinalizado
 var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
 var PloomesEtapas = {
   etapas_: function (chave) {
-    var c = CacheService.getScriptCache(), k = 'ploomes:etapas:' + PLOOMES_FUNIL_PRODUCAO, x = c.get(k);
+    var c = CacheService.getScriptCache(), k = 'ploomes:etapas2:' + PLOOMES_FUNIL_PRODUCAO, x = c.get(k);
     if (x) return JSON.parse(x);
     var L = Ploomes.get_('DealsStages?$filter=PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + '&$select=Id,Name,Ordination', chave)
       .map(function (s) { return { id: s.Id, nome: String(s.Name || '').trim(), ord: Ploomes.etapaNum_(s.Name) }; });

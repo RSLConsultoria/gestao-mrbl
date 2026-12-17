@@ -85,6 +85,26 @@ describe('PCP SP: leitura do funil Produção do Ploomes', () => {
     expect(r2.dados.plo).toHaveLength(2);
     expect(g.fetches.feitos.length).toBe(n);
   });
+  it('etapas novas (17/12): fim do funil PCP com nome próprio, etapas sem número na posição certa, OS repetida só pela Produção', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const pcp = (id, stageId, nome, os) => Object.assign(card(id, nome, os, 'ALOCAR'), { StageId: stageId, Stage: { Id: stageId, Name: nome } });
+    g.fetches.responder = (url) => {
+      const u = decodeURIComponent(url);
+      expect(u).toContain('StageId eq 60054175');
+      return { code: 200, body: JSON.stringify({ value: [
+        pcp(1, 60065677, '11. Estratégico 1 - Ordem de Encaixe', '000101'), pcp(2, 60054173, '12. Encaixe', '000102'), pcp(3, 60054175, '13. Estratégico 2 - Ordem de Corte', '000103'),
+        pcp(4, 60054175, '13. Estratégico 2 - Ordem de Corte', '000105'), card(5, '14. Corte', '000105', 'ALOCAR'),
+        card(6, 'Etiquetagem/Colagem', '000106', 'ALOCAR'), card(7, 'Fila de Preparação', '000107', 'ALOCAR'), card(8, 'Preparação 2', '000108', 'ALOCAR'),
+        card(9, '16. Primeira Peça', '000109', 'ALOCAR'), card(10, 'Alocação', '000110', 'ALOCAR'), card(11, 'Fila Acabamento', '000111', 'X'), card(12, 'Outra etapa', '000112', 'X'),
+      ] }) };
+    };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    const m = Object.fromEntries(r.dados.plo.map((x) => [x.os, [x.etapa, x.etapaOrd]]));
+    expect(m).toEqual({ '000101': ['Fila Encaixe', 11], '000102': ['Em Encaixe', 12], '000103': ['Fila de corte', 13], '000105': ['14. Corte', 14],
+      '000106': ['Etiquetagem/Colagem', 14.3], '000107': ['Fila de Preparação', 14.6], '000108': ['Preparação 2', 15.5], '000109': ['16. Primeira Peça', 16],
+      '000110': ['Alocação', 16.5], '000111': ['Fila Acabamento', 17.5] });
+  });
   it('quem não tem PCP SP não lê o Ploomes', () => {
     const { g, tok } = logado();
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
