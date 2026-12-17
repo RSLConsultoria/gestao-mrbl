@@ -744,12 +744,15 @@ body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo span{align-self:start;line-height:
 body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo b{align-self:start;margin-top:0;overflow-wrap:normal;word-break:normal}
 body.pcpx #modalHost .fa-alm .fa-alc1 .cpinfo b .lnk{display:inline;padding:0;margin:0;text-align:left;line-height:1.35;font:inherit;font-weight:700}
 /* PCP › Produção: espelho do funil Produção do Ploomes (09/12) */
-body.pcpx .pr-funil{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(212px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px;align-items:start}
-body.pcpx .pr-col{background:#EEF1F7;border:1px solid var(--line);display:flex;flex-direction:column;max-height:calc(100vh - 150px);min-width:0}
+/* 17/12/2026 (pedido do Lucca): uma rolagem só na tela, não uma por coluna. As colunas crescem com os cards e a página rola;
+   a barra de rolagem lateral do funil fica em cima (rotateX), perto do topo, para não precisar descer até o fim para achar. */
+body.pcpx .pr-funil{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(212px,1fr);gap:10px;overflow-x:auto;padding:0 0 4px;align-items:stretch;transform:rotateX(180deg)}
+body.pcpx .pr-funil>.pr-col{transform:rotateX(180deg)}
+body.pcpx .pr-col{background:#EEF1F7;border:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 body.pcpx .pr-col>header{padding:10px 12px;border-bottom:2px solid var(--navy);background:#fff}
 body.pcpx .pr-col>header h3{margin:0;font-size:14px;font-weight:700;color:var(--navy)}
 body.pcpx .pr-col>header small{color:var(--muted);font-size:12px}
-body.pcpx .pr-cards{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+body.pcpx .pr-cards{padding:8px;display:flex;flex-direction:column;gap:8px}
 body.pcpx .pr-cards .cpempty{margin:6px 2px;font-size:13px;color:var(--muted)}
 body.pcpx .pr-card{background:#fff;border:1px solid var(--line);padding:9px 10px;font-size:12.5px}
 body.pcpx .pr-card>header{display:flex;justify-content:space-between;gap:8px;font-size:12px}

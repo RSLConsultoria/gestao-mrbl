@@ -52,3 +52,12 @@ describe('PCP: decisões do Lucca depois do QA (15/12)', () => {
     expect(et).toEqual([{ deal: '1', datas: { acabIni: '2026-12-12' } }]);
   });
 });
+
+describe('PCP › Produção: uma rolagem só na tela (17/12)', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/pcpsp.css'), 'utf8');
+  it('colunas do funil sem rolagem própria', () => {
+    const col = (css.match(/body\.pcpx \.pr-col\{[^}]*\}/) || [''])[0], cards = (css.match(/body\.pcpx \.pr-cards\{[^}]*\}/) || [''])[0];
+    expect(col).not.toMatch(/max-height/);
+    expect(cards).not.toMatch(/overflow-y/);
+  });
+});
