@@ -152,10 +152,11 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
 
   // ---------- Pedidos · Facções: visão Gantt e Carga (antigo Controle de produção, agora com valor) ----------
   const facpPrazo = (p) => p.acordada || '';
-  // A alocar só a partir da Fila de Preparação no Ploomes (pedido do Lucca, 17/12): Corte e Etiquetagem/Colagem (e o fim do
-  // funil PCP) ainda não aparecem para alocar. OS sem card no Ploomes continua aparecendo.
-  const FACP_ALOCA_DESDE = 14.6;
-  function facpAlocavel(p){ const x = facpPlo(p.os); return !x || !x.ord || x.ord >= FACP_ALOCA_DESDE; }
+  // A alocar só da Fila de Preparação até a Costura no Ploomes (pedido do Lucca, 17/12): Corte e Etiquetagem/Colagem (e o
+  // fim do funil PCP) ainda não aparecem; Fila Acabamento, Acabamento e Faturados já passaram da costura e também não.
+  // OS sem card no Ploomes continua aparecendo.
+  const FACP_ALOCA_DESDE = 14.6, FACP_ALOCA_ATE = 17;
+  function facpAlocavel(p){ const x = facpPlo(p.os); return !x || !x.ord || (x.ord >= FACP_ALOCA_DESDE && x.ord <= FACP_ALOCA_ATE); }
   const facpAAlocar = (p) => facpSit(p)[0] === 'alocar' && facpAlocavel(p);
   // fotos da peça (frente e costas) na alocação (pedido do Lucca, 17/12): pcp.fotos, uma vez por card; quando chegam,
   // entram só no quadro das fotos (sem redesenhar o modal, para não atrapalhar quem está digitando)
@@ -1863,10 +1864,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function prodPedidos(d){ return (S.facp || []).filter((p) => (p.deal && String(p.deal) === String(d.deal)) || (!p.deal && prodK(p.os) === prodK(d.os))); }
   const prodD = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? dm(String(v).slice(0, 10)) : '');
   function prodOf(d){
-    const of = String(d.oficina || '').trim(), ps = prodPedidos(d), aloc = ps.find((p) => facpSit(p)[0] === 'alocar'), sis = ps.filter((p) => !FACP_ALOCAR.test(p.oficina || '')).map((p) => String(p.oficina).trim().toUpperCase());
+    const of = String(d.oficina || '').trim(), ps = prodPedidos(d), aloc = ps.find(facpAAlocar), sis = ps.filter((p) => !FACP_ALOCAR.test(p.oficina || '')).map((p) => String(p.oficina).trim().toUpperCase());
     const difere = sis.length && of && !FACP_ALOCAR.test(of) && !sis.includes(of.toUpperCase());
     if (+d.etapaOrd < FACP_ALOCA_DESDE) return '<span class="pr-of"><span class="muted">' + (+d.etapaOrd < 14 ? 'ainda no PCP' : 'aloca a partir da Fila de Preparação') + '</span></span>';   // antes do Corte: não aloca daqui
-    const nome = !of || FACP_ALOCAR.test(of) ? '<span class="chip c-open">Alocar</span>' : '<b>' + esc(of) + '</b>';
+    const nome = !of || FACP_ALOCAR.test(of) ? (+d.etapaOrd > FACP_ALOCA_ATE ? '<span class="muted">sem assessoria</span>' : '<span class="chip c-open">Alocar</span>') : '<b>' + esc(of) + '</b>';
     const extra = difere ? '<small class="pr-dif" title="Alocação registrada no sistema">no sistema: ' + esc([...new Set(sis)].join(', ')) + '</small>' : '';
     if (+d.etapaOrd >= 19 || !ps.length) return '<span class="pr-of">' + nome + extra + '</span>';
     const alvo = aloc ? ' data-facpal="' + esc(aloc.id) + '" title="Alocar (grava também no Ploomes)"' : ' data-facpid="' + esc(ps[0].id) + '" title="Abrir o pedido: chegadas, data acordada, realocar"';
