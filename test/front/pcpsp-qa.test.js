@@ -67,3 +67,11 @@ describe('PCP: gravações automáticas no Ploomes avisam o servidor (17/12)', (
     expect((src.match(/'pcp\.etapasPloomes', \{ itens: itens\.slice\(0, 20\), automatico: 1 \}/g) || []).length).toBe(3);
   });
 });
+
+describe('PCP › Gantt mostra a data acordada (18/12)', () => {
+  it('faixa do prazo combinado, marca e texto "até dd/mm"', () => {
+    expect(src).toMatch(/class="gplan"/);
+    expect(src).toMatch(/' · até ' \+ dm\(ac\)/);
+    expect(src).toMatch(/class="gacd"/);
+  });
+});

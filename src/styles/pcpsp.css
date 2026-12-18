@@ -961,3 +961,9 @@ body.pcpx .ac-tab tbody tr.ac-row{cursor:pointer}
 body.pcpx .ac-tab tbody tr.ac-row:hover td{background:#F4F6FB}
 body.pcpx .ac-tab tbody tr.ac-row:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 body.pcpx .ac-tab td small{display:block;color:var(--muted);font-size:12px}
+
+/* Gantt com a data acordada (18/12/2026): faixa clara até a data acordada, marca no fim e o texto "até dd/mm" */
+body.pcpx .gplan{position:absolute;top:7px;height:22px;background:#DCE3F5;border:1px solid #9AA9D6;box-sizing:border-box}
+body.pcpx .gplan-t{position:absolute;top:7px;height:22px;display:flex;align-items:center;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;pointer-events:none;text-shadow:0 0 2px #1B2C6B,0 0 2px #1B2C6B}
+body.pcpx .gacd{position:absolute;top:4px;width:3px;height:28px;background:#102574;border-radius:2px;z-index:1}
+body.pcpx .lg.s-plan{background:#DCE3F5;border:1px solid #9AA9D6;box-sizing:border-box}
