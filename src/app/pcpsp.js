@@ -188,12 +188,12 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   // etapa do Ploomes atrás das datas do card (pedido do Lucca, 16/12): card em Corte nunca avança sozinho e o que o Ploomes
   // recusou (checklist pendente) fica aqui; o alerta aparece em A alocar e no Acompanhamento para cobrar quem tem de mover
-  const PLO_DATA_ET = { corte: [14, 'Data do corte'], prepIni: [15, 'Início Prep 1'], prepFim: [15, 'Conclusão Prep 1'], ppIni: [16, 'Início 1ª peça'], ppFim: [16, 'Conclusão 1ª peça'], inicio: [17, 'Início costura'], costFim: [17.5, 'Conclusão costura'], acabIni: [18, 'Início acabamento'], acabFim: [19, 'Fim do acabamento'], prevFat: [19, 'Data do faturamento'] };
+  const PLO_DATA_ET = { corte: [14, 'Data do corte'], prepIni: [15, 'Início Prep 1'], prepFim: [15, 'Conclusão Prep 1'], ppIni: [16, 'Início 1ª peça'], ppFim: [16, 'Conclusão 1ª peça'], inicio: [17, 'Início costura'], costFim: [17.5, 'Conclusão costura'], acabIni: [18, 'Início acabamento'], acabFim: [19, 'Fim do acabamento'], fatData: [19, 'Data do faturamento'] };   // 18/12: previsão não muda etapa
   const PLO_ET_NOME = { 14: '14. Corte', 14.3: 'Etiquetagem/Colagem', 14.6: 'Fila de Preparação', 15: '15. Preparação 1', 15.5: 'Preparação 2', 16: '16. Primeira Peça', 16.5: 'Alocação', 17: '17. Costura', 17.5: 'Fila Acabamento', 18: '18. Acabamento', 19: '19. Faturados' };
   function facpEtAtr(os){
     const k = String(os || '').replace(/^0+/, ''), x = k && (S.pcpPlo || []).find((y) => String(y.os).replace(/^0+/, '') === k);
     if (!x || +x.status !== 1 || +x.etapaOrd < 14) return null;
-    let alvo = 0, kk = null; Object.keys(PLO_DATA_ET).forEach((c) => { const v = String(x[c] || '').slice(0, 10); if (!/^\d{4}-\d\d-\d\d$/.test(v) || (c === 'prevFat' && v > HOJE)) return; if (PLO_DATA_ET[c][0] > alvo) { alvo = PLO_DATA_ET[c][0]; kk = c; } });
+    let alvo = 0, kk = null; Object.keys(PLO_DATA_ET).forEach((c) => { const v = String(x[c] || '').slice(0, 10); if (!/^\d{4}-\d\d-\d\d$/.test(v) || (c === 'fatData' && v > HOJE)) return; if (PLO_DATA_ET[c][0] > alvo) { alvo = PLO_DATA_ET[c][0]; kk = c; } });
     const ord = +x.etapaOrd || 0; if (!alvo || alvo < ord || (alvo === ord && alvo !== 19)) return null;
     const F = (S.pcpEtFalta || {})[String(x.deal)];
     return { alvo, nome: alvo === ord ? '19. Faturados (ganho)' : PLO_ET_NOME[alvo], campo: PLO_DATA_ET[kk][1], data: String(x[kk]).slice(0, 10), corte: ord <= 14, falta: (F && Array.isArray(F.falta) && F.falta) || [], deal: String(x.deal) };
@@ -941,7 +941,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     act('OS ' + p.os + ': movida para faturamento.', () => { cpLog(p, 'Movida para faturamento: data do faturamento ' + dmy(data) + ' (card vai para 19. Faturados no Ploomes)'); view.facpEd = JSON.parse(JSON.stringify(p)); view.modal = 'facp'; });
     ploMudLocal[deal] = Date.now();
     toast('Levando o card para 19. Faturados no Ploomes…', true);
-    ctx.api.chamar('pcp.etapasPloomes', { itens: [{ deal, datas: { prevFat: data } }] }).then((r) => {
+    ctx.api.chamar('pcp.etapasPloomes', { itens: [{ deal, datas: { fatData: data } }] }).then((r) => {
       const x = (r.itens || [])[0]; if (!x) return toast('O Ploomes não recebeu a data do faturamento.', false);
       const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === deal);
       if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
@@ -1799,10 +1799,10 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const s = ctx.getS(); if (!s.pcp || !(s.pcpPlo || []).length) return;
     const itens = [], quem = {};
     (s.pcpPlo || []).forEach((d) => { const k = String(d.deal || ''); if (!k || +d.status !== 1 || +d.etapaOrd < 14 || faturadoTentou[k]) return;
-      const fim = /^\d{4}-\d{2}-\d{2}$/.test(d.acabFim || '') ? d.acabFim : '', fat = /^\d{4}-\d{2}-\d{2}$/.test(d.prevFat || '') && d.prevFat <= HOJE ? d.prevFat : '';
+      const fim = /^\d{4}-\d{2}-\d{2}$/.test(d.acabFim || '') ? d.acabFim : '', fat = /^\d{4}-\d{2}-\d{2}$/.test(d.fatData || '') && d.fatData <= HOJE ? d.fatData : '';
       if (!fim && !fat) return;
       faturadoTentou[k] = 1; quem[k] = { its: (s.facp || []).filter((p) => String(p.deal || '') === k), por: fim ? 'fim do acabamento ' + dmy(fim) : 'faturamento ' + dmy(fat), os: d.os };
-      itens.push({ deal: k, datas: fim ? { acabFim: fim } : { prevFat: fat } }); });
+      itens.push({ deal: k, datas: fim ? { acabFim: fim } : { fatData: fat } }); });
     if (!itens.length) return;
     itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
     setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20), automatico: 1 }).then((r) => { // automático: no log aparece como Ploomes
@@ -1892,7 +1892,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // 16. Primeira Peça fica oculta (pedido do Lucca, 09/12 e 17/12): sai do funil, da tabela e das datas.
   // Etapas novas do Ploomes (17/12) entram com a posição que o servidor dá a elas (Ploomes.etapaNum_).
   const PROD_ET = [[11, 'Fila Encaixe'], [12, 'Em Encaixe'], [13, 'Fila de corte'], [14, 'Corte'], [14.3, 'Etiquetagem/Colagem'], [14.6, 'Fila de Preparação'], [15, 'Preparação 1'], [15.5, 'Preparação 2'], [16.5, 'Alocação'], [17, 'Costura'], [17.5, 'Fila Acabamento'], [18, 'Acabamento'], [19, 'Faturados']];
-  const PROD_DATAS = [[14, 'Corte', 'corte', ''], [15, 'Preparação', 'prepIni', 'prepFim'], [17, 'Costura', 'inicio', 'costFim'], [18, 'Acabamento', 'acabIni', 'acabFim'], [19, 'Faturamento', 'prevFat', '']];
+  const PROD_DATAS = [[14, 'Corte', 'corte', ''], [15, 'Preparação', 'prepIni', 'prepFim'], [17, 'Costura', 'inicio', 'costFim'], [18, 'Acabamento', 'acabIni', 'acabFim'], [19, 'Faturamento', 'fatData', '']];
   const PROD_LIDA = 10 * 60000;
   let prodTent = 0;
   function prodF(){ return view.prodF || (view.prodF = { q: '', vis: 'funil' }); }
@@ -1913,9 +1913,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   function prodLinhasDatas(d){
     const o = Math.floor(+d.etapaOrd);   // etapa sem número (ex.: Preparação 2 = 15.5) destaca a linha da etapa numerada de antes
     return '<dl class="pr-dt">' + PROD_DATAS.map(([k, n, a, b]) => {
-      const ini = prodD(d[a]), fim = b ? prodD(d[b]) : '';
+      const ini = prodD(d[a]) || (k === 19 && d.prevFat ? 'prev. ' + prodD(d.prevFat) : ''), fim = b ? prodD(d[b]) : '';
       const v = b ? (ini || '—') + ' → ' + (fim || (k === o ? '…' : '—')) : (ini || '—');
-      return '<div' + (k === o ? ' class="on"' : '') + '><dt' + (k === 19 ? ' title="Previsão de faturamento"' : '') + '>' + n + '</dt><dd class="num">' + v + '</dd></div>' + (k === 17 && d.acordada ? '<div class="pr-sub"><dt>combinada</dt><dd class="num">' + prodD(d.acordada) + '</dd></div>' : '');
+      return '<div' + (k === o ? ' class="on"' : '') + '><dt' + (k === 19 ? ' title="Data do faturamento (ou a previsão, com prev.)' + (d.entCli ? ' · entregue no cliente ' + prodD(d.entCli) : '') + '"' : '') + '>' + n + '</dt><dd class="num">' + v + '</dd></div>' + (k === 17 && d.acordada ? '<div class="pr-sub"><dt>combinada</dt><dd class="num">' + prodD(d.acordada) + '</dd></div>' : '');
     }).join('') + '</dl>';
   }
   // =====================================================================
@@ -1924,7 +1924,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   // R$/peça vão para o card pelo envio da alocação; chegada na assessoria (= início da costura) e as datas das etapas vão
   // pelo pcp.etapasPloomes, que também leva o card para a etapa que as datas indicam (só para frente).
   // =====================================================================
-  const FPE_DATAS = ['corte', 'prepIni', 'prepFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+  const FPE_DATAS = ['corte', 'prepIni', 'prepFim', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'fatData', 'entCli'];
   const fpeEditando = (p) => !!(view.fpeEd && p && view.fpeEd === p.id && view.facpEd && view.facpEd.id === p.id);
   const fpeBtn = (p) => (p && p.id && view.facpEd && view.facpEd.id === p.id && view.modal === 'facp' && !fpeEditando(p) ? '<button type="button" class="lnk fpe-ed" data-fpe="editar">✎ Editar</button>' : '');
   const fpeRow = (p) => { const s = ctx.getS(), k = String(p.os || '').replace(/^0+/, ''); return (s.pcpPlo || []).find((d) => (p.deal && String(d.deal) === String(p.deal))) || (s.pcpPlo || []).find((d) => String(d.os).replace(/^0+/, '') === k && +d.status === 1) || null; };
@@ -1944,8 +1944,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const col = (n, x) => '<div class="fpe-col"><b>' + n + '</b>' + x + '</div>';
     return '<div class="fpe-dts">' + col('Corte', inp('corte', 'Data do corte')) + col('Preparação', inp('prepIni', 'Início') + inp('prepFim', 'Conclusão')) +
       col('Costura', '<div class="ffv"><span>Início</span><small class="fpe-mut">= chegou na assessoria</small></div>' + inp('costFim', 'Conclusão')) +
-      col('Acabamento', inp('acabIni', 'Início') + inp('acabFim', 'Conclusão')) + col('Faturamento', inp('prevFat', 'Previsão')) + '</div>' +
-      '<p class="cphint">Ao salvar, as datas vão para o card do Ploomes e o card anda para a etapa que elas indicam (só para frente): data do corte → Corte; início da preparação → Preparação 1; chegou na assessoria → Costura; conclusão da costura ou início do acabamento → Acabamento.</p>';
+      col('Acabamento', inp('acabIni', 'Início') + inp('acabFim', 'Conclusão')) + col('Faturamento', inp('prevFat', 'Previsão') + inp('fatData', 'Data do faturamento') + inp('entCli', 'Entrega no cliente')) + '</div>' +
+      '<p class="cphint">Ao salvar, as datas vão para o card do Ploomes e o card anda para a etapa que elas indicam (só para frente): data do corte → Corte; início da preparação → Preparação 1; chegou na assessoria → Costura; conclusão da costura ou início do acabamento → Acabamento; fim do acabamento ou data do faturamento (até hoje) → 19. Faturados e o negócio é ganho. A previsão de faturamento e a entrega no cliente só gravam a data.</p>';
   }
   const fpeBarra = () => '<div class="fpe-bar"><button type="button" class="btn" data-fpe="sair">Descartar</button><button type="button" class="btn y" data-fpe="salvar">Salvar alterações</button></div>';
   function fpeSalvar(){
@@ -1967,7 +1967,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (d) FPE_DATAS.forEach((k) => { const e = g('fpeD_' + k); if (!e) return; const v = e.value || ''; if (v !== (d[k] || '')) datas[k] = v; });
     if (saida !== (p.saida || '')) datas.inicio = saida;
     // apagar uma data que já existia só com confirmação: o primeiro Salvar avisa o que vai ser apagado, o segundo confirma
-    const nomesAp = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento' };
+    const nomesAp = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento', fatData: 'data do faturamento', entCli: 'entrega no cliente' };
     const apaga = Object.keys(datas).filter((k) => !datas[k] && (k === 'inicio' ? p.saida : d && d[k])).map((k) => nomesAp[k] + ' (' + dmy(k === 'inicio' ? p.saida : d[k]) + ')');
     const sigAp = p.id + '|' + apaga.join('|');
     if (apaga.length && view.fpeApaga !== sigAp) { view.fpeApaga = sigAp; return cpErr('Você está apagando ' + apaga.join(', ') + ', também no Ploomes. Se é isso mesmo, clique em Salvar alterações de novo.'); }
@@ -1975,7 +1975,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const r2m = (v) => (v == null ? null : Math.round(v * 100) / 100), mudaMo = r2m(mo) !== r2m(p.mo == null ? null : +p.mo);
     if (!mudaMo && !mudaAc && !Object.keys(datas).length) { view.fpeEd = null; render(); return; }
     if (Object.keys(datas).length && !deal) return cpErr('Esta OS não tem card no Ploomes; as datas das etapas não têm para onde ir.');
-    const nomes = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria (início da costura)', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento' };
+    const nomes = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria (início da costura)', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento', fatData: 'data do faturamento', entCli: 'entrega no cliente' };
     act('OS ' + p.os + ': alterações do card salvas.', () => {
       if (mudaMo) { cpLog(p, 'Valor pago por peça: ' + (p.mo != null ? money(+p.mo) : '—') + ' → ' + (mo != null ? money(mo) : '—')); p.mo = mo; }
       if (saida !== (p.saida || '')) { cpLog(p, 'Chegou na assessoria: ' + (p.saida ? dmy(p.saida) : '—') + ' → ' + (saida ? dmy(saida) : '—')); p.saida = saida; }
@@ -2090,13 +2090,13 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
       prodOf(d) + '</article>';
   }
   function prodTabela(L){
-    const th = '<tr><th rowspan="2">OS</th><th rowspan="2">Referência · descrição</th><th rowspan="2">Etapa</th><th rowspan="2">Será produzido por</th><th rowspan="2" class="r">Peças</th><th>Corte</th><th colspan="2">Preparação</th><th colspan="3">Costura</th><th colspan="2">Acabamento</th><th>Faturamento</th></tr>' +
-      '<tr><th>data</th><th>início</th><th>conclusão</th><th>início</th><th>combinada</th><th>conclusão</th><th>início</th><th>conclusão</th><th>previsão</th></tr>';
+    const th = '<tr><th rowspan="2">OS</th><th rowspan="2">Referência · descrição</th><th rowspan="2">Etapa</th><th rowspan="2">Será produzido por</th><th rowspan="2" class="r">Peças</th><th>Corte</th><th colspan="2">Preparação</th><th colspan="3">Costura</th><th colspan="2">Acabamento</th><th colspan="2">Faturamento</th></tr>' +
+      '<tr><th>data</th><th>início</th><th>conclusão</th><th>início</th><th>combinada</th><th>conclusão</th><th>início</th><th>conclusão</th><th>previsão</th><th>data</th></tr>';
     const c = (v) => '<td class="num pr-c">' + (prodD(v) || '<span class="fa-mut">—</span>') + '</td>';
     return '<section class="panel"><div class="pscroll"><table class="ptab pr-tab"><thead>' + th + '</thead><tbody>' + (L.length ? L.map((d) =>
       '<tr><td class="num">' + esc(d.os) + '</td><td><b>' + esc(d.desc || '') + '</b><small>' + esc(d.ref || '') + (d.cli ? ' · ' + esc(d.cli) : '') + '</small></td><td>' + esc(String(d.etapa || '').replace(/^\d+\.\s*/, '')) + '</td><td>' + prodOf(d) + '</td><td class="r num">' + int(+d.qtd || 0) + '</td>' +
-      c(d.corte) + c(d.prepIni) + c(d.prepFim) + c(d.inicio) + c(d.acordada) + c(d.costFim) + c(d.acabIni) + c(d.acabFim) + c(d.prevFat) + '</tr>').join('')
-      : '<tr><td colspan="14" class="cpempty">Nenhum card com esse filtro.</td></tr>') + '</tbody></table></div></section>';
+      c(d.corte) + c(d.prepIni) + c(d.prepFim) + c(d.inicio) + c(d.acordada) + c(d.costFim) + c(d.acabIni) + c(d.acabFim) + c(d.prevFat) + c(d.fatData) + '</tr>').join('')
+      : '<tr><td colspan="15" class="cpempty">Nenhum card com esse filtro.</td></tr>') + '</tbody></table></div></section>';
   }
   function renderProd(){
     const app = document.getElementById('app'), F = prodF(), s = ctx.getS();

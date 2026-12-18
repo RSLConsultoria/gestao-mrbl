@@ -41,7 +41,10 @@ var PLOOMES_GRADE = [
   'deal_96474CFD-7B1F-4035-9253-70127756DF0A', 'deal_64A80021-6CEA-47FD-A565-EB664E0F80B8'
 ];
 // campos de data das etapas (lidos numa segunda consulta, ver buscar_)
-var PLOOMES_CAMPOS_DATAS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+var PLOOMES_CAMPOS_DATAS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'fatData', 'entCli'];
+// Campos achados pelo NOME no Ploomes (as chaves deal_… não estavam levantadas). Guardados nas propriedades do script por 1 dia.
+// 18/12/2026, pedido do Lucca: "colocar a data de faturamento no software e ele ir para o Ploomes".
+var PLOOMES_CAMPOS_POR_NOME = { fatData: 'Data do Faturamento', entCli: 'Data de entrega no cliente' };
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
 var PLOOMES_ETAPA_MIN = 11, PLOOMES_ETAPA_MAX = 19;   // Fila Encaixe (funil PCP) … 19. Faturados
 // fim do funil PCP entra no processo de produção do sistema, antes do Corte, com nome próprio (Lucca, 17/12).
@@ -55,6 +58,23 @@ var PLOOMES_DIAS_FECHADOS = 180;                 // cards ganhos/faturados: só 
 var PLOOMES_INTERVALO_MIN = 60;               // lido sozinho de hora em hora
 
 var Ploomes = {
+  // completa PLOOMES_CAMPOS com as chaves dos campos achados pelo nome (Fields do Negócio)
+  camposPorNome_: function (chave) {
+    var faltam = Object.keys(PLOOMES_CAMPOS_POR_NOME).filter(function (k) { return !PLOOMES_CAMPOS[k]; });
+    if (!faltam.length) return;
+    var pr = PropertiesService.getScriptProperties(), g = null;
+    try { g = JSON.parse(pr.getProperty('PLOOMES_CAMPOS_NOME') || 'null'); } catch (e) { g = null; }
+    if (!g || !(Date.now() - (g.em || 0) < 864e5) || faltam.some(function (k) { return !g[k]; })) {
+      var norm = function (x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+      var todos = [];
+      try { for (var pg = 0; pg < 10; pg++) { var L = Ploomes.get_('Fields?$filter=EntityId eq 2&$select=Key,Name&$orderby=Id&$top=300&$skip=' + pg * 300, chave); todos = todos.concat(L); if (L.length < 300) break; } }
+      catch (e) { return; }
+      g = { em: Date.now() };
+      Object.keys(PLOOMES_CAMPOS_POR_NOME).forEach(function (k) { var f = todos.filter(function (x) { return norm(x.Name) === norm(PLOOMES_CAMPOS_POR_NOME[k]); })[0]; if (f && f.Key) g[k] = f.Key; });
+      try { pr.setProperty('PLOOMES_CAMPOS_NOME', JSON.stringify(g)); } catch (e) { /* ok */ }
+    }
+    Object.keys(PLOOMES_CAMPOS_POR_NOME).forEach(function (k) { if (g[k]) PLOOMES_CAMPOS[k] = g[k]; });
+  },
   chave_: function () {
     var k = PropertiesService.getScriptProperties().getProperty('PLOOMES_USER_KEY');
     if (!k) throw Auth.erro('ploomes_sem_chave', 'Falta a chave do Ploomes no servidor. O administrador coloca em Apps Script › Configurações do projeto › Propriedades do script › PLOOMES_USER_KEY.');
@@ -111,6 +131,7 @@ var Ploomes = {
       grade: Ploomes.grade_(d),
       corte: Ploomes.data_(V(d, C.corte)), prepIni: Ploomes.data_(V(d, C.prepIni)), prepFim: Ploomes.data_(V(d, C.prepFim)), ppIni: Ploomes.data_(V(d, C.ppIni)), ppFim: Ploomes.data_(V(d, C.ppFim)),
       costFim: Ploomes.data_(V(d, C.costFim)), acabIni: Ploomes.data_(V(d, C.acabIni)), acabFim: Ploomes.data_(V(d, C.acabFim)), prevFat: Ploomes.data_(V(d, C.prevFat)),
+      fatData: C.fatData ? Ploomes.data_(V(d, C.fatData)) : '', entCli: C.entCli ? Ploomes.data_(V(d, C.entCli)) : '',
       canal: String(V(d, C.canal) || '').replace(/\s*\.\s*$/, '').trim(),
       // desde quando o card está na etapa atual ("Dias na etapa" do Ploomes na hora da leitura)
       etapaDesde: d.DaysInStage == null || d.DaysInStage === '' ? '' : Utilities.formatDate(new Date(Date.now() - (+d.DaysInStage) * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd')
@@ -119,8 +140,9 @@ var Ploomes = {
   // Lê o funil em duas consultas (campos principais + grade; datas das etapas) e junta pelo Id do card:
   // com os 30 campos numa consulta só, o endereço fica longo demais e o Ploomes responde 404.
   buscar_: function (chave) {
+    Ploomes.camposPorNome_(chave);
     // 2ª consulta: datas das etapas e o canal (na 1ª o endereço passaria do limite do Ploomes)
-    var C = PLOOMES_CAMPOS, seg = PLOOMES_CAMPOS_DATAS.concat(['canal']), datas = seg.map(function (k) { return C[k]; });
+    var C = PLOOMES_CAMPOS, seg = PLOOMES_CAMPOS_DATAS.concat(['canal']), datas = seg.map(function (k) { return C[k]; }).filter(Boolean);
     var principais = Object.keys(C).filter(function (k) { return seg.indexOf(k) < 0; }).map(function (k) { return C[k]; }).concat(PLOOMES_GRADE);
     var desde = Utilities.formatDate(new Date(Date.now() - PLOOMES_DIAS_FECHADOS * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
     var filtro = '(PipelineId eq ' + PLOOMES_FUNIL_PRODUCAO + ' and StatusId ne 3 and (StatusId eq 1 or LastUpdateDate ge ' + desde + 'T00:00:00-03:00))'
@@ -175,7 +197,7 @@ var Ploomes = {
       if (+l.status !== 1 || !l.deal || +l.etapaOrd < PLOOMES_ETAPA_CORTE) return;   // funil PCP: o sistema não mexe
       var alvo = 0, k0 = null;
       Object.keys(PLOOMES_DATAS_ETAPA).forEach(function (k) { var v = String(l[k] || '').slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'prevFat' && v > hoje)) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'fatData' && v > hoje)) return;
         if (PLOOMES_DATAS_ETAPA[k] > alvo) { alvo = PLOOMES_DATAS_ETAPA[k]; k0 = k; } });
       if (!alvo || !(alvo > +l.etapaOrd || alvo === PLOOMES_ETAPA_FATURADOS)) return;
       // card em Corte nunca avança sozinho: só fica sinalizado no PCP para cobrar quem tem de mover (pedido do Lucca, 16/12)
@@ -428,10 +450,10 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // (até hoje) → 19. Faturados e o negócio é ganho (pedido do Lucca, 16/12). Conclusão da preparação e data de faturamento
 // futura só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
-var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 17.5, acabIni: 18, acabFim: 19, prevFat: 19 };   // 17.5 = Fila Acabamento
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 17.5, acabIni: 18, acabFim: 19, fatData: 19 };   // 18/12: a Data do Faturamento (até hoje) leva para Faturados; a Previsão não muda a etapa   // 17.5 = Fila Acabamento
 var PLOOMES_ETAPA_FATURADOS = 19;
 var PLOOMES_ETAPA_CORTE = 14;     // card nesta etapa (ou antes) nunca avança sozinho pelas datas, só é sinalizado
-var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat'];
+var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'fatData', 'entCli'];
 var PloomesEtapas = {
   etapas_: function (chave) {
     var c = CacheService.getScriptCache(), k = 'ploomes:etapas2:' + PLOOMES_FUNIL_PRODUCAO, x = c.get(k);
@@ -478,19 +500,22 @@ var PloomesEtapas = {
   gravar: function (d, sess, auto) {
     if (!auto && !Sync.podePcp(sess.usuario)) throw Auth.erro('sem_permissao', 'Só quem tem acesso ao PCP pode alterar o Ploomes.');
     var chave = Ploomes.chave_(), out = [], C = PLOOMES_CAMPOS;
+    Ploomes.camposPorNome_(chave);
     (d.itens || []).slice(0, 20).forEach(function (it) {
-      var dealId = parseInt(it.deal, 10), datas = {}, props = [];
+      var dealId = parseInt(it.deal, 10), datas = {}, props = [], semCampo = [];
       PLOOMES_DATAS_EDITAVEIS.forEach(function (k) {
         if (!it.datas || !Object.prototype.hasOwnProperty.call(it.datas, k)) return;
         var v = String(it.datas[k] || '');
         if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+        if (!C[k]) { semCampo.push(PLOOMES_CAMPOS_POR_NOME[k] || k); return; }
         datas[k] = v; props.push({ FieldKey: C[k], DateTimeValue: v ? v + 'T00:00:00-03:00' : null });
       });
+      if (dealId && !props.length && semCampo.length) { out.push({ deal: String(dealId), ok: false, datas: {}, erro: 'não achei no Ploomes o campo ' + semCampo.join(', ') }); return; }
       if (!dealId || !props.length) return;
-      var res = { deal: String(dealId), ok: true, datas: datas, erro: '' };
+      var res = { deal: String(dealId), ok: true, datas: datas, erro: semCampo.length ? 'não achei no Ploomes o campo ' + semCampo.join(', ') : '' };
       // etapa que as datas indicam (só para frente)
       var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
-      var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && !(k === 'prevFat' && datas[k] > hoje) && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
+      var alvo = 0; Object.keys(datas).forEach(function (k) { if (datas[k] && !(k === 'fatData' && datas[k] > hoje) && PLOOMES_DATAS_ETAPA[k] > alvo) alvo = PLOOMES_DATAS_ETAPA[k]; });
       var atual = Ploomes.get_('Deals?$filter=Id eq ' + dealId + '&$select=Id,StageId,StatusId&$expand=Stage($select=Id,Name)', chave)[0] || {};
       var ordAtual = Ploomes.etapaNum_((atual.Stage || {}).Name) || 0;
       // card em Corte nunca sai da etapa pelo sistema: grava as datas e o PCP mostra o alerta para cobrar (Lucca, 16/12)

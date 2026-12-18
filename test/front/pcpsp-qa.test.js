@@ -75,3 +75,13 @@ describe('PCP › Gantt mostra a data acordada (18/12)', () => {
     expect(src).toMatch(/class="gacd"/);
   });
 });
+
+describe('PCP: Data do faturamento no card da OS vai para o Ploomes (18/12)', () => {
+  it('editor das datas tem previsão, data do faturamento e entrega no cliente; Mover para faturamento grava a data do faturamento', () => {
+    expect(src).toMatch(/const FPE_DATAS = \[[^\]]*'fatData', 'entCli'\]/);
+    expect(src).toMatch(/inp\('fatData', 'Data do faturamento'\)/);
+    expect(src).toMatch(/datas: \{ fatData: data \}/);
+    expect(src).toMatch(/datas: fim \? \{ acabFim: fim \} : \{ fatData: fat \}/);
+    expect(src).not.toMatch(/datas: \{ prevFat: data \}/);
+  });
+});

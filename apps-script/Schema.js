@@ -29,7 +29,7 @@ var SCHEMA = {
   PcpOffItens: ['id', 'sem', 'os', 'desc', 'log', 'extra', 'criadoEm'],
   PcpOffPlo: ['id', 'extra', 'criadoEm'],
   // cards do funil Produção do Ploomes (Corte a Faturados), regravados pelo servidor a cada leitura (Ploomes.js)
-  PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado', 'tipo', 'contato', 'vpeca', 'grade', 'corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'canal', 'etapaDesde'],
+  PcpPloomes: ['deal', 'os', 'cli', 'desc', 'ref', 'qtd', 'valor', 'etapa', 'etapaOrd', 'oficina', 'acordada', 'inicio', 'lead', 'status', 'atualizado', 'tipo', 'contato', 'vpeca', 'grade', 'corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'canal', 'etapaDesde', 'fatData', 'entCli'],
   // Compras (Solicitações de compras e Devoluções). Só quem tem o módulo Compras lê e grava. As faltas e as caixas
   // que saíram com falta vêm da planilha do almoxarifado (Compras.js); aqui fica o que Compras cria ou muda.
   CmpPedidos: ['id', 'etapa', 'solA', 'verup', 'valor', 'resp', 'log', 'extra', 'gravadoEm'],

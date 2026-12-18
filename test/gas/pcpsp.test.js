@@ -461,6 +461,7 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
       g.fetches.responder = (url, o) => {
         const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
         if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: stg }) };
+        if (u.includes('Fields?')) return { code: 200, body: JSON.stringify({ value: [{ Key: 'deal_FATDATA', Name: 'Data do Faturamento' }, { Key: 'deal_ENTCLI', Name: 'Data de entrega no cliente' }, { Key: 'x', Name: 'Outro' }] }) };
         if (m === 'post' && /Deals\(9001\)\/Win/.test(u)) { st.wins++; st.status = 2; return { code: 200, body: '{}' }; }
         if (m === 'patch') { const c = JSON.parse(o.payload); st.patches.push(c); if (c.StageId) st.etapa = stg.find((s) => s.Id === c.StageId).Name; else c.OtherProperties.forEach((x) => { st.props = st.props.filter((y) => y.FieldKey !== x.FieldKey); if (x.DateTimeValue) st.props.push(x); }); return { code: 200, body: '{}' }; }
         if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, StatusId: st.status, Stage: { Name: st.etapa }, OtherProperties: st.props }] }) };
@@ -474,12 +475,19 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '19. Faturados', etapaOrd: 19, ganho: true, status: 2 });
     // já em Faturados e aberto: só ganha
     st = mk('19. Faturados');
-    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2026-01-02' } }] }, tok.Lucca);
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { fatData: '2026-01-02' } }] }, tok.Lucca);
     expect(st.patches.filter((c) => c.StageId)).toEqual([]);
     expect(st.wins).toBe(1);
+    expect(st.props).toEqual([{ FieldKey: 'deal_FATDATA', DateTimeValue: '2026-01-02T00:00:00-03:00' }]);
+    // 18/12: a Previsão de faturamento no passado não leva para Faturados (só a Data do Faturamento)
+    st = mk('18. Acabamento');
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2026-01-02', entCli: '2026-01-03' } }] }, tok.Lucca);
+    expect(st.patches.filter((c) => c.StageId)).toEqual([]);
+    expect(st.wins).toBe(0);
+    expect(st.props.map((x) => x.FieldKey)).toEqual(['deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB', 'deal_ENTCLI']);
     // data de faturamento no futuro: só grava a data
     st = mk('18. Acabamento');
-    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { prevFat: '2099-01-01' } }] }, tok.Lucca);
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { fatData: '2099-01-01' } }] }, tok.Lucca);
     expect(st.patches.filter((c) => c.StageId)).toEqual([]);
     expect(st.wins).toBe(0);
     expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '18. Acabamento', ganho: false });
@@ -540,5 +548,26 @@ describe('PCP SP: gravação com cópia antiga do pedido não apaga o histórico
     p = chamar(g, 'dados.carregar', {}, tok.Lucca).dados.facp.find((x) => x.id === 'pj');
     expect(p.log.some((l) => /Chegou/.test(l.txt))).toBe(false);
     expect(p._semJuntar).toBeUndefined();
+  });
+});
+
+describe('PCP: Data do Faturamento e Entrega no cliente achadas pelo nome no Ploomes (18/12)', () => {
+  it('lê as duas datas na leitura do funil e o endereço continua abaixo do limite', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const FAT = 'deal_11111111-2222-3333-4444-555555555555', ENT = 'deal_66666666-7777-8888-9999-000000000000';
+    const urls = [];
+    g.fetches.responder = (u) => {
+      const d = decodeURIComponent(u); urls.push(u);
+      if (d.includes('Fields?')) return { code: 200, body: JSON.stringify({ value: [{ Key: FAT, Name: 'Data do Faturamento' }, { Key: ENT, Name: 'Data de entrega no cliente ' }] }) };
+      if (d.includes('Deals?') && /skip=0/.test(d)) return { code: 200, body: JSON.stringify({ value: [{ Id: 7001, Title: 'OS 777', StatusId: 1, Stage: { Name: '18. Acabamento' }, OtherProperties: [{ FieldKey: FAT, DateTimeValue: '2099-01-05T00:00:00-03:00' }, { FieldKey: ENT, DateTimeValue: '2026-12-18T00:00:00-03:00' }] }] }) };
+      return { code: 200, body: JSON.stringify({ value: [] }) };
+    };
+    const r = chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    const x = r.dados.plo.find((y) => y.deal === '7001');
+    expect(x.fatData).toBe('2099-01-05');
+    expect(x.entCli).toBe('2026-12-18');
+    expect(Math.max(...urls.filter((u) => u.includes('Deals')).map((u) => u.length))).toBeLessThan(2000);
+    expect(JSON.parse(g.props.get('PLOOMES_CAMPOS_NOME'))).toMatchObject({ fatData: FAT, entCli: ENT });
   });
 });
