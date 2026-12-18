@@ -35,9 +35,12 @@ var Db = (function () {
     return sh;
   }
   // Célula vazia vira null; data que a planilha converteu por conta própria volta a ser texto aaaa-mm-dd.
-  function deCelula_(v) {
+  // Colunas de carimbo de hora (quando foi feito): a planilha às vezes converte o texto "aaaa-mm-ddThh:mm" em data;
+  // nessas colunas a leitura devolve também a hora (18/12/2026: os Logs mostravam só o dia).
+  var COLUNAS_HORA_ = ['em', 'gravadoEm', 'criadoEm', 'recebidoEm'];
+  function deCelula_(v, col) {
     if (v === '') return null;
-    if (Object.prototype.toString.call(v) === '[object Date]') return dataBr_(v);
+    if (Object.prototype.toString.call(v) === '[object Date]') return dataBr_(v, col && COLUNAS_HORA_.indexOf(col) >= 0);
     return v;
   }
   function paraCelula_(v, col) {
@@ -48,7 +51,7 @@ var Db = (function () {
   function obj_(cols, linha) {
     var o = {};
     cols.forEach(function (c, i) {
-      var v = deCelula_(linha[i]);
+      var v = deCelula_(linha[i], c);
       if (v !== null && COLUNAS_JSON.indexOf(c) >= 0 && typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { /* deixa como texto */ } }
       o[c] = v;
     });
