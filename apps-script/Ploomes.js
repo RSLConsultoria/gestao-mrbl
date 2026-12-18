@@ -186,6 +186,9 @@ var Ploomes = {
       Db.gravarLote('Config', cfg, []);
     } finally { trava.releaseLock(); }
     var acertos = 0; try { acertos = Ploomes.acertaEtapas_(linhas, sess); } catch (e) { /* a leitura vale mesmo sem o acerto */ }
+    // faturado = está na planilha de faturamento do SharePoint (Lucca, 18/12); no máximo a cada 30 min
+    try { PlanilhaFat.conferir_(linhas, sess, false); } catch (e) {   // o erro entra no log no máximo a cada 6 h
+      try { var cErr = CacheService.getScriptCache(); if (!cErr.get('fatplan:erro')) { cErr.put('fatplan:erro', '1', 21600); Logs.registrar('Ploomes', 'facp', 'Planilha de faturamento: não consegui conferir (' + (e && e.message || e) + ')'); } } catch (e2) { /* ok */ } }
     return { em: em, n: linhas.length, acertos: acertos };
   },
   // Card aberto com data de uma etapa mais à frente preenchida no Ploomes (ex.: "Início do acabamento" com o card em
