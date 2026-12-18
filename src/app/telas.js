@@ -2907,6 +2907,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (t && !t.disabled) { if (!t.value) { e.preventDefault(); t.focus({ preventScroll: true }); } openCal(t, { commit: t.matches(COMMIT_DATE) }); return; }
     if (cal) closeCal();
   }, true);
+  // ano com no máximo 4 dígitos: sem data máxima, o navegador aceita até 6 (ex.: 221122)
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t && t.type === 'date' && !t.max) t.max = '2099-12-31'; });
   // só o calendário do sistema: o do navegador não abre (clique, Alt+↓ ou espaço)
   document.addEventListener('click', (e) => { if (e.target.matches && e.target.matches('input[type=date]')) e.preventDefault(); }, true);
   document.addEventListener('keydown', (e) => { const t = e.target; if (t.matches && t.matches('input[type=date]') && ((e.altKey && e.key === 'ArrowDown') || e.key === ' ' || e.key === 'F4')) { e.preventDefault(); if (!t.disabled) openCal(t, { commit: t.matches(COMMIT_DATE) }); } }, true);

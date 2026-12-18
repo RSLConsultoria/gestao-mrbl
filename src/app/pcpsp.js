@@ -1966,6 +1966,9 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const rotulo = (e) => { const l = e && e.closest('label'); const sp = l && l.querySelector('span'); const col = e && e.closest('.fpe-col'); return (col && col.querySelector('b') ? col.querySelector('b').textContent + ' · ' : '') + (sp ? sp.textContent : 'data'); };
     const ruim = ['fpe_saida2', 'fpe_acord2'].concat(FPE_DATAS.map((k) => 'fpeD_' + k)).map(g).find((e) => e && e.validity && e.validity.badInput);
     if (ruim) { ruim.focus(); return cpErr('A data em "' + rotulo(ruim) + '" está incompleta. Complete dia, mês e ano, ou apague o campo inteiro.'); }
+    // ano com mais de 4 dígitos ou fora do normal (ex.: 221122): não grava
+    const anoRuim = ['fpe_saida2', 'fpe_acord2'].concat(FPE_DATAS.map((k) => 'fpeD_' + k)).map(g).find((e) => e && e.value && !/^20\d\d-\d\d-\d\d$/.test(e.value));
+    if (anoRuim) { anoRuim.focus(); return cpErr('O ano em "' + rotulo(anoRuim) + '" está errado. Use 4 dígitos, como ' + HOJE.slice(0, 4) + '.'); }
     const datas = {};
     if (d) FPE_DATAS.forEach((k) => { const e = g('fpeD_' + k); if (!e) return; const v = e.value || ''; if (v !== (d[k] || '')) datas[k] = v; });
     if (saida !== (p.saida || '')) datas.inicio = saida;
