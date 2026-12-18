@@ -119,3 +119,23 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 .carr-sp{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--navy);animation:carrGira .8s linear infinite}
 @keyframes carrGira{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.carr-sp{animation:none}}
+
+/* PCP › Faturamento › Semanal: espelho da planilha do SharePoint (18/12/2026) */
+.sem-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.sem-bar label{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--muted)}
+.sem-bar select,.sem-bar input[type=search]{min-height:36px;border:1px solid var(--ctrl,#767676);border-radius:8px;padding:0 10px;background:#fff}
+.sem-bar input[type=search]{min-width:260px}
+.sem-bar .grow{flex:1}
+.sem-kpis{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.sem-kpis .kpi b{display:block;font-size:20px;margin-top:4px}
+.sem-kpis .kpi em{display:block;font-style:normal;color:var(--muted);font-size:12px;margin-top:2px}
+.sem-w{margin:0 0 14px}
+.sem-wh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sem-wh h2{margin:0;font-size:16px}
+.sem-wh small{color:var(--muted)}
+.sem-t{width:100%;border-collapse:collapse;font-size:13px}
+.sem-t th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.sem-t td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.sem-t .r{text-align:right}
+.sem-t tr.pend td{color:var(--muted)}
+.sem-t tfoot td{font-weight:700;border-bottom:0;background:#F7F8FB}

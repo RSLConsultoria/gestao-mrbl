@@ -40,7 +40,7 @@ describe('módulo PCP', () => {
     const { comPcp, comRh } = await import('../../src/app/acessos.js');
     const A = acessoPadrao(['Lucca', 'Bia'], ['Lucca']);
     A.usuarios.Bia = { perfil: 'pcpsp', mods: null };
-    expect(telasDe(A, 'Bia')).toEqual(['facp', 'cfg']);
+    expect(telasDe(A, 'Bia')).toEqual(['facp', 'semsp', 'cfg']); // 18/12: Semanal (espelho do SharePoint) voltou ao menu
     expect(telasDe(A, 'Lucca')).toContain('facp');
     const antigo = { perfis: [{ id: 'adm', nome: 'Administrador', mods: ['dir', 'fin', 'rh', 'cfg'] }, { id: 'fin', nome: 'Financeiro', mods: ['fin'] }], usuarios: { Lucca: { perfil: 'adm', mods: null } } };
     comPcp(comRh(antigo));
@@ -70,7 +70,7 @@ describe('telas dentro dos módulos', () => {
     expect(telasVisiveis(A(), 'bia', itens)).toEqual(['pagar', 'of', 'parc', 'pr', 'rel', 'dre', 'drel', 'cfg']);
   });
   it('esconder uma visão do PCP mantém a tela se outra visão continua', () => {
-    expect(telasVisiveis(A(), 'caio', itens)).toEqual(['facp', 'cfg']);
+    expect(telasVisiveis(A(), 'caio', itens)).toEqual(['facp', 'semsp', 'cfg']);
   });
   it('tela em dois lugares do menu continua liberada se um deles aparece', () => {
     expect(telasVisiveis(A(), 'dani', itens)).toContain('rel');

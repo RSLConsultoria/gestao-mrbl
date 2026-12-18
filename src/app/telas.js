@@ -9,6 +9,7 @@ import { criarPcpFat, FAT_TELAS, FAT_TITULO } from './pcpfat.js';
 import { iniciarOrdenacao } from './ordenar.js';
 import { criarCompras, CMP_TELAS, CMP_TITULO } from './compras.js';
 import { criarShowroom, SHOW_TELAS, SHOW_TITULO, SHOW_MODAL } from './showroom.js';
+import { criarPcpSemanal, SEMSP_TELAS } from './pcpsemanal.js';
 import { cacheLer, cacheGravar } from './cache-local.js';
 import { AC_MODS, AC_TELAS, acModNome, acessoPadrao, acessoValido, modsDe, telasDe, ocultasDe, telasVisiveis, comCfg, comRh, comPcp, comCmp } from './acessos.js';
 const LISTAS = {"DESPESAS COM FUNCIONARIOS": ["SALARIOS", "SALARIOS PJ", "PLANO DE SAUDE", "CONVENIOS FARMACIA / LOJA", "PREMIO", "REEMBOLSO", "RESCISÃO", "ACORDO TRABALHISTA", "UNIFORME/SAPATOS/EPI", "FERIAS", "VALE ALIMETAÇÃO/ VALE REFEIÇÃO", "SEGURO DE VIDA", "PENSÃO", "EMPRESTIMOS", "HORAS EXTRAS", "VALE TRANSPORTE", "CURSOS/ TREINAMENTOS", "OUTRAS DIVERSAS RH (ALIMENTAÇÃO)", "ATESTADO MEDICO ADMIS / DEMISSIONAL /EXAME MEDICO", "13 SALARIO"], "ENCARGOS SOCIAIS": ["INSS / GPS", "IRRF", "IRRF ( PARCELAMENTO)", "DARF", "GRRF", "SINDICATO / ISS", "FGTS (PARCELAMENTO)", "FGTS"], "DESPESAS COM UTILITARIOS E SERVIÇOS": ["AGUA E ESGOTO", "ENERGIA ELETRICA", "TELEFONE FIXO", "TELEFONE CELULAR", "INTERNET", "OUTROS / DIVERSOS"], "DESPESAS TRIBUTARIAS FEDERAIS": ["PIS", "COFINS", "IRPJ", "CSSLL", "DAS", "IPI", "DAE", "ICMS", "PARCELAMENTO ICMS"], "DESPESAS TRIBUTARIAS MUNICIPAIS": ["IPTU (OUTRAS TAXAS EM GERAL)"], "DESPESAS COM VENDAS E MKT": ["PATROCINIO", "PROPAGANDA/MARKETING", "VEICULOS DE COMUNICAÇÃO", "BONIFICAÇÃO PARA PARCEIROS", "CONSULTAS DE CREDITO (SERASA)", "COMISSOES/GRATIFICAÇÕES", "ASSOCIAÇÕES E SINDICATOS", "OUTRAS"], "DESPESAS ADMINISTRATIVA": ["MATERIAL DE ESCRITORIO", "CARTÃO DE CREDITO", "CORREIO", "MOTOTAXI / ENTREGAS RAPIDAS", "CONSULTORIA/ADVOGADOS", "CONTABILIDADE", "CAIXA INTERNO", "COMPRA EQUIPAMENTOS / MOVÉIS E UTENSÍLIOS", "MANUTENÇÃO DE MÁQUINAS", "MATERIAL USO CONSUMO", "MATERIAL DE EMBALAGENS", "INFORMATICA/SISTEMA", "RECRUTAMENTO ( PUPLICAÇÃO VAGA EMPREGO)", "DESPESA DE VIAGEM / HOSPEDAGEM / CONDOMINIO", "SEM PARAR", "SEGURO EMPRESA", "TAXAS DIVERSAS (CARTORIO)", "ALARME MONITORADO/SEGURANÇA", "LIMPEZA EM GERAL", "TAXAS DIVERSAS"], "ACESSORIAS": ["ACESSORIAS EM GERAL (OF)", "ACESSORIAS EM GERAL (OF) SN", "TERCEIRIZADOS (PJ)", "PASSIVOS DIVERSOS (CO/ST)"], "MANUTENCAO PREDIAL": ["MATERIAIS P/ CONSTRUÇÃO E FERRAMENTAS", "COLETA DE RESIDUOS", "ELEVADOR"], "PREJUIZOS": ["USO E CONSUMO", "PERDAS EM GERAL"], "DESPESAS FINANCEIRAS": ["CAPITALIZAÇÃO E SEGUROS", "TARIFA DIVERSAS + JUROS", "AMORTIZAÇÃO CONTA GARANTIA", "DEVOLUÇÕES DUPLICIDADE TÍTULOS", "ESTORNO", "BLOQUEIO JUDICIAL", "TAXA DE ANTECIPAÇÃO DE RECEBIVEIS", "PROFINANCE ( EMPRESTIMO)", "TRANSFERENCIA"], "FINANCIAMENTOS": ["FINANCIAMENTO BNDES / PRONAMPE", "CONSÓRCIO / EMPRÉSTIMOS", "VEICULOS E OUTROS"], "PRÓ-LABORE": ["DIRETORIA", "INVESTIMENTOS PESSOAIS"], "AQUISIÇÕES / INVESTIMENTOS": ["COMPRA DE MAQUINAS", "ANIMALE ( EMPRESTIMO SEDA )", "CONSTRUÇÃO EM ANDAMENTO"], "MANUTENÇAO VEICULAR": ["TRIBUTOS (IPVA / LICENCIAMENTO / OUTROS / MULTAS )", "SEGURO CARRO", "COMBUSTÍVEL", "MANUTENÇÃO / PEÇAS DE VEÍCULOS"], "PROVISAO": ["FESTA FINAL DE ANO", "13º SALARIO", "FÉRIAS"], "ALUGUEL": ["ALUGUEL"], "FORNECEDORES (CMV)": ["FORNECEDORES"], "FRETE": ["FRETE"]};
@@ -1016,9 +1017,9 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     document.getElementById('btnNew').textContent = view.tela === 'of' ? '+ Nova entrega' : view.tela === 'parc' ? '+ Novo parcelamento' : FAT_TELAS.includes(view.tela) ? '+ Novo item' : '+ Nova conta';
     { const gs = document.getElementById('gSearch'); if (gs) gs.placeholder = view.tela === 'of' ? 'Buscar oficina' : 'Buscar fornecedor ou categoria'; }
     { const ub = document.getElementById('userBox'); if (ub) ub.innerHTML = 'Conectado como<span class="ub-name">' + esc(S.user) + '</span><button type="button" class="ub-out" id="btnSair">Sair</button>'; }
-    document.getElementById('btnNew').hidden = ['pr','rel','dre','drel','cfg'].includes(view.tela) || DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela);
+    document.getElementById('btnNew').hidden = ['pr','rel','dre','drel','cfg'].includes(view.tela) || DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || SEMSP_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela);
     // Diretoria, RH e PCP SP: cantos retos e sem a busca de contas no topo
-    document.body.classList.toggle('dirx', DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela));
+    document.body.classList.toggle('dirx', DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || SEMSP_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela));
     document.body.classList.toggle('pfx', FAT_TELAS.includes(view.tela) || !!(FAT && FAT.ehModal(view.modal)));
     document.body.classList.toggle('pcpx', PCPSP_TELAS.includes(view.tela) || !!(PCP && PCP.ehModal(view.modal)) || (view.tela === 'cfg' && view.cfgTab === 'of'));
     document.body.classList.toggle('cpx', PCPSP_TELAS.includes(view.tela)); document.body.dataset.vtela = view.tela || '';
@@ -1026,7 +1027,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     { const cs = document.getElementById('cpSearchBox'); if (cs) cs.hidden = !CMP_TELAS.includes(view.tela); }
     document.body.classList.toggle('rhx', RH_TELAS.includes(view.tela) || /^rh:/.test(view.modal || ''));
     document.body.classList.toggle('shx', SHOW_TELAS.includes(view.tela) || view.modal === SHOW_MODAL);
-    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela) || CMP_TELAS.includes(view.tela); }
+    { const gb = document.querySelector('#topBar .gsearch'); if (gb) gb.hidden = DIR_TELAS.includes(view.tela) || SHOW_TELAS.includes(view.tela) || SEMSP_TELAS.includes(view.tela) || RH_TELAS.includes(view.tela) || PCPSP_TELAS.includes(view.tela) || FAT_TELAS.includes(view.tela) || CMP_TELAS.includes(view.tela); }
     document.getElementById('btnPdf').hidden = view.tela !== 'rel';
     { const bs = document.getElementById('btnPdfSem'); if (bs) bs.hidden = view.tela !== 'pagar'; }
     document.getElementById('btnXls').hidden = view.tela !== 'dre' && view.tela !== 'drel';
@@ -1055,6 +1056,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
     if (view.tela === 'drel') return renderDrel();
     if (view.tela === 'cfg') return renderCfg();
     if (SHOW_TELAS.includes(view.tela)) { SHOW.render(document.getElementById('app')); return; }
+    if (SEMSP_TELAS.includes(view.tela)) { SEM.render(document.getElementById('app')); return; }
     if (DIR_TELAS.includes(view.tela)) { document.getElementById('app').innerHTML = DIR.render(); return; }
     if (RH_TELAS.includes(view.tela)) { RH.render(); return; }
     if (PCPSP_TELAS.includes(view.tela)) { PCP.render(); return; }
@@ -3338,6 +3340,7 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.navgrp.fly')) navFlyFecha(); });
   navCurtaAplica();
 
+  const SEM = criarPcpSemanal({ view, esc, api, render, toast: (m, u) => toast(m, u), money, num });
   const SHOW = criarShowroom({ view, esc, api, render, fichaDoc: (D, t) => PCP.fichaDoc(D, t),
     // Showroom › aba Produção: as OS do PCP com a referência MRBL da peça
     pedidosDaRef: (ref) => (S.facp || []).filter((x) => x && x.refStoffa && String(x.refStoffa).trim().toUpperCase() === String(ref || '').trim().toUpperCase()),
@@ -3503,10 +3506,10 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   //   itens: #/financeiro/conta/<id>, #/pcp/os/<OS>[~<id>], #/compras/pedido/<PED-…>, #/compras/solicitacao/<nº>, #/rh/colaborador/<id>
   // Os acessos continuam valendo: tela que a pessoa não vê leva ao Início.
   // =====================================================================
-  const ROTA_TELAS = { pagar: 'financeiro/contas-a-pagar', of: 'financeiro/oficinas', parc: 'financeiro/parcelamentos', pr: 'financeiro/prorrogadas',
+  const ROTA_TELAS = { semsp: 'pcp/semanal', pagar: 'financeiro/contas-a-pagar', of: 'financeiro/oficinas', parc: 'financeiro/parcelamentos', pr: 'financeiro/prorrogadas',
     rel: 'financeiro/relatorio-de-despesas', dre: 'financeiro/fluxo-de-caixa', drel: 'financeiro/lancamentos-de-caixa', dirr: 'diretoria/resultado',
     dird: 'diretoria/despesas', dirk: 'diretoria/carteira', dirh: 'diretoria/showroom', cpf: 'compras/solicitacoes', rho: 'rh/organograma',
-    rhc: 'rh/custos', rhp: 'rh/colaboradores', fat: 'pcp/semanal', off: 'pcp/off-acabamento' };
+    rhc: 'rh/custos', rhp: 'rh/colaboradores', fat: 'pcp/semanal-sistema', off: 'pcp/off-acabamento' };
   const ROTA_VIS = { prod: 'pcp/producao', acab: 'pcp/acabamento', aloc: 'pcp/alocacao', acomp: 'pcp/acompanhamento', hist: 'pcp/desempenho' };
   const ROTA_CFG = { conta: 'minha-conta', listas: 'listas-de-fornecedores', prev: 'previsoes', ac: 'acessos', dir: 'diretoria', rh: 'rh', cp: 'compras', of: 'oficinas', logs: 'usuarios-e-logs' };
   const inverte = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));

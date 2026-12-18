@@ -45,3 +45,44 @@ describe('Planilha de faturamento do SharePoint', () => {
     expect(g.PlanilhaFat.conferir_([], { usuario: 'Lucca' }, true)).toMatchObject({ feito: false, motivo: 'sem link' });
   });
 });
+
+describe('Espelho do Semanal (18/12)', () => {
+  it('monta meses e semanas como na planilha (mais recente primeiro), com facções e totais', () => {
+    const g = carregarServidor();
+    const L = [
+      [],
+      [null, null, 'PREVISÃO 16 a 19/11'],
+      [null, 'BP', 'OS', 'MARCA', 'TIPO', 'DESCRIÇÃO', 'CORTE REAL', 'Valor', 'Fat. Pedido', 'Qtd', 'Faturado', 'Data Fat.', 'NF'],
+      [null, 1818, 900001, 'CLIENTE X', 'PRODUÇÃO', 'CALÇA', 100, 10, 1000, 98, 980, 46344, '111', '21/11 E 23/11'],
+      [null, 1823, 900002, 'CLIENTE Y', 'VAREJO', 'BLUSA', 50, 20, 1000, null, 0],
+      [null, null, null, null, null, null, 150, null, 2000, 98, 980],
+      [null, null, 'PREVISÃO 09 a 13/11'],
+      [null, 1, 900003, 'CLIENTE Z', 'ATACADO', 'SAIA', 10, 5, 50, 10, 50, 46337, '110'],
+      [null, null, null, null, null, null, null, null, 'NOVEMBRO', 108, 1030, null, 'PREVISÃO', 200, 2000],
+      [null, null, null, null, null, null, null, null, 'BRAG. PTA', 10, 50, null, null, 0.05, 0.025],
+      [null, null, null, null, null, null, null, null, 'SÃO PAULO', 98, 980],
+      [null, null, 'PREVISÃO 26 a 30/10'],
+      [null, 1, 900004, 'CLIENTE Z', 'ATACADO', 'TOP', 5, 5, 25, 5, 25, 46325, '100'],
+      [null, null, null, null, null, null, null, null, 'OUTUBRO', 5, 25],
+    ];
+    const M = g.PlanilhaFat.semanalDe_(L, 2026);
+    expect(M.map((m) => m.mes)).toEqual(['2026-11', '2026-10']);
+    expect(M[0]).toMatchObject({ nome: 'NOVEMBRO', pecas: 108, valor: 1030, metaPecas: 200, metaValor: 2000 });
+    expect(M[0].faccoes.map((f) => f.nome)).toEqual(['Bragança', 'São Paulo']);
+    expect(M[0].semanas.map((w) => w.titulo)).toEqual(['16 a 19/11', '09 a 13/11']);
+    expect(M[0].semanas[0].itens.map((x) => x.os)).toEqual(['900001', '900002']);
+    expect(M[0].semanas[0].itens[0]).toMatchObject({ qtd: 98, valor: 980, nf: '111', agend: '21/11 E 23/11' });
+    expect(M[0].semanas[0].tot).toEqual({ corte: 150, pedido: 2000, qtd: 98, valor: 980 });
+    expect(M[1].semanas[0].itens[0].os).toBe('900004');
+  });
+  it('link de compartilhamento do SharePoint vira link de download', () => {
+    const g = carregarServidor();
+    expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/:x:/g/personal/a/AbC?e=1')).toBe('https://x-my.sharepoint.com/:x:/g/personal/a/AbC?e=1&download=1');
+    expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC')).toBe('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC');
+  });
+  it('conferência automática só grava depois de ligada', () => {
+    const g = carregarServidor();
+    g.props.set('FATURAMENTO_PLANILHA_URL', 'https://x');
+    expect(g.PlanilhaFat.conferir_([], { usuario: 'Lucca' }, true)).toMatchObject({ feito: false, motivo: 'desligado' });
+  });
+});
