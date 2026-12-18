@@ -453,7 +453,7 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
     chamar(g, 'sync.aplicar', { mud: { Config: { acesso } } }, tok.Lucca);
     expect(chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '1', datas: { corte: '2026-12-01' } }] }, tok.Viviane).codigo).toBe('sem_permissao');
   });
-  it('fim do acabamento (ou data de faturamento até hoje) leva para 19. Faturados e ganha o negócio (16/12)', () => {
+  it('data do faturamento até hoje leva para 19. Faturados e ganha; fim do acabamento só leva para Faturados (16/12 e 18/12)', () => {
     const { g, tok } = logado();
     g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
     const stg = STG.concat([{ Id: 6, Name: '19. Faturados' }]);
@@ -469,7 +469,13 @@ describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (1
       };
       return st; };
     let st = mk('18. Acabamento');
+    // 18/12 13h36 (Lucca): fim do acabamento leva para Faturados, mas só ganha com a Data do Faturamento
     let r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { acabFim: '2026-11-24' } }] }, tok.Lucca);
+    expect(st.patches[0]).toEqual({ StageId: 6 });
+    expect(st.wins).toBe(0);
+    expect(r.dados.itens[0]).toMatchObject({ etapa: '19. Faturados', ganho: false });
+    st = mk('18. Acabamento');
+    r = chamar(g, 'pcp.etapasPloomes', { itens: [{ deal: '9001', datas: { fatData: '2026-11-24' } }] }, tok.Lucca);
     expect(st.patches[0]).toEqual({ StageId: 6 });
     expect(st.wins).toBe(1);
     expect(r.dados.itens[0]).toMatchObject({ ok: true, etapa: '19. Faturados', etapaOrd: 19, ganho: true, status: 2 });
@@ -569,5 +575,27 @@ describe('PCP: Data do Faturamento e Entrega no cliente achadas pelo nome no Plo
     expect(x.entCli).toBe('2026-12-18');
     expect(Math.max(...urls.filter((u) => u.includes('Deals')).map((u) => u.length))).toBeLessThan(2000);
     expect(JSON.parse(g.props.get('PLOOMES_CAMPOS_NOME'))).toMatchObject({ fatData: FAT, entCli: ENT });
+  });
+});
+
+describe('PCP: tentativa automática no Ploomes não se repete (18/12)', () => {
+  it('a mesma tentativa automática para o mesmo card só volta depois de 6 h, e não entra de novo no log', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    let patches = 0;
+    g.fetches.responder = (url, o) => { const u = decodeURIComponent(url);
+      if ((o.method || '').toLowerCase() === 'patch') { patches++; return { code: 200, body: '{}' }; }
+      if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 5, Name: '18. Acabamento' }] }) };
+      if (u.includes('Deals?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 9001, StatusId: 1, Stage: { Name: '18. Acabamento' }, OtherProperties: [] }] }) };
+      return { code: 404, body: '' }; };
+    const it1 = { itens: [{ deal: '9001', datas: { acabIni: '2026-12-10' } }], automatico: 1 };
+    chamar(g, 'pcp.etapasPloomes', it1, tok.Lucca);
+    const p1 = patches;
+    const r2 = chamar(g, 'pcp.etapasPloomes', it1, tok.Lucca);
+    expect(patches).toBe(p1);
+    expect(r2.dados.itens[0]).toMatchObject({ pulado: true });
+    // à mão (sem automatico) sempre vai
+    chamar(g, 'pcp.etapasPloomes', { itens: it1.itens }, tok.Lucca);
+    expect(patches).toBeGreaterThan(p1);
   });
 });

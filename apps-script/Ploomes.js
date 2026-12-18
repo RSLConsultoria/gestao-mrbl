@@ -199,10 +199,11 @@ var Ploomes = {
       Object.keys(PLOOMES_DATAS_ETAPA).forEach(function (k) { var v = String(l[k] || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || (k === 'fatData' && v > hoje)) return;
         if (PLOOMES_DATAS_ETAPA[k] > alvo) { alvo = PLOOMES_DATAS_ETAPA[k]; k0 = k; } });
-      if (!alvo || !(alvo > +l.etapaOrd || alvo === PLOOMES_ETAPA_FATURADOS)) return;
+      var fatOk = /^\d{4}-\d{2}-\d{2}$/.test(String(l.fatData || '').slice(0, 10)) && String(l.fatData).slice(0, 10) <= hoje;
+      if (!alvo || !(alvo > +l.etapaOrd || (alvo === PLOOMES_ETAPA_FATURADOS && fatOk))) return;
       // card em Corte nunca avança sozinho: só fica sinalizado no PCP para cobrar quem tem de mover (pedido do Lucca, 16/12)
       if ((+l.etapaOrd || 0) <= PLOOMES_ETAPA_CORTE) { pendCorte.push(String(l.deal)); return; }
-      var datas = {}; datas[k0] = String(l[k0]).slice(0, 10);
+      var datas = {}; datas[k0] = String(l[k0]).slice(0, 10); if (fatOk) datas.fatData = String(l.fatData).slice(0, 10);
       itens.push({ deal: String(l.deal), datas: datas, salto: alvo - (+l.etapaOrd || 0) });
     });
     // card que o Ploomes recusou (checklist pendente) espera 6 h antes de tentar de novo, para não travar a fila
@@ -450,7 +451,7 @@ acao_('pcp.oficinaPloomes', function (d, s) { return PloomesOficina.gravar(d, s)
 // (até hoje) → 19. Faturados e o negócio é ganho (pedido do Lucca, 16/12). Conclusão da preparação e data de faturamento
 // futura só gravam a data. A etapa muda antes das datas, para uma automação do Ploomes que
 // preencha data ao mudar de etapa não passar por cima do que foi registrado aqui.
-var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 17.5, acabIni: 18, acabFim: 19, fatData: 19 };   // 18/12: a Data do Faturamento (até hoje) leva para Faturados; a Previsão não muda a etapa   // 17.5 = Fila Acabamento
+var PLOOMES_DATAS_ETAPA = { corte: 14, prepIni: 15, prepFim: 15, ppIni: 16, ppFim: 16, inicio: 17, costFim: 17.5, acabIni: 18, acabFim: 19, fatData: 19 };   // 18/12 13h36 (Lucca): fim do acabamento leva para a etapa de faturamento, mas só GANHA com a Data do Faturamento preenchida   // 18/12: a Data do Faturamento (até hoje) leva para Faturados; a Previsão não muda a etapa   // 17.5 = Fila Acabamento
 var PLOOMES_ETAPA_FATURADOS = 19;
 var PLOOMES_ETAPA_CORTE = 14;     // card nesta etapa (ou antes) nunca avança sozinho pelas datas, só é sinalizado
 var PLOOMES_DATAS_EDITAVEIS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'inicio', 'costFim', 'acabIni', 'acabFim', 'prevFat', 'fatData', 'entCli'];
@@ -510,6 +511,13 @@ var PloomesEtapas = {
         if (!C[k]) { semCampo.push(PLOOMES_CAMPOS_POR_NOME[k] || k); return; }
         datas[k] = v; props.push({ FieldKey: C[k], DateTimeValue: v ? v + 'T00:00:00-03:00' : null });
       });
+      // tentativa automática (tela aberta de alguém): a mesma tentativa para o mesmo card só volta depois de 6 h,
+      // venha de qual computador vier (18/12: cada aba que recarregava tentava de novo e enchia o log)
+      if (d.automatico && dealId) {
+        var cacheAuto = CacheService.getScriptCache(), kAuto = 'ploomes:auto:' + dealId + ':' + JSON.stringify(it.datas || {});
+        if (cacheAuto.get(kAuto)) { out.push({ deal: String(dealId), ok: true, pulado: true, datas: {}, erro: '' }); return; }
+        cacheAuto.put(kAuto, '1', 21600);
+      }
       if (dealId && !props.length && semCampo.length) { out.push({ deal: String(dealId), ok: false, datas: {}, erro: 'não achei no Ploomes o campo ' + semCampo.join(', ') }); return; }
       if (!dealId || !props.length) return;
       var res = { deal: String(dealId), ok: true, datas: datas, erro: semCampo.length ? 'não achei no Ploomes o campo ' + semCampo.join(', ') : '' };
@@ -544,7 +552,7 @@ var PloomesEtapas = {
       // confere lendo o card de novo
       var filtro = Object.keys(datas).map(function (k) { return "FieldKey eq '" + C[k] + "'"; }).join(' or ');
       // faturado: depois da etapa e das datas, ganha o negócio (se ainda estiver aberto)
-      if (alvo === PLOOMES_ETAPA_FATURADOS && !res.erroEtapa && +atual.StatusId !== 2) {
+      if (alvo === PLOOMES_ETAPA_FATURADOS && datas.fatData && datas.fatData <= hoje && !res.erroEtapa && +atual.StatusId !== 2) {
         var rw = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + dealId + ')/Win', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave }, payload: '{}' });
         if (rw.getResponseCode() >= 300) {
           res.erroGanho = 'o Ploomes não deixou ganhar o negócio (' + rw.getResponseCode() + ': ' + String(rw.getContentText() || '').slice(0, 160) + ')';
@@ -567,7 +575,7 @@ var PloomesEtapas = {
       Utilities.sleep(300);
     });
     // no acerto automático só entra no log o card que mudou de etapa ou foi ganho (o que o Ploomes recusou volta em pendentes)
-    var feitos = out.filter(function (x) { return x.ok && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
+    var feitos = out.filter(function (x) { return x.ok && !x.pulado && (!auto || (x.etapaPedida && !x.erroEtapa) || (x.ganhoPedido && x.ganho)); });
     // automático (leitura do Ploomes ou acerto feito sozinho pela tela aberta de alguém): no log aparece como "Ploomes" (17/12)
     var sozinho = auto || !!d.automatico, quem = sozinho ? 'Ploomes' : (sess ? sess.usuario : 'Ploomes');
     if (feitos.length) Logs.registrar(quem, 'facp', (auto ? 'Ploomes: etapa acertada pelas datas do card (' : sozinho ? 'Ploomes: datas das etapas gravadas automaticamente (' : 'Ploomes: datas das etapas gravadas (') + feitos.map(function (x) { return x.deal + ': ' + Object.keys(x.datas).map(function (k) { return k + ' ' + (x.datas[k] || 'apagada'); }).join(', ') + (x.etapaPedida && !x.erroEtapa ? ' → ' + x.etapaPedida : '') + (x.ganhoPedido && x.ganho ? ', ganho' : ''); }).join('; ') + ')');

@@ -81,7 +81,7 @@ describe('PCP: Data do faturamento no card da OS vai para o Ploomes (18/12)', ()
     expect(src).toMatch(/const FPE_DATAS = \[[^\]]*'fatData', 'entCli'\]/);
     expect(src).toMatch(/inp\('fatData', 'Data do faturamento'\)/);
     expect(src).toMatch(/datas: \{ fatData: data \}/);
-    expect(src).toMatch(/datas: fim \? \{ acabFim: fim \} : \{ fatData: fat \}/);
+    expect(src).toMatch(/if \(fat\) dt.fatData = fat;/);
     expect(src).not.toMatch(/datas: \{ prevFat: data \}/);
   });
 });

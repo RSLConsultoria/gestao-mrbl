@@ -1799,19 +1799,22 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     const s = ctx.getS(); if (!s.pcp || !(s.pcpPlo || []).length) return;
     const itens = [], quem = {};
     (s.pcpPlo || []).forEach((d) => { const k = String(d.deal || ''); if (!k || +d.status !== 1 || +d.etapaOrd < 14 || faturadoTentou[k]) return;
-      const fim = /^\d{4}-\d{2}-\d{2}$/.test(d.acabFim || '') ? d.acabFim : '', fat = /^\d{4}-\d{2}-\d{2}$/.test(d.fatData || '') && d.fatData <= HOJE ? d.fatData : '';
+      // 18/12 (Lucca): fim do acabamento leva para a etapa de faturamento; o negócio só é ganho com a Data do Faturamento
+      const fim = /^\d{4}-\d{2}-\d{2}$/.test(d.acabFim || '') && +d.etapaOrd < 19 ? d.acabFim : '', fat = /^\d{4}-\d{2}-\d{2}$/.test(d.fatData || '') && d.fatData <= HOJE ? d.fatData : '';
       if (!fim && !fat) return;
-      faturadoTentou[k] = 1; quem[k] = { its: (s.facp || []).filter((p) => String(p.deal || '') === k), por: fim ? 'fim do acabamento ' + dmy(fim) : 'faturamento ' + dmy(fat), os: d.os };
-      itens.push({ deal: k, datas: fim ? { acabFim: fim } : { fatData: fat } }); });
+      faturadoTentou[k] = 1; quem[k] = { its: (s.facp || []).filter((p) => String(p.deal || '') === k), por: fat ? 'faturamento ' + dmy(fat) : 'fim do acabamento ' + dmy(fim), os: d.os, fat: !!fat };
+      const dt = {}; if (fim) dt.acabFim = fim; if (fat) dt.fatData = fat;
+      itens.push({ deal: k, datas: dt }); });
     if (!itens.length) return;
     itens.slice(0, 20).forEach((it) => { ploMudLocal[it.deal] = Date.now(); });
     setTimeout(() => ctx.api.chamar('pcp.etapasPloomes', { itens: itens.slice(0, 20), automatico: 1 }).then((r) => { // automático: no log aparece como Ploomes
       const foram = [], ruins = [];
       (r.itens || []).forEach((x) => { const row = (ctx.getS().pcpPlo || []).find((y) => String(y.deal) === String(x.deal)), q = quem[String(x.deal)] || { its: [] };
         if (row) { Object.keys(x.datas || {}).forEach((k) => { row[k] = x.datas[k]; }); if (x.etapa) { row.etapa = x.etapa; row.etapaOrd = x.etapaOrd; } if (x.status) row.status = x.status; }
-        if (x.ganho && !x.erroEtapa) foram.push({ x, q }); else if (!x.ficaCorte) ruins.push('OS ' + (q.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
-      if (foram.length) act(foram.length === 1 ? 'OS ' + foram[0].q.os + ': card foi para Faturados e o negócio foi ganho no Ploomes.' : foram.length + ' cards foram para Faturados e ganhos no Ploomes.', () => {
-        foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + ' e o negócio foi ganho (' + q.por + ')'))); });
+        if (x.pulado) return;
+        if (!x.erroEtapa && (x.ganho || (!q.fat && +x.etapaOrd >= 19))) foram.push({ x, q }); else if (!x.ficaCorte) ruins.push('OS ' + (q.os || x.deal) + ' (' + (x.erroEtapa || x.erroGanho || x.erro || 'o card continuou em ' + (x.etapa || '?')) + ')'); });
+      if (foram.length) act(foram.length === 1 ? 'OS ' + foram[0].q.os + ': card foi para Faturados no Ploomes' + (foram[0].x.ganho ? ' e o negócio foi ganho.' : ' (espera a data do faturamento para ganhar).') : foram.length + ' cards foram para Faturados no Ploomes.', () => {
+        foram.forEach(({ x, q }) => q.its.forEach((p) => cpLog(p, 'Ploomes: card foi para ' + x.etapa + (x.ganho ? ' e o negócio foi ganho' : ' (ganha quando tiver a data do faturamento)') + ' (' + q.por + ')'))); });
       if (ruins.length) toast('Não consegui levar para Faturados no Ploomes: ' + ruins.join('; '), false);
       if (view.tela === 'facp') render();
     }).catch((err) => toast('Não consegui mudar a etapa no Ploomes: ' + ((err && err.message) || err), false)), 0);
@@ -1945,7 +1948,7 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     return '<div class="fpe-dts">' + col('Corte', inp('corte', 'Data do corte')) + col('Preparação', inp('prepIni', 'Início') + inp('prepFim', 'Conclusão')) +
       col('Costura', '<div class="ffv"><span>Início</span><small class="fpe-mut">= chegou na assessoria</small></div>' + inp('costFim', 'Conclusão')) +
       col('Acabamento', inp('acabIni', 'Início') + inp('acabFim', 'Conclusão')) + col('Faturamento', inp('prevFat', 'Previsão') + inp('fatData', 'Data do faturamento') + inp('entCli', 'Entrega no cliente')) + '</div>' +
-      '<p class="cphint">Ao salvar, as datas vão para o card do Ploomes e o card anda para a etapa que elas indicam (só para frente): data do corte → Corte; início da preparação → Preparação 1; chegou na assessoria → Costura; conclusão da costura ou início do acabamento → Acabamento; fim do acabamento ou data do faturamento (até hoje) → 19. Faturados e o negócio é ganho. A previsão de faturamento e a entrega no cliente só gravam a data.</p>';
+      '<p class="cphint">Ao salvar, as datas vão para o card do Ploomes e o card anda para a etapa que elas indicam (só para frente): data do corte → Corte; início da preparação → Preparação 1; chegou na assessoria → Costura; conclusão da costura ou início do acabamento → Acabamento; fim do acabamento → 19. Faturados; o negócio só é ganho com a data do faturamento (até hoje). A previsão de faturamento e a entrega no cliente só gravam a data.</p>';
   }
   const fpeBarra = () => '<div class="fpe-bar"><button type="button" class="btn" data-fpe="sair">Descartar</button><button type="button" class="btn y" data-fpe="salvar">Salvar alterações</button></div>';
   function fpeSalvar(){
