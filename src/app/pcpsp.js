@@ -1959,9 +1959,19 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
     if (mudaAc && p.acordada && !por) return cpErr('Escolha se a mudança da data acordada foi por conta da assessoria ou da Stoffa.');
     if (mudaAc && p.acordada && !acObs) return cpErr('Escreva por que a data acordada mudou.');
     if (!acord && p.acordada) return cpErr('A data acordada não pode ficar vazia.');
+    // data digitada pela metade (ex.: 18/12 sem o ano): o navegador devolve vazio, e isso apagava a data no Ploomes (OS 1972922, 18/12)
+    const rotulo = (e) => { const l = e && e.closest('label'); const sp = l && l.querySelector('span'); const col = e && e.closest('.fpe-col'); return (col && col.querySelector('b') ? col.querySelector('b').textContent + ' · ' : '') + (sp ? sp.textContent : 'data'); };
+    const ruim = ['fpe_saida2', 'fpe_acord2'].concat(FPE_DATAS.map((k) => 'fpeD_' + k)).map(g).find((e) => e && e.validity && e.validity.badInput);
+    if (ruim) { ruim.focus(); return cpErr('A data em "' + rotulo(ruim) + '" está incompleta. Complete dia, mês e ano, ou apague o campo inteiro.'); }
     const datas = {};
     if (d) FPE_DATAS.forEach((k) => { const e = g('fpeD_' + k); if (!e) return; const v = e.value || ''; if (v !== (d[k] || '')) datas[k] = v; });
     if (saida !== (p.saida || '')) datas.inicio = saida;
+    // apagar uma data que já existia só com confirmação: o primeiro Salvar avisa o que vai ser apagado, o segundo confirma
+    const nomesAp = { corte: 'data do corte', prepIni: 'início da preparação', prepFim: 'conclusão da preparação', inicio: 'chegada na assessoria', costFim: 'conclusão da costura', acabIni: 'início do acabamento', acabFim: 'conclusão do acabamento', prevFat: 'previsão de faturamento' };
+    const apaga = Object.keys(datas).filter((k) => !datas[k] && (k === 'inicio' ? p.saida : d && d[k])).map((k) => nomesAp[k] + ' (' + dmy(k === 'inicio' ? p.saida : d[k]) + ')');
+    const sigAp = p.id + '|' + apaga.join('|');
+    if (apaga.length && view.fpeApaga !== sigAp) { view.fpeApaga = sigAp; return cpErr('Você está apagando ' + apaga.join(', ') + ', também no Ploomes. Se é isso mesmo, clique em Salvar alterações de novo.'); }
+    view.fpeApaga = null;
     const r2m = (v) => (v == null ? null : Math.round(v * 100) / 100), mudaMo = r2m(mo) !== r2m(p.mo == null ? null : +p.mo);
     if (!mudaMo && !mudaAc && !Object.keys(datas).length) { view.fpeEd = null; render(); return; }
     if (Object.keys(datas).length && !deal) return cpErr('Esta OS não tem card no Ploomes; as datas das etapas não têm para onde ir.');
@@ -1997,8 +2007,8 @@ document.addEventListener('keydown', (e) => { if (!document.getElementById('cpAv
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-fpe]'); if (!b) return; e.stopPropagation(); e.preventDefault();
     const a = b.dataset.fpe;
-    if (a === 'editar') { view.fpeEd = view.facpEd && view.facpEd.id; render(); return; }
-    if (a === 'sair') { view.fpeEd = null; render(); return; }
+    if (a === 'editar') { view.fpeEd = view.facpEd && view.facpEd.id; view.fpeApaga = null; render(); return; }
+    if (a === 'sair') { view.fpeEd = null; view.fpeApaga = null; render(); return; }
     if (a === 'salvar') fpeSalvar(); }, true);
   // =====================================================================
   // Cadastro de oficinas (pedido do Lucca, 14/12): contato, telefones, e-mail, endereço e observações de cada oficina.
