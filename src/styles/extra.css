@@ -142,3 +142,11 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 .sem-wh .grow{flex:1}
 .sem-t th{color:#1b2330}
 .sem-t tfoot td{font-weight:700;border-bottom:0;background:#F7F8FB}
+
+/* Fichas de acabamento: modal de carregamento e conferência */
+.fx-mb .carregando{margin:4px 0 8px}
+.fx-mb p{margin:0 0 10px}
+.fx-t{font-size:13px}
+.fx-l{margin:4px 0 0 18px;font-size:13px}
+.fx-al{background:#FFF6DB;border:1px solid #E9CF7A;border-radius:8px;padding:10px 12px;margin:0 0 12px;color:#5c3b00}
+.fx-mf{display:flex;justify-content:flex-end;margin-top:14px}

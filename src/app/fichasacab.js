@@ -271,9 +271,9 @@ const CSS = `
   .rs-cab { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding-bottom: 1.5mm; margin-bottom: 3mm; }
   .rs-tit { font-size: 15pt; font-weight: 800; letter-spacing: .04em; }
   .rs-per { font-size: 13pt; font-weight: 800; }
-  .rs-tb { width: 100%; border-collapse: collapse; font-size: calc(10.5pt * var(--rs)); }
-  .rs-tb th { background: #dcdcdc; border: 1px solid #000; padding: calc(1.2mm * var(--rs)) 1.5mm; font-weight: 800; white-space: nowrap; }
-  .rs-tb td { border: 1px solid #777; padding: calc(.9mm * var(--rs)) 1.5mm; text-align: center; white-space: nowrap; }
+  .rs-tb { width: 100%; max-width: 100%; border-collapse: collapse; font-size: calc(10.5pt * var(--rs)); }
+  .rs-tb th { background: #dcdcdc; border: 1px solid #000; padding: calc(1.2mm * var(--rs)) calc(1.5mm * var(--rs)); font-weight: 800; white-space: nowrap; }
+  .rs-tb td { border: 1px solid #777; padding: calc(.9mm * var(--rs)) calc(1.5mm * var(--rs)); text-align: center; white-space: nowrap; }
   .rs-tb td.d { white-space: normal; font-weight: 700; }
   .rs-tb td.b { font-weight: 700; }
   .rs-tb td.n, .rs-tb td.m { text-align: right; white-space: nowrap; }
@@ -310,8 +310,11 @@ const AJUSTE = `<script>function fxAjuste(){try{
     p.setAttribute('data-fs', ok===null?'0.4+zoom':ok.toFixed(3));
   });
   document.querySelectorAll('.rs-page').forEach(function(p){
+    // cabe na folha: altura de 1 folha E a tabela dentro da largura (no Windows o Arial é mais largo e a tabela vazava)
+    var t=p.querySelector('.rs-tb'), LARG=p.clientWidth-16*MM;
+    function cabe(){return p.scrollHeight<=ALVO && (!t || t.offsetWidth<=LARG+1);}
     var v=1; p.style.setProperty('--rs',v);
-    while(p.scrollHeight>ALVO && v>0.5){v-=0.04; p.style.setProperty('--rs',v.toFixed(2));}
+    while(!cabe() && v>0.5){v-=0.02; p.style.setProperty('--rs',v.toFixed(2));}
   });
 }catch(e){} window.__fxPronto=true; var b=document.getElementById('salvar'); if(b){b.disabled=false;b.textContent='Salvar PDF';}}
 if(document.readyState==='complete'){fxAjuste();}else{window.addEventListener('load',fxAjuste);}</script>`;

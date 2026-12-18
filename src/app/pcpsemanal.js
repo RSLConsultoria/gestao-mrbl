@@ -2,7 +2,7 @@
 // "um espelho do semanal… por hora nada será preenchido pelo sistema… a semana e o mês no sistema, sendo um espelho
 // do SharePoint"). Só leitura: o servidor baixa a planilha (pcp.semanalPlanilha, cache de 10 min) e a tela mostra os
 // meses e as semanas como estão lá. Quem altera é a planilha.
-import { htmlFichas } from './fichasacab.js';
+import { htmlFichas, conferir, nomeArquivo } from './fichasacab.js';
 export const SEMSP_TELAS = ['semsp'];
 export const SEMSP_TITULO = { semsp: 'Semanal' };
 
@@ -36,7 +36,7 @@ export function criarPcpSemanal({ view, esc, api, render, toast, money, num }) {
     if (!dados) {
       if (!lendo && !erro) ler(false);
       app.innerHTML = cab('Espelho da planilha de faturamento do SharePoint') + (erro
-        ? '<section class="panel" style="padding:16px;margin-top:12px"><p><b>Não consegui ler a planilha do SharePoint.</b></p><p class="muted">' + esc(erro) + '</p><button type="button" class="btn" data-sem="ler">Tentar de novo</button></section>'
+        ? '<section class="panel" style="padding:16px;margin-top:12px"><p><b>Não consegui ler a planilha do SharePoint.</b></p><p class="mut">' + esc(erro) + '</p><button type="button" class="btn" data-sem="ler">Tentar de novo</button></section>'
         : '<div class="carregando" role="status" aria-live="polite"><span class="carr-sp"></span>Lendo a planilha de faturamento no SharePoint…</div>');
       return;
     }
@@ -92,31 +92,73 @@ export function criarPcpSemanal({ view, esc, api, render, toast, money, num }) {
     F().q = e.target.value; const pos = e.target.selectionStart; render();
     const el = document.querySelector('[data-sem="q"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (er) { /* ok */ } }
   });
-  // Fichas de acabamento (PDF): abre a janela já no clique (senão o navegador bloqueia), busca os dados no servidor e
-  // monta as páginas lá; o botão "Salvar PDF" da janela abre o Imprimir (Destino: Salvar como PDF).
-  let gerando = false;
+  // Fichas de acabamento (PDF) (pedido do Lucca, 18/12: "em vez de outra guia, pode ser um modal escrito carregando"):
+  // modal na própria tela enquanto busca; as páginas são montadas num quadro escondido e "Salvar PDF" abre o Imprimir
+  // dele (Destino: Salvar como PDF). O título da página vira o nome do arquivo enquanto o Imprimir está aberto.
+  let gerando = null;
+  const X = '<button type="button" class="mx" data-fx="fechar" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+  function fxModal(titulo, corpo, rodape){
+    let m = document.getElementById('fxModal');
+    if (!m) { m = document.createElement('div'); m.id = 'fxModal'; m.className = 'modal-bg'; document.body.appendChild(m); }
+    m.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fxT"><div class="mh"><h2 id="fxT">' + titulo + '</h2>' + X + '</div><div class="fbody fx-mb">' + corpo +
+      (rodape ? '<div class="fx-mf">' + rodape + '</div>' : '') + '</div></div>';
+  }
+  function fxFechar(){
+    const m = document.getElementById('fxModal'); if (m) m.remove();
+    const f = document.getElementById('fxQuadro'); if (f) f.remove();
+    if (gerando) gerando.cancelado = true; gerando = null;
+  }
   function fichas(ano, semana){
     if (gerando) return;
-    const w = window.open('', '_blank');
-    if (!w) { toast('O navegador bloqueou a janela das fichas. Libere as janelas deste site e clique de novo.', false); return; }
-    w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Fichas de acabamento</title><body style="font:15px Arial,sans-serif;padding:24px;color:#102574">' +
-      '<b>Fichas de acabamento — semana ' + esc(semana) + '</b><p>Buscando as OS no Ploomes e a previsão de entrega na planilha… pode levar até 1 minuto.</p></body>');
-    gerando = true;
+    const job = gerando = { cancelado: false }, t0 = Date.now();
+    const tit = 'Fichas de acabamento — semana ' + esc(semana);
+    fxModal(tit, '<div class="carregando" role="status" aria-live="polite"><span class="carr-sp"></span>Carregando… buscando as OS no Ploomes e a previsão de entrega na planilha.</div><p class="mut fx-t">Pode levar até 1 minuto. <span id="fxSeg"></span></p>');
+    const tick = setInterval(() => { const el = document.getElementById('fxSeg'); if (!el || job.cancelado) { clearInterval(tick); return; } el.textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
     api.chamar('pcp.fichasAcabamento', { ano, semana }).then((r) => {
-      gerando = false;
-      if (w.closed) return;
+      clearInterval(tick); if (job.cancelado) return;
+      const pr = r.problemas || {};
       if (!r.grupos || !r.grupos.length) {
-        const pr = r.problemas || {};
-        w.document.body.innerHTML = '<b>Nenhuma ficha gerada</b><p>Nenhuma OS da semana ' + esc(semana) + ' foi encontrada no funil Produção.</p><ul>' +
-          [].concat(pr.naoAchadas || [], pr.erros || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+        gerando = null;
+        fxModal(tit, '<p><b>Nenhuma ficha gerada:</b> nenhuma OS da semana foi encontrada no funil Produção.</p><ul class="fx-l">' +
+          [].concat(pr.naoAchadas || [], pr.erros || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>');
         return;
       }
-      w.document.open(); w.document.write(htmlFichas(r)); w.document.close();
+      const c = conferir(r), n = r.grupos.length;
+      const info = '<p><b>' + n + (n === 1 ? ' ficha' : ' fichas') + '</b> (' + r.totalOs + ' OS na planilha, uma ficha por referência) + 2 páginas de resumo.</p>' +
+        (c.pre.length ? '<p class="mut">Pré-produção sem ficha própria (mesma referência de outra OS): ' + esc(c.pre.join(', ')) + '</p>' : '') +
+        (c.avisos.length ? '<div class="fx-al"><b>Conferir</b><ul class="fx-l">' + c.avisos.map((a) => '<li>' + esc(a) + '</li>').join('') + '</ul></div>' : '') +
+        '<p class="mut fx-t">No Imprimir, em <b>Destino</b>, escolha <b>Salvar como PDF</b>.</p>';
+      fxModal(tit, info, '<button type="button" class="btn pri" data-fx="salvar" disabled>Preparando as páginas…</button>');
+      // quadro escondido com as páginas (o ajuste para caber em 1 folha roda lá, depois de as fotos carregarem)
+      const f = document.createElement('iframe'); f.id = 'fxQuadro'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:900px;border:0';
+      document.body.appendChild(f);
+      const doc = f.contentWindow.document; doc.open(); doc.write(htmlFichas(r)); doc.close();
+      job.nome = nomeArquivo(r);
+      const pronto = setInterval(() => {
+        if (job.cancelado) { clearInterval(pronto); return; }
+        if (!f.contentWindow || !f.contentWindow.__fxPronto) return;
+        clearInterval(pronto);
+        const b = document.querySelector('[data-fx="salvar"]'); if (b) { b.disabled = false; b.textContent = 'Salvar PDF'; }
+      }, 300);
     }).catch((e) => {
-      gerando = false;
-      if (!w.closed) w.document.body.innerHTML = '<b>Não consegui gerar as fichas</b><p>' + esc((e && e.message) || String(e)) + '</p>';
+      clearInterval(tick); if (job.cancelado) return; gerando = null;
+      fxModal(tit, '<p><b>Não consegui gerar as fichas.</b></p><p class="mut">' + esc((e && e.message) || String(e)) + '</p>');
     });
   }
+  function fxSalvar(){
+    const f = document.getElementById('fxQuadro'); if (!f || !gerando) return;
+    const antes = document.title; document.title = gerando.nome;
+    const volta = () => { document.title = antes; window.removeEventListener('afterprint', volta); };
+    window.addEventListener('afterprint', volta); setTimeout(volta, 60000);
+    f.contentWindow.focus(); f.contentWindow.print();
+  }
+  document.addEventListener('click', (e) => {
+    const x = e.target.closest && e.target.closest('[data-fx]');
+    if (x) { if (x.dataset.fx === 'fechar') fxFechar(); else if (x.dataset.fx === 'salvar') fxSalvar(); return; }
+    if (e.target && e.target.id === 'fxModal') fxFechar();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('fxModal')) fxFechar(); });
   document.addEventListener('click', (e) => {
     const f = e.target.closest && e.target.closest('[data-sem="fichas"]');
     if (f && view.tela === 'semsp') { fichas(+f.dataset.ano, f.dataset.w); return; }
