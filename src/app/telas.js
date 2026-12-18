@@ -2903,7 +2903,8 @@ export function iniciarTelas({ dados, api, sync, aoSair }) {
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest && e.target.closest('#calHost')) return;
     const t = e.target.closest && e.target.closest('input[type=date]');
-    if (t && !t.disabled) { e.preventDefault(); t.focus({ preventScroll: true }); openCal(t, { commit: t.matches(COMMIT_DATE) }); return; }
+    // campo vazio: começa pelo dia. Campo preenchido: o clique cai na parte clicada (dia, mês ou ano), para corrigir o ano direto
+    if (t && !t.disabled) { if (!t.value) { e.preventDefault(); t.focus({ preventScroll: true }); } openCal(t, { commit: t.matches(COMMIT_DATE) }); return; }
     if (cal) closeCal();
   }, true);
   // só o calendário do sistema: o do navegador não abre (clique, Alt+↓ ou espaço)
