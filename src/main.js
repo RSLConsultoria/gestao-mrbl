@@ -1,3 +1,4 @@
+/* global __BUILD__ */
 import { cacheLimpar } from './app/cache-local.js';
 import './styles/app.css';
 import './styles/extra.css';
@@ -14,6 +15,7 @@ import { montarLogin } from './ui/login.js';
 import { iniciarTelas } from './app/telas.js';
 import { criarSincronizador } from './app/sync.js';
 import { iniciarVersaoApp } from './app/versao-app.js';
+import { versaoApp } from './versao.js';
 
 const URL_API = import.meta.env.VITE_API_URL;
 const app = document.getElementById('app');
@@ -62,6 +64,9 @@ window.addEventListener('storage', (e) => {
   if (e.key !== 'mrbl-sessao' || !e.newValue || !api.expirou()) return;
   if (api.sessao()) location.reload();
 });
+
+// Número da versão no rodapé do menu (src/versao.js)
+{ const el = document.getElementById('versaoApp'), v = versaoApp(typeof __BUILD__ !== 'undefined' ? __BUILD__ : null); if (el) { el.textContent = v.texto; el.title = v.detalhe; } }
 
 // Versão nova publicada: a página recarrega sozinha quando a pessoa não está no meio de algo (app/versao-app.js).
 iniciarVersaoApp({ salvando: () => pendentes > 0, avisar: (t) => aviso(t) });

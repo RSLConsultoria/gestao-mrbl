@@ -46,7 +46,7 @@ var Deploy = {
       Deploy.api_('put', '/content', { files: files });
       var v = Deploy.api_('post', '/versions', { description: sha.slice(0, 7) });
       Deploy.api_('put', '/deployments/' + implantacao, { deploymentConfig: { scriptId: ScriptApp.getScriptId(), versionNumber: v.versionNumber, manifestFileName: 'appsscript', description: sha.slice(0, 7) } });
-      Logs.registrar('GitHub', 'deploy', 'Servidor atualizado para o commit ' + sha.slice(0, 7) + ' (versão ' + v.versionNumber + ')');
+      Logs.registrar('GitHub', 'deploy', 'Servidor atualizado para o commit ' + sha.slice(0, 7) + ' (implantação nº ' + v.versionNumber + ' do Apps Script)');
       return { versao: v.versionNumber, arquivos: files.length };
     } finally { trava.releaseLock(); }
   }

@@ -22,7 +22,12 @@ export function iniciarVersaoApp({ salvando = () => false, avisar = () => {}, in
   const atual = arquivoDoSistema(Array.from(document.scripts).map((s) => s.src).join(' '));
   // depois de recarregar por versão nova: avisa e tira o "?v=" do endereço
   try {
-    if (sessionStorage.getItem(MARCA)) { sessionStorage.removeItem(MARCA); setTimeout(() => avisar('O sistema foi atualizado para a versão nova.'), 1500); }
+    if (sessionStorage.getItem(MARCA)) {
+      sessionStorage.removeItem(MARCA);
+      // espera a tela montar (até 20 s) para o aviso não aparecer sobre a tela ainda vazia
+      let n = 0; const t = setInterval(() => { const ok = (document.getElementById('topTitle') || {}).textContent || document.getElementById('loginForm');
+        if (ok || ++n > 40) { clearInterval(t); avisar('O sistema foi atualizado para a versão nova.'); } }, 500);
+    }
   } catch (e) { /* navegador sem sessionStorage */ }
   if (/[?&]v=\d+/.test(location.search)) {
     try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) { /* ok */ }
