@@ -2,6 +2,7 @@
 // "um espelho do semanal… por hora nada será preenchido pelo sistema… a semana e o mês no sistema, sendo um espelho
 // do SharePoint"). Só leitura: o servidor baixa a planilha (pcp.semanalPlanilha, cache de 10 min) e a tela mostra os
 // meses e as semanas como estão lá. Quem altera é a planilha.
+import { htmlFichas } from './fichasacab.js';
 export const SEMSP_TELAS = ['semsp'];
 export const SEMSP_TITULO = { semsp: 'Semanal' };
 
@@ -16,8 +17,15 @@ export function criarPcpSemanal({ view, esc, api, render, toast, money, num }) {
 
   function ler(forcar){
     if (lendo) return; lendo = true; erro = '';
-    api.chamar('pcp.semanalPlanilha', { forcar: !!forcar }).then((r) => { dados = r; lendo = false; if (view.tela === 'semsp') render(); })
-      .catch((e) => { lendo = false; erro = (e && e.message) || String(e); if (view.tela === 'semsp') render(); });
+    api.chamar('pcp.semanalPlanilha', { forcar: !!forcar }).then((r) => {
+      dados = r; lendo = false; if (view.tela === 'semsp') render();
+      // na leitura pedida pelo botão, avisa o resultado (antes não aparecia nada quando a planilha não tinha mudado)
+      if (forcar) toast('Planilha lida às ' + String(r.lidoEm || '').slice(11, 16) + '. O que aparece aqui é a última versão salva no SharePoint.', false);
+    }).catch((e) => {
+      lendo = false; erro = (e && e.message) || String(e);
+      if (dados) { toast('Não consegui ler a planilha de novo: ' + erro, false); erro = ''; }
+      if (view.tela === 'semsp') render();
+    });
   }
 
   function cab(sub){
@@ -51,12 +59,25 @@ export function criarPcpSemanal({ view, esc, api, render, toast, money, num }) {
     const q = norm(f.q).trim();
     const sems = (M.semanas || []).map((w) => ({ w, its: q ? w.itens.filter((x) => norm([x.os, x.marca, x.desc, x.tipo, x.nf, x.oficina].join(' ')).includes(q)) : w.itens })).filter((x) => !q || x.its.length);
     if (!sems.length) h += '<section class="panel" style="padding:16px">' + (q ? 'Nada com essa busca neste mês.' : 'Nenhuma semana neste mês na planilha.') + '</section>';
+    // colunas na ordem da planilha (B..P); a cor de cada célula vem da planilha (fonte e fundo)
+    const COLS = [[2, 'BP'], [3, 'OS'], [4, 'Marca'], [5, 'Tipo'], [6, 'Descrição do produto'], [7, 'Corte real', 'r'], [8, 'Valor unitário', 'r'], [9, 'Fat. pedido', 'r'],
+      [10, 'Qtd faturada', 'r'], [11, 'Faturado', 'r'], [12, 'Data fat.'], [13, 'NF'], [14, 'Data agend.'], [15, 'Data emb.'], [16, 'Oficina']];
+    const val = (x, c) => (c === 2 ? esc(x.bp) : c === 3 ? esc(x.os) : c === 4 ? esc(x.marca) : c === 5 ? esc(x.tipo) : c === 6 ? esc(x.desc) : c === 7 ? int(x.corte)
+      : c === 8 ? (x.vUnit != null ? din(x.vUnit) : '') : c === 9 ? din(x.pedido) : c === 10 ? int(x.qtd) : c === 11 ? (+x.valor ? din(x.valor) : '') : c === 12 ? dm(x.data)
+      : c === 13 ? esc(x.nf) : c === 14 ? dm(x.agend) : c === 15 ? dm(x.emb) : esc(x.oficina));
+    const cor = (cs, c) => { const k = cs && cs[c]; return k ? ' style="' + (k[0] ? 'color:#' + k[0] + ';' : '') + (k[1] ? 'background:#' + k[1] : '') + '"' : ''; };
     sems.forEach(({ w, its }) => {
       const t = w.tot || {}, fat = its.filter((x) => +x.qtd > 0).length;
-      h += '<section class="panel sem-w"><div class="sem-wh"><h2>Semana ' + esc(w.titulo || '') + '</h2><small>' + its.length + ' linhas · ' + fat + ' faturadas · pedido ' + din(t.pedido) + ' · faturado ' + din(t.valor) + ' (' + int(t.qtd) + ' pç)' + (t.pedido > 0 ? ' · ' + pct(t.valor, t.pedido) + ' do pedido' : '') + '</small></div>' +
-        '<div class="pscroll"><table class="sem-t"><thead><tr><th>OS</th><th>Marca</th><th>Tipo</th><th>Descrição</th><th class="r">Corte real</th><th class="r">Valor un.</th><th class="r">Fat. pedido</th><th class="r">Qtd faturada</th><th class="r">Faturado</th><th>Data fat.</th><th>NF</th><th>Agend.</th><th>Oficina</th></tr></thead><tbody>' +
-        its.map((x) => '<tr class="' + (+x.qtd > 0 ? 'ok' : 'pend') + '"><td class="num">' + esc(x.os) + '</td><td>' + esc(x.marca) + '</td><td>' + esc(x.tipo) + '</td><td>' + esc(x.desc) + (+x.qtd > 0 ? '' : ' <span class="chip c-open">a faturar</span>') + '</td><td class="r num">' + int(x.corte) + '</td><td class="r num">' + (x.vUnit != null ? esc(num(x.vUnit)) : '') + '</td><td class="r num">' + din(x.pedido) + '</td><td class="r num">' + int(x.qtd) + '</td><td class="r num">' + (+x.valor ? din(x.valor) : '') + '</td><td class="num">' + dm(x.data) + '</td><td class="num">' + esc(x.nf) + '</td><td class="num">' + dm(x.agend) + '</td><td>' + esc(x.oficina) + '</td></tr>').join('') +
-        '</tbody><tfoot><tr><td colspan="4"><b>Total da semana</b></td><td class="r num">' + int(t.corte) + '</td><td></td><td class="r num">' + din(t.pedido) + '</td><td class="r num">' + int(t.qtd) + '</td><td class="r num">' + din(t.valor) + '</td><td colspan="4"></td></tr></tfoot></table></div></section>';
+      let corpo = '';
+      its.forEach((x) => {
+        // linha em branco da planilha = outro local de produção: repete o espaçamento (só sem busca)
+        if (!q) for (let g = 0; g < (+x.gap || 0); g++) corpo += '<tr class="sep"><td colspan="' + COLS.length + '"></td></tr>';
+        corpo += '<tr>' + COLS.map(([c, , r]) => '<td class="' + (r ? 'r num' : c === 6 || c === 4 || c === 5 || c === 16 ? '' : 'num') + (c === 6 ? ' d' : '') + '"' + cor(x.cores, c) + '>' + val(x, c) + '</td>').join('') + '</tr>';
+      });
+      h += '<section class="panel sem-w"><div class="sem-wh"><h2>Semana ' + esc(w.titulo || '') + '</h2><small>' + its.length + ' linhas · ' + fat + ' faturadas · pedido ' + din(t.pedido) + ' · faturado ' + din(t.valor) + ' (' + int(t.qtd) + ' pç)' + (t.pedido > 0 ? ' · ' + pct(t.valor, t.pedido) + ' do pedido' : '') + '</small>' +
+        '<span class="grow"></span><button type="button" class="btn" data-sem="fichas" data-ano="' + A.ano + '" data-w="' + esc(w.titulo || '') + '">Fichas de acabamento (PDF)</button></div>' +
+        '<div class="pscroll"><table class="sem-t"><thead><tr>' + COLS.map(([c, n, r]) => '<th' + (r ? ' class="r"' : '') + cor(w.cab, c) + '>' + n + '</th>').join('') + '</tr></thead><tbody>' + corpo +
+        '</tbody><tfoot><tr><td colspan="5"><b>Total da semana</b></td><td class="r num">' + int(t.corte) + '</td><td></td><td class="r num">' + din(t.pedido) + '</td><td class="r num">' + int(t.qtd) + '</td><td class="r num">' + din(t.valor) + '</td><td colspan="5"></td></tr></tfoot></table></div></section>';
     });
     app.innerHTML = h;
   }
@@ -71,9 +92,36 @@ export function criarPcpSemanal({ view, esc, api, render, toast, money, num }) {
     F().q = e.target.value; const pos = e.target.selectionStart; render();
     const el = document.querySelector('[data-sem="q"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (er) { /* ok */ } }
   });
+  // Fichas de acabamento (PDF): abre a janela já no clique (senão o navegador bloqueia), busca os dados no servidor e
+  // monta as páginas lá; o botão "Salvar PDF" da janela abre o Imprimir (Destino: Salvar como PDF).
+  let gerando = false;
+  function fichas(ano, semana){
+    if (gerando) return;
+    const w = window.open('', '_blank');
+    if (!w) { toast('O navegador bloqueou a janela das fichas. Libere as janelas deste site e clique de novo.', false); return; }
+    w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Fichas de acabamento</title><body style="font:15px Arial,sans-serif;padding:24px;color:#102574">' +
+      '<b>Fichas de acabamento — semana ' + esc(semana) + '</b><p>Buscando as OS no Ploomes e a previsão de entrega na planilha… pode levar até 1 minuto.</p></body>');
+    gerando = true;
+    api.chamar('pcp.fichasAcabamento', { ano, semana }).then((r) => {
+      gerando = false;
+      if (w.closed) return;
+      if (!r.grupos || !r.grupos.length) {
+        const pr = r.problemas || {};
+        w.document.body.innerHTML = '<b>Nenhuma ficha gerada</b><p>Nenhuma OS da semana ' + esc(semana) + ' foi encontrada no funil Produção.</p><ul>' +
+          [].concat(pr.naoAchadas || [], pr.erros || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+        return;
+      }
+      w.document.open(); w.document.write(htmlFichas(r)); w.document.close();
+    }).catch((e) => {
+      gerando = false;
+      if (!w.closed) w.document.body.innerHTML = '<b>Não consegui gerar as fichas</b><p>' + esc((e && e.message) || String(e)) + '</p>';
+    });
+  }
   document.addEventListener('click', (e) => {
+    const f = e.target.closest && e.target.closest('[data-sem="fichas"]');
+    if (f && view.tela === 'semsp') { fichas(+f.dataset.ano, f.dataset.w); return; }
     const b = e.target.closest && e.target.closest('[data-sem="ler"]'); if (!b || view.tela !== 'semsp') return;
-    ler(true); render(); toast('Lendo a planilha de faturamento no SharePoint…', false);
+    if (lendo) return; ler(true); render();
   });
 
   return { telas: SEMSP_TELAS, render: renderSem };

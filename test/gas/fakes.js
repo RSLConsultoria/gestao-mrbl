@@ -81,7 +81,7 @@ export function criarFakes({ agora = () => Date.now() } = {}) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => props.set(k, v) }) },
     // UrlFetchApp e ScriptApp: os testes trocam fetches.responder para simular GitHub e Apps Script API.
     fetches,
-    UrlFetchApp: { fetch(url, o) { const f = fetches; f.feitos.push({ url, o: o || {} }); const r = f.responder(url, o || {}); return { getResponseCode: () => r.code, getContentText: () => r.body, getContent: () => Array.from(Buffer.from(String(r.body || ''))), getBlob: () => ({ getContentType: () => r.type || 'image/jpeg' }) }; } },
+    UrlFetchApp: { fetchAll(reqs) { return reqs.map((q) => this.fetch(q.url, q)); }, fetch(url, o) { const f = fetches; f.feitos.push({ url, o: o || {} }); const r = f.responder(url, o || {}); return { getResponseCode: () => r.code, getContentText: () => r.body, getContent: () => Array.from(Buffer.from(String(r.body || ''))), getBlob: () => ({ getContentType: () => r.type || 'image/jpeg' }) }; } },
     ScriptApp: { getScriptId: () => 'SCRIPT123', getOAuthToken: () => 'tok', requireScopes: () => {}, AuthMode: { FULL: 'FULL' } },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' },

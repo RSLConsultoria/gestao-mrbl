@@ -137,5 +137,8 @@ table.rel.rep.muitas th:last-child{width:120px!important}
 .sem-t th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .sem-t td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .sem-t .r{text-align:right}
-.sem-t tr.pend td{color:var(--muted)}
+.sem-t tr.sep td{height:14px;padding:0;border-bottom:0;background:#fff}
+.sem-t td.d{font-weight:600}
+.sem-wh .grow{flex:1}
+.sem-t th{color:#1b2330}
 .sem-t tfoot td{font-weight:700;border-bottom:0;background:#F7F8FB}

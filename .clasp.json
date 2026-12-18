@@ -15,6 +15,7 @@
     "apps-script/DePara.js",
     "apps-script/Showroom.js",
     "apps-script/Compras.js",
-    "apps-script/PlanilhaFat.js"
+    "apps-script/PlanilhaFat.js",
+    "apps-script/FichasAcab.js"
   ]
 }
