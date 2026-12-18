@@ -98,6 +98,9 @@ var PlanilhaFat = {
   // link de compartilhamento do SharePoint/OneDrive (https://…sharepoint.com/:x:/g/personal/…?e=…) -> baixa o arquivo
   linkDownload_: function (url) {
     var u = String(url || '').trim();
+    // https://x-my.sharepoint.com/:x:/g/personal/<pessoa>/<código>?e=… -> …/personal/<pessoa>/_layouts/15/download.aspx?share=<código>
+    var m = u.match(/^(https:\/\/[^\/]+)\/:[a-z]:\/[a-z]\/(personal\/[^\/]+|sites\/[^\/]+)\/([^\/?#]+)/i);
+    if (m) return m[1] + '/' + m[2] + '/_layouts/15/download.aspx?share=' + m[3];
     if (/\/:[a-z]:\//i.test(u) && !/[?&]download=1\b/.test(u)) u += (u.indexOf('?') >= 0 ? '&' : '?') + 'download=1';
     return u;
   },

@@ -77,7 +77,7 @@ describe('Espelho do Semanal (18/12)', () => {
   });
   it('link de compartilhamento do SharePoint vira link de download', () => {
     const g = carregarServidor();
-    expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/:x:/g/personal/a/AbC?e=1')).toBe('https://x-my.sharepoint.com/:x:/g/personal/a/AbC?e=1&download=1');
+    expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/:x:/g/personal/a_b_c/AbC-9_x?e=1')).toBe('https://x-my.sharepoint.com/personal/a_b_c/_layouts/15/download.aspx?share=AbC-9_x');
     expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC')).toBe('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC');
   });
   it('conferência automática só grava depois de ligada', () => {
