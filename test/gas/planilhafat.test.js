@@ -80,9 +80,13 @@ describe('Espelho do Semanal (18/12)', () => {
     expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/:x:/g/personal/a_b_c/AbC-9_x?e=1')).toBe('https://x-my.sharepoint.com/personal/a_b_c/_layouts/15/download.aspx?share=AbC-9_x');
     expect(g.PlanilhaFat.linkDownload_('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC')).toBe('https://x-my.sharepoint.com/personal/a/_layouts/15/download.aspx?share=AbC');
   });
-  it('conferência automática só grava depois de ligada', () => {
+  it('conferência automática fica ligada (23/12) e só para quando desligada', () => {
     const g = carregarServidor();
     g.props.set('FATURAMENTO_PLANILHA_URL', 'https://x');
+    g.props.set('FATPLAN_ATIVO', '0');
     expect(g.PlanilhaFat.conferir_([], { usuario: 'Lucca' }, true)).toMatchObject({ feito: false, motivo: 'desligado' });
+    g.props.delete ? g.props.delete('FATPLAN_ATIVO') : g.props.set('FATPLAN_ATIVO', '');
+    let r; try { r = g.PlanilhaFat.conferir_([], { usuario: 'Lucca' }, true); } catch (e) { r = { erro: String(e) }; }
+    expect(r.motivo).not.toBe('desligado');
   });
 });

@@ -173,8 +173,9 @@ var PlanilhaFat = {
   conferir_: function (linhas, sess, forcar, simular) {
     var pr = PropertiesService.getScriptProperties();
     if (!pr.getProperty('FATURAMENTO_PLANILHA_URL')) return { feito: false, motivo: 'sem link' };
-    // só grava no Ploomes depois que o Lucca aprovar a conferência (pcp.conferirFaturamento { ativar: true })
-    if (!simular && pr.getProperty('FATPLAN_ATIVO') !== '1') return { feito: false, motivo: 'desligado' };
+    // ligada desde 23/12 (Lucca: "pode automatizar, faça leitura na planilha e preencha o sistema e o ploomes com data de
+    // faturamento"). Desliga com pcp.conferirFaturamento { ativar: false } (FATPLAN_ATIVO = '0').
+    if (!simular && pr.getProperty('FATPLAN_ATIVO') === '0') return { feito: false, motivo: 'desligado' };
     var ult = +(pr.getProperty('FATPLAN_ULTIMA') || 0);
     if (!forcar && Date.now() - ult < FATPLAN_INTERVALO_MIN * 60000) return { feito: false, motivo: 'lida há pouco' };
     pr.setProperty('FATPLAN_ULTIMA', String(Date.now()));

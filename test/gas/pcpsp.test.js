@@ -391,6 +391,30 @@ describe('PCP: leitura do Ploomes acerta a etapa pelas datas do card (16/12)', (
   });
 });
 
+describe('PCP: card do funil PCP não guarda datas de produção (23/12)', () => {
+  it('a leitura do Ploomes apaga as datas de produção de card aberto do funil PCP e registra no log', () => {
+    const { g, tok } = logado();
+    g.props.set('PLOOMES_USER_KEY', 'chave-ficticia');
+    const CORTE = 'deal_7B24A588-6DCD-459A-9A34-1EB4942489E0', ACAB = 'deal_44666895-7582-46D4-BD83-97E2D08DE5F1', ENC = 'deal_399B29F0-8A52-4EA2-B4FD-B8F41F3332E6';
+    const patches = [];
+    g.fetches.responder = (url, o) => {
+      const u = decodeURIComponent(url), m = (o.method || '').toLowerCase();
+      if (m === 'patch') { patches.push({ u, c: JSON.parse(o.payload) }); return { code: 200, body: '{}' }; }
+      if (u.includes('DealsStages?')) return { code: 200, body: JSON.stringify({ value: [{ Id: 1, Name: '14. Corte' }] }) };
+      if (u.includes('Deals?') && u.includes('DateTimeValue ne null')) return { code: 200, body: JSON.stringify({ value: [
+        { Id: 50, Title: 'OS: 1988816 | Ref: x', StageId: 60065677, StatusId: 1, OtherProperties: [{ FieldKey: CORTE }, { FieldKey: ACAB }, { FieldKey: ENC }] },
+        { Id: 51, Title: 'OS: 1 | card de produção', StageId: 1, StatusId: 1, OtherProperties: [{ FieldKey: CORTE }] },
+      ] }) };
+      return { code: 200, body: JSON.stringify({ value: [] }) };
+    };
+    chamar(g, 'pcp.ploomes', { forcar: true }, tok.Lucca);
+    expect(patches.length).toBe(1);
+    expect(patches[0].u).toContain('Deals(50)?webhooks=false');
+    expect(patches[0].c.OtherProperties).toEqual([{ FieldKey: CORTE, DateTimeValue: null }, { FieldKey: ACAB, DateTimeValue: null }]);
+    expect(g.Db.todos('Logs').some((l) => /datas de produção apagadas de card do PCP.*OS 1988816 \(Data do corte, Conclusão acabamento\)/.test(l.txt))).toBe(true);
+  });
+});
+
 describe('PCP: datas das etapas registradas no card da OS vão para o Ploomes (11/12)', () => {
   const PREP = 'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1', INI = 'deal_92FBE0E7-E136-41BF-AE47-1E427B178727', FAT = 'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB';
   const STG = [{ Id: 1, Name: '14. Corte' }, { Id: 2, Name: '15. Preparação 1' }, { Id: 3, Name: '16. Primeira Peça' }, { Id: 4, Name: '17. Costura' }, { Id: 5, Name: '18. Acabamento' }];

@@ -46,6 +46,23 @@ var PLOOMES_CAMPOS_DATAS = ['corte', 'prepIni', 'prepFim', 'ppIni', 'ppFim', 'co
 // 18/12/2026, pedido do Lucca: "colocar a data de faturamento no software e ele ir para o Ploomes".
 var PLOOMES_CAMPOS_POR_NOME = { fatData: 'Data do Faturamento', entCli: 'Data de entrega no cliente' };
 var PLOOMES_GRUPO_TIPOS = 'Modelo Roupas';
+// Datas de produção (do Corte em diante). Card aberto no funil PCP não pode ter nenhuma: a cópia de um card já produzido
+// trazia as datas do original (OS 1988816, cópia de card faturado). Pedido do Lucca, 23/12: "Garanta que não tenha datas
+// de produção em cards do PCP. Pode limpar o que estiver preenchido." Data do Faturamento e Entrega no cliente entram pelo nome.
+var PLOOMES_DATAS_PRODUCAO = {
+  'deal_7B24A588-6DCD-459A-9A34-1EB4942489E0': 'Data do corte', 'deal_074B7ADD-94B0-46E4-90A5-FC9C9E49B0ED': 'Entrada em Corte',
+  'deal_00434FD7-07B5-46CB-8590-5890E60554A8': 'Início Etiquetagem/Colagem', 'deal_63455F7D-C1CD-4C5B-BB9A-84063FB4FDEF': 'Conclusão Etiquetagem/Colagem',
+  'deal_0D7FBEBC-EFBA-48EF-80D2-2E1274C13330': 'Início Fila de Preparação', 'deal_F0F19583-7C1C-43D7-BCD4-CD46E7AD8DA8': 'Conclusão Fila de Preparação',
+  'deal_EB30D399-E64C-42A0-8161-AEB9DA9DDAE1': 'Início Preparação 1', 'deal_F09C90F1-F7D6-4DDD-8B11-2BAC6C852088': 'Conclusão Preparação 1',
+  'deal_7EE15907-D0B6-4188-96AC-41E6D9DC0C2F': 'Início Preparação 2', 'deal_58981F06-F344-49DA-91E6-02CA75B9FC77': 'Conclusão Preparação 2',
+  'deal_181CB9F8-4B3D-43BE-BD25-174D52A5A7BF': 'Início 1ª Peça', 'deal_BA20A9BF-01BA-4684-A3C5-95F6E3858D5B': 'Conclusão 1ª peça',
+  'deal_9D93473C-4D6F-4144-8834-BFEAC191CA4F': 'Início Alocação', 'deal_C96248FB-56DF-44B8-83F6-8D81F25333DB': 'Conclusão Alocação',
+  'deal_92FBE0E7-E136-41BF-AE47-1E427B178727': 'Início Costura', 'deal_AB04E39F-D056-417B-9318-81225FBF04DC': 'Conclusão costura',
+  'deal_E53BDEC3-F829-413D-9421-91D5D7411349': 'Previsão de entrega combinada da costura',
+  'deal_5FA48F10-1381-4794-B51C-7D91DF720828': 'Início Fila Acabamento', 'deal_92B8A683-E00B-47FE-8CDD-3CE2811B0F27': 'Conclusão Fila Acabamento',
+  'deal_8D1C715A-1549-4C57-89F4-5DFDF1B746CD': 'Início acabamento', 'deal_44666895-7582-46D4-BD83-97E2D08DE5F1': 'Conclusão acabamento',
+  'deal_9AFB3264-06FB-4B77-80E2-F02B5A40F3FB': 'Previsão de faturamento'
+};
 var PLOOMES_ETAPA_MIN = 11, PLOOMES_ETAPA_MAX = 19;   // Fila Encaixe (funil PCP) … 19. Faturados
 // fim do funil PCP entra no processo de produção do sistema, antes do Corte, com nome próprio (Lucca, 17/12).
 // Só aparece em PCP › Produção: não vira pedido para alocar e o sistema não mexe nesses cards. Chave: StageId.
@@ -173,6 +190,7 @@ var Ploomes = {
     // OS que já tem card no funil Produção não aparece de novo pela etapa do funil PCP
     var naProducao = {}; linhas.forEach(function (l) { if (l.etapaOrd >= PLOOMES_ETAPA_CORTE) naProducao[String(l.os).replace(/^0+/, '')] = 1; });
     linhas = linhas.filter(function (l) { return l.etapaOrd >= PLOOMES_ETAPA_CORTE || !naProducao[String(l.os).replace(/^0+/, '')]; });
+    try { Ploomes.limpaDatasPcp_(linhas, chave); } catch (e) { /* a leitura vale mesmo sem a limpeza */ }
     var em = Utilities.formatDate(new Date(), 'America/Sao_Paulo', "yyyy-MM-dd'T'HH:mm");
     // tipos de produto (lista da preferência das assessorias): produtos do grupo Modelo Roupas
     var tipos = null;
@@ -194,6 +212,31 @@ var Ploomes = {
   // Card aberto com data de uma etapa mais à frente preenchida no Ploomes (ex.: "Início do acabamento" com o card em
   // 17. Costura) vai para a etapa dessa data; fim do acabamento ou faturamento até hoje → 19. Faturados e ganho.
   // Pedido do Lucca, 16/12 (OS 1968313). Só para frente; até 8 cards por leitura, os que estão mais atrasados primeiro.
+  // Apaga no Ploomes as datas de produção de cards abertos do funil PCP (até 15 cards por leitura) e tira das linhas.
+  limpaDatasPcp_: function (linhas, chave) {
+    var K = Object.keys(PLOOMES_DATAS_PRODUCAO), nome = {}; K.forEach(function (k) { nome[k] = PLOOMES_DATAS_PRODUCAO[k]; });
+    try { Ploomes.camposPorNome_(chave); } catch (e) { /* segue sem os campos achados pelo nome */ }
+    [['fatData', 'Data do Faturamento'], ['entCli', 'Data de entrega no cliente']].forEach(function (x) { var k = PLOOMES_CAMPOS[x[0]]; if (k && !nome[k]) { K.push(k); nome[k] = x[1]; } });
+    var exp = 'OtherProperties($filter=DateTimeValue ne null and (' + K.map(function (k) { return "FieldKey eq '" + k + "'"; }).join(' or ') + ');$select=FieldKey)';
+    var f = 'StatusId eq 1 and (' + Object.keys(PLOOMES_PCP_ETAPAS).map(function (id) { return 'StageId eq ' + id; }).join(' or ') + ')';
+    var cards = Ploomes.get_('Deals?$filter=' + encodeURIComponent(f) + '&$select=Id,Title,StageId,StatusId&$expand=' + encodeURIComponent(exp) + '&$orderby=Id&$top=300', chave)
+      .filter(function (d) { return +d.StatusId === 1 && PLOOMES_PCP_ETAPAS[String(d.StageId)] && (d.OtherProperties || []).some(function (o) { return nome[o.FieldKey]; }); }).slice(0, 15);
+    if (!cards.length) return 0;
+    var feitos = [], erros = [], porDeal = {};
+    linhas.forEach(function (l) { porDeal[String(l.deal)] = l; });
+    cards.forEach(function (d) {
+      var ks = d.OtherProperties.map(function (o) { return o.FieldKey; }).filter(function (k) { return nome[k]; });
+      var r = UrlFetchApp.fetch(PLOOMES_API + 'Deals(' + d.Id + ')?webhooks=false', { method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: { 'User-Key': chave },
+        payload: JSON.stringify({ OtherProperties: ks.map(function (k) { return { FieldKey: k, DateTimeValue: null }; }) }) });
+      var l = porDeal[String(d.Id)], os = l && l.os || String(d.Title || d.Id).replace(/^\D*OS:\s*/, '').split(/\s/)[0];
+      if (r.getResponseCode() >= 300) { erros.push('OS ' + os + ' (HTTP ' + r.getResponseCode() + ')'); return; }
+      feitos.push('OS ' + os + ' (' + ks.map(function (k) { return nome[k]; }).join(', ') + ')');
+      if (l) PLOOMES_CAMPOS_DATAS.concat(['inicio']).forEach(function (c) { l[c] = ''; });
+    });
+    if (feitos.length) Logs.registrar('Ploomes', 'facp', 'Ploomes: datas de produção apagadas de card do PCP (cópia de outro card): ' + feitos.join('; '));
+    if (erros.length) Logs.registrar('Ploomes', 'facp', 'Ploomes: não deu para apagar as datas de produção de card do PCP: ' + erros.join('; '));
+    return feitos.length;
+  },
   acertaEtapas_: function (linhas, sess) {
     var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd'), itens = [], pendCorte = [];
     linhas.forEach(function (l) {
